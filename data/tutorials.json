@@ -229,6 +229,18 @@
     "file": "tutorials/verification-review.md"
   },
   {
+    "id": "debugging-with-agents",
+    "title": "Debugging with a Coding Agent",
+    "description": "Reproduce the bug, minimise the case, instrument before guessing, fix the cause, and lock it with a regression test instead of letting the agent shotgun.",
+    "category": "AI-Assisted Coding",
+    "subtopic": "Quality",
+    "difficulty": "Intermediate",
+    "tags": ["AI Coding", "Debugging", "Testing", "Workflow"],
+    "featured": false,
+    "updated": "2026-12-04",
+    "file": "tutorials/debugging-with-agents.md"
+  },
+  {
     "id": "mcp-coding-agents",
     "title": "MCP for Coding Agents",
     "description": "How the Model Context Protocol connects an agent to tickets, databases, and design tools — and what to secure before you plug one in.",

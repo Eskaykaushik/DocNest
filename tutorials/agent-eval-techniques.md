@@ -4,6 +4,10 @@ Building an agent (as in the LangChain and LangGraph tutorials) is only half the
 
 Evaluating agents is genuinely different from evaluating traditional software. Normal code either passes a test or it doesn't — the output is deterministic. LLM-based agents produce different phrasing every time, may call tools in a different order, and can be "close to right" in ways that are hard to check with a simple `assert answer == expected`. This tutorial covers the core techniques for evaluating agents properly, from simple manual checks to automated pipelines.
 
+```callout
+**In one sentence:** an agent eval is a repeatable check — a fixed input, an observable outcome (tool call, answer, or both), and a pass/fail rule — so a prompt or model change becomes a number, not a feeling.
+```
+
 ## Prerequisites
 
 - Comfort with basic Python
@@ -153,6 +157,33 @@ Running this before and after every meaningful change turns "I think this prompt
 | Substring check fails even though the answer is clearly correct | Expected phrasing was too rigid (e.g. expecting "$8.75" but agent wrote "eight dollars and seventy-five cents") | Loosen the check, or use LLM-as-judge for cases where phrasing legitimately varies |
 | Eval pipeline takes too long to run regularly | Every case uses a slow LLM-as-judge call | Reserve LLM-as-judge for genuinely open-ended cases; use substring/tool checks for the rest |
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why does manual 'look at the output' testing break down as an agent grows?",
+      "options": ["LLMs cannot be tested", "It is slow, easy to skip cases, and gives no comparable number across changes", "It only works for Python agents", "Golden datasets are required by law"],
+      "answer": 1,
+      "why": "Manual spot checks don't scale to dozens of cases and don't produce a repeatable score you can compare before and after a change."
+    },
+    {
+      "q": "An agent answers 'The gizmo costs $8.75.' but never calls get_price. A final-answer-only check would...",
+      "options": ["Catch the problem", "Miss it, because the answer looks right while the behavior was wrong", "Fail with a tool error", "Force a retry"],
+      "answer": 1,
+      "why": "Evaluating only the final answer can reward a lucky guess or hallucination. Tool-call checks verify the agent took the right path."
+    },
+    {
+      "q": "When is LLM-as-judge a better fit than an exact string match?",
+      "options": ["When the answer must contain an exact price", "When you need to grade qualities like tone, completeness, or faithfulness", "When you want zero cost", "When the output is a tool name"],
+      "answer": 1,
+      "why": "Exact/containment checks are cheap and deterministic for structured facts; a judge is useful for subjective or semantic qualities that strings can't capture."
+    }
+  ]
+}
+```
+
 ## Worked example
 
 A gadget-shop engineer rewrites the `get_price` tool docstring, reruns the three-case golden dataset above, and sees every expected substring still present in the answers.
@@ -184,3 +215,9 @@ A containment-only eval would have reported 100% and shipped the spurious call; 
 ## Wrapping up
 
 You now have a layered approach to evaluation: golden datasets as the foundation, cheap substring and tool-usage checks for fast automated signal, and LLM-as-judge for the open-ended cases those simpler checks can't cover. A good next step is to take the golden dataset from this tutorial, run it against the agent you built in the LangChain tutorial, and deliberately introduce a vague tool docstring to watch your eval accuracy drop — then fix it and watch the numbers recover.
+
+## Sources
+
+- OpenAI, [Evaluation best practices](https://platform.openai.com/docs/guides/evaluation-best-practices) — practical guidance on building evals, graders, and eval-driven iteration.
+- Anthropic, [Define your success criteria](https://docs.anthropic.com/en/docs/build-with-claude/develop-tests) — building test cases and evaluations for LLM applications.
+- Hamel Husain, [Your AI Product Needs Evals](https://hamel.dev/blog/posts/evals/) — a practitioner framework for error analysis, evals, and iteration.

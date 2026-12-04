@@ -137,7 +137,9 @@ export class ContentPageController {
     const items = Array.from(headings)
       .map((heading) => {
         const level = heading.tagName === "H3" ? "level-3" : "level-2";
-        return `<li class="${level}"><a href="#${heading.id}" data-target="${heading.id}">${heading.textContent}</a></li>`;
+        const label = escapeHtml(heading.textContent || "");
+        const id = escapeHtml(heading.id || "");
+        return `<li class="${level}"><a href="#${id}" data-target="${id}">${label}</a></li>`;
       })
       .join("");
 

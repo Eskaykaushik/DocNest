@@ -14,6 +14,47 @@ let flowSeq = 0;
 let mathExtensionsReady = false;
 
 const CONTENT_LINK = /^(?:\.{0,2}\/)*(tutorials|papers)\/([^/]+?)\.md(#.*)?$/;
+const SAFE_URL = /^(?:(?:https?|mailto|tel):|\/(?!\/)|\.\.?\/|#|[A-Za-z0-9._/-]+(?:[?#][^"'\s]*)?$)/;
+
+function safeUrl(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  if (/^[\u0000-\u001f\u007f\s]+/.test(raw)) return "";
+  const decoded = raw.replace(/&amp;/g, "&").replace(/&#x?[0-9a-f]+;/gi, "");
+  const scheme = decoded.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);
+  if (scheme) {
+    const name = scheme[1].toLowerCase();
+    if (name !== "http" && name !== "https" && name !== "mailto" && name !== "tel") {
+      return "";
+    }
+  }
+  return SAFE_URL.test(raw) || !scheme ? raw : "";
+}
+
+function linkArgs(href, title, text) {
+  if (href && typeof href === "object") {
+    return {
+      href: href.href ?? "",
+      title: href.title ?? "",
+      text: href.text ?? "",
+    };
+  }
+  return { href: href ?? "", title: title ?? "", text: text ?? "" };
+}
+
+function headingArgs(text, level, raw) {
+  if (text && typeof text === "object") {
+    return { text: text.text ?? "", level: text.depth ?? 1, raw: text.raw ?? "" };
+  }
+  return { text: text ?? "", level: level ?? 1, raw: raw ?? "" };
+}
+
+function codeArgs(code, infoString) {
+  if (code && typeof code === "object") {
+    return { code: code.text ?? "", infoString: code.lang ?? "" };
+  }
+  return { code: code ?? "", infoString: infoString ?? "" };
+}
 
 function looksLikeMath(text) {
   if (!/\s/.test(text)) return true;
@@ -99,14 +140,33 @@ function getRenderer() {
   renderer = new marked.Renderer();
   usedIds = new Set();
 
+  renderer.html = (html) => {
+    const value = html && typeof html === "object" ? (html.text ?? html.raw ?? "") : (html ?? "");
+    return escapeHtml(String(value));
+  };
+
   renderer.link = (href, title, text) => {
-    const target = rewriteContentLink(href || "");
-    const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
-    return `<a href="${escapeHtml(target)}"${titleAttr}>${text}</a>`;
+    const args = linkArgs(href, title, text);
+    const target = safeUrl(rewriteContentLink(args.href || ""));
+    const titleAttr = args.title ? ` title="${escapeHtml(args.title)}"` : "";
+    const hrefAttr = target ? ` href="${escapeHtml(target)}"` : "";
+    const external = /^https?:/i.test(target);
+    const relAttr = external ? ' rel="noopener noreferrer"' : "";
+    return `<a${hrefAttr}${titleAttr}${relAttr}>${args.text}</a>`;
+  };
+
+  renderer.image = (href, title, text) => {
+    const args = linkArgs(href, title, text);
+    const src = safeUrl(args.href || "");
+    if (!src) return escapeHtml(args.text || "");
+    const alt = escapeHtml(args.text || "");
+    const titleAttr = args.title ? ` title="${escapeHtml(args.title)}"` : "";
+    return `<img src="${escapeHtml(src)}" alt="${alt}"${titleAttr} loading="lazy" />`;
   };
 
   renderer.heading = (text, level) => {
-    const plainText = text.replace(/<[^>]+>/g, "").replace(/&#\d+;|&[a-z]+;/gi, "");
+    const args = headingArgs(text, level);
+    const plainText = String(args.text).replace(/<[^>]+>/g, "").replace(/&#\d+;|&[a-z]+;/gi, "");
     let id = slugify(plainText);
     let unique = id;
     let suffix = 2;
@@ -114,33 +174,35 @@ function getRenderer() {
       unique = `${id}-${suffix++}`;
     }
     usedIds.add(unique);
-    return `<h${level} id="${unique}">${text}</h${level}>\n`;
+    return `<h${args.level} id="${unique}">${args.text}</h${args.level}>\n`;
   };
 
   renderer.code = (code, infoString) => {
-    const tokens = (infoString || "").trim().split(/\s+/);
+    const args = codeArgs(code, infoString);
+    const source = String(args.code ?? "");
+    const tokens = (args.infoString || "").trim().split(/\s+/);
     if (tokens[0] === "callout") {
       const variant = tokens[1] || "tl-dr";
       return `<div class="callout callout-${escapeHtml(variant)}">
-        ${marked.parse(code.trim())}
+        ${marked.parse(source.trim())}
       </div>\n`;
     }
     if (tokens[0] === "mermaid") {
-      return `<div class="mermaid-diagram">${escapeHtml(code)}</div>\n`;
+      return `<div class="mermaid-diagram">${escapeHtml(source)}</div>\n`;
     }
     if (tokens[0] === "quiz") {
-      return `<div class="quiz" data-quiz="${encodeURIComponent(code.trim())}"></div>\n`;
+      return `<div class="quiz" data-quiz="${encodeURIComponent(source.trim())}"></div>\n`;
     }
     if (tokens[0] === "worked") {
-      return `<div class="worked-example" data-worked-src="${encodeURIComponent(code.trim())}"></div>\n`;
+      return `<div class="worked-example" data-worked-src="${encodeURIComponent(source.trim())}"></div>\n`;
     }
     const language = tokens[0] || "text";
     const isTabbed = tokens.includes("tabs");
     const langInfo = hljs.getLanguage(language);
     const validLanguage = langInfo ? language : "plaintext";
-    const highlighted = hljs.highlight(code, { language: validLanguage }).value;
+    const highlighted = hljs.highlight(source, { language: validLanguage }).value;
     const label = langInfo?.name || (validLanguage === "plaintext" ? "text" : validLanguage);
-    const flow = flowFromCode(code, language);
+    const flow = flowFromCode(source, language);
     let flowButton = "";
     let flowDrawer = "";
 
@@ -175,7 +237,7 @@ function getRenderer() {
           <span class="code-lang">${escapeHtml(label)}</span>
           <div class="code-block-actions">
             ${flowButton}
-            <button type="button" class="copy-btn" data-code="${encodeURIComponent(code)}">
+            <button type="button" class="copy-btn" data-code="${encodeURIComponent(source)}">
               ${copyIconSvg()}
               <span class="copy-label">Copy</span>
             </button>
@@ -190,6 +252,16 @@ function getRenderer() {
   };
 
   renderer.table = (header, body) => {
+    if (header && typeof header === "object") {
+      const token = header;
+      const head = token.header
+        .map((row) => `<tr>${row.map((cell, i) => `<th${token.align[i] ? ` style="text-align:${token.align[i]}"` : ""}>${renderer.parser.parseInline(cell.tokens)}</th>`).join("")}</tr>`)
+        .join("");
+      const rows = token.rows
+        .map((row) => `<tr>${row.map((cell, i) => `<td${token.align[i] ? ` style="text-align:${token.align[i]}"` : ""}>${renderer.parser.parseInline(cell.tokens)}</td>`).join("")}</tr>`)
+        .join("");
+      return `<div class="table-wrap"><table><thead>${head}</thead><tbody>${rows}</tbody></table></div>\n`;
+    }
     return `
       <div class="table-wrap">
         <table>

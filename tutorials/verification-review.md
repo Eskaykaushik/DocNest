@@ -335,7 +335,7 @@ The change is not mergeable as submitted: the test only proves that `post` was c
 
 The four artifacts are the whole discipline: a test that failed first, a diff you can explain, a suite that goes red when the code breaks, and a gate that runs without you. None of them requires the agent to be trustworthy. That is the point — verification is what you do instead of trusting.
 
-The same loop applies when the code is already broken — reproduce, minimise, instrument, then fix — but debugging deserves its own treatment rather than a paragraph here. Next in this track: [MCP for Coding Agents](../tutorials/mcp-coding-agents.md) — giving the agent access to the systems where the work actually lives.
+The same loop applies when the code is already broken. Next: [Debugging with a Coding Agent](../tutorials/debugging-with-agents.md) — reproduce, minimise, instrument, and fix without letting the agent shotgun the codebase.
 
 ## Sources
 

@@ -2,6 +2,10 @@
 
 The first tutorial in this series ("Agent Evaluation Techniques") introduced golden datasets as the foundation of everything else. This tutorial goes deeper: what actually makes a golden dataset *good*, how to build one that scales past a handful of hand-written questions, and how to keep it from rotting as your agent grows.
 
+```callout
+**In one sentence:** a good golden dataset is small but deliberate — it covers task types, tool routing, and failure modes, and it is treated as a living artifact, not a pile of happy-path questions.
+```
+
 ## Prerequisites
 
 - The "Agent Evaluation Techniques" tutorial (this builds directly on it)
@@ -173,6 +177,33 @@ This keeps expectations in sync with reality automatically and dramatically redu
 | Dataset grows forever without updating | Archival habit | Prune/rebalance on every feature change; check distribution quarterly |
 | Expectations drift from reality | Hard-coded expected answers | Derive expected values from the same sources the agent reads |
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "What makes a golden dataset high-coverage?",
+      "options": ["Having hundreds of similar happy-path questions", "Spanning task types, tool routing, information states, and failure behavior", "Using only real production logs", "Avoiding negative cases"],
+      "answer": 1,
+      "why": "Coverage is about exercising different behaviors. 30 well-chosen cases across dimensions beat 300 copies of the same happy path."
+    },
+    {
+      "q": "Why label each case with an intent like TYPICAL, EDGE, or ADVERSARIAL?",
+      "options": ["It makes the JSON larger", "It documents what the case is testing so the dataset can be reviewed, balanced, and maintained", "It speeds up model inference", "It replaces assertions"],
+      "answer": 1,
+      "why": "Intent labels make gaps visible (e.g. no adversarial cases) and help you decide what to add when the agent changes."
+    },
+    {
+      "q": "A production failure is fixed. What should happen to the golden dataset?",
+      "options": ["Nothing, production logs are separate", "Add a case that reproduces the failure so it becomes a permanent regression guard", "Delete the nearest passing case", "Only increase the dataset size target"],
+      "answer": 1,
+      "why": "Traffic seeding turns real failures into regression cases, so the same bug can't quietly return."
+    }
+  ]
+}
+```
+
 ## Worked example
 
 A support-agent owner in October 2026 wants the 18 failed queries from `logs_2026_10` to stop recurring, using the traffic-seeding pipeline from this tutorial.
@@ -201,3 +232,9 @@ The golden dataset is the layer everything else in the eval stack depends on. Ge
 - **Density** — combining multiple cheaply-checkable behaviors into one case to keep cost and noise down.
 - **Traffic seeding** — building dataset cases from anonymized production logs, oversampling failures.
 - **Dataset hygiene** — the ongoing process of adding on bug fixes, pruning stale cases, and rebalancing.
+
+## Sources
+
+- OpenAI, [Evaluation best practices](https://platform.openai.com/docs/guides/evaluation-best-practices) — guidance on curating eval datasets and grading outputs.
+- Anthropic, [Define your success criteria](https://docs.anthropic.com/en/docs/build-with-claude/develop-tests) — building representative test cases and success criteria.
+- Hamel Husain, [Your AI Product Needs Evals](https://hamel.dev/blog/posts/evals/) — practical advice on error analysis and dataset-driven evaluation.

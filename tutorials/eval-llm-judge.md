@@ -2,6 +2,10 @@
 
 The overview tutorial introduced LLM-as-judge as a technique for everything substring checks can't measure — tone, completeness, faithfulness. This tutorial goes deeper into the parts that determine whether an LLM judge is reliable or a slow, expensive coin flip: design of the judgment task, rubrics, calibration, aggregation, and knowing when not to use a judge at all.
 
+```callout
+**In one sentence:** an LLM judge is useful only when its rubric is specific, its scores are calibrated against human judgment, and noisy single verdicts are replaced with structured aggregation.
+```
+
 ## Prerequisites
 
 - "Agent Evaluation Techniques" and "Designing Golden Datasets" tutorials
@@ -135,6 +139,33 @@ The cost asymmetry is the deciding factor: substring checks are near-free and de
 | Evals too expensive to run | Judge on every case | Use cheap checks first; judge only borderline / open-ended cases |
 | Judge praises hallucinated facts | No faithfulness criterion, no source given | Give the judge the tool trace and define faithfulness as traceability |
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "What is the difference between judge bias and judge noise?",
+      "options": ["Bias is random; noise is consistent", "Bias is a stable systematic error; noise is inconsistent verdicts on the same input", "They are the same thing", "Noise only happens at temperature 0"],
+      "answer": 1,
+      "why": "Bias pushes scores in a consistent wrong direction (e.g. preferring long answers). Noise makes the same case flip between runs."
+    },
+    {
+      "q": "Why give the judge the tool trace, not just the final answer?",
+      "options": ["It makes the prompt shorter", "So it can grade faithfulness and tool use, not just whether the answer sounds good", "Tool traces are required by the API", "It removes the need for a rubric"],
+      "answer": 1,
+      "why": "A final answer can be right for the wrong reason. The trace lets the judge check whether the agent used evidence and the right tools."
+    },
+    {
+      "q": "What should you do before trusting an LLM judge in CI?",
+      "options": ["Use the largest model available", "Calibrate it against a small human-labeled set and measure agreement", "Run it only once", "Remove all rubrics so it is flexible"],
+      "answer": 1,
+      "why": "Calibration reveals systematic bias and disagreement. Without it, a confident-looking score may track the wrong thing."
+    }
+  ]
+}
+```
+
 ## Worked example
 
 A support-agent team calibrates its judge on 40 human-labeled answers before letting it gate a prompt change, with 12 of those answers containing an invented stock reason.
@@ -163,3 +194,9 @@ LLM-as-judge is only as good as the judgment task you give it: anchored rubrics 
 - **Rubric** — the concrete, anchored criteria the judge scores against, plus the deterministic pass/fail rule.
 - **Calibration** — measuring judge agreement with human judgment on a small labeled set before trusting it.
 - **Aggregation** — combining multiple scores or verdicts to reduce noise (structured scoring, majority voting).
+
+## Sources
+
+- OpenAI, [Evaluation best practices](https://platform.openai.com/docs/guides/evaluation-best-practices) — grader design, calibration, and eval workflows.
+- Anthropic, [Define your success criteria](https://docs.anthropic.com/en/docs/build-with-claude/develop-tests) — building criteria and test cases for LLM outputs.
+- Zheng, L. et al., [Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena](https://arxiv.org/abs/2306.05685), 2023 — evidence on LLM judges, biases, and agreement patterns.

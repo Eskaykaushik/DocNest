@@ -154,6 +154,7 @@
 /* Tables ------------------------------------------------------------------- */
 
 .markdown-content .table-wrap {
+  position: relative;
   overflow-x: auto;
   margin: 0 0 22px;
   border: var(--plate-border);

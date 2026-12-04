@@ -2,6 +2,10 @@
 
 The first two tutorials covered the *parts* of an eval practice: golden datasets and LLM-as-judge. This one turns them into a system. A harness is the thing that makes evaluation repeatable — deterministic setup, one command to run, a report you can read, and a gate that actually blocks bad changes. This tutorial walks through building a minimal but real one, then putting it in CI.
 
+```callout
+**In one sentence:** an eval harness makes quality measurable on every change by running a fixed dataset deterministically, storing a baseline, and failing CI on real regressions instead of vibes.
+```
+
 ## Prerequisites
 
 - "Agent Evaluation Techniques", "Designing Golden Datasets", and "LLM-as-Judge" tutorials
@@ -209,6 +213,33 @@ That last classification is what makes a blocking gate tolerable: if the report 
 | Every change is slow | Full judge on every case | Two tiers: cheap filter + expensive nightly |
 | Eval "passes" but prod breaks | Dataset stale or judge biased | Dataset hygiene (previous tutorial) + judge calibration |
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why is deterministic setup (pinned model, temperature=0) important for CI evals?",
+      "options": ["It makes the model smarter", "It reduces run-to-run noise so score changes reflect real regressions", "It removes the need for a dataset", "It guarantees 100% accuracy"],
+      "answer": 1,
+      "why": "If the run is noisy, you can't tell a real regression from randomness, and the gate becomes meaningless."
+    },
+    {
+      "q": "Why compare against a stored baseline instead of only checking an absolute score?",
+      "options": ["Absolute scores are illegal in CI", "A baseline catches regressions relative to known-good behavior and makes deltas visible", "Baselines make tests faster", "It avoids storing reports"],
+      "answer": 1,
+      "why": "A drop from 86% to 85% may be acceptable on one metric and fatal on another; per-dimension deltas against a baseline show what changed."
+    },
+    {
+      "q": "What is the purpose of tiering evals into fast and slow sets?",
+      "options": ["To skip hard cases forever", "To get cheap, frequent signal on every PR while reserving expensive judge runs for scheduled or gating use", "To make the dataset smaller", "To avoid calibration"],
+      "answer": 1,
+      "why": "Fast deterministic checks can run on every PR; slower LLM-judge or full-suite runs can run nightly or on demand without blocking every commit."
+    }
+  ]
+}
+```
+
 ## Worked example
 
 A GitHub Actions job on PR #418 compares a fresh fast-tier report against the repo's stored baseline and has to decide whether the merge is safe.
@@ -240,3 +271,9 @@ A harness converts evaluation from a thing you do occasionally, by hand, into a 
 - **Baseline** — the stored "last known good" report a new run is diffed against.
 - **Gate** — the per-dimension thresholds that fail CI when a change regresses.
 - **Tiering** — splitting the dataset into a cheap fast tier and an expensive slow tier.
+
+## Sources
+
+- OpenAI, [Evaluation best practices](https://platform.openai.com/docs/guides/evaluation-best-practices) — running evals continuously and using them to gate changes.
+- Anthropic, [Define your success criteria](https://docs.anthropic.com/en/docs/build-with-claude/develop-tests) — turning success criteria into automated tests.
+- Hamel Husain, [Your AI Product Needs Evals](https://hamel.dev/blog/posts/evals/) — practical guidance on eval workflows and regression testing.
