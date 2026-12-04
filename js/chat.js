@@ -307,6 +307,7 @@ let requestCancelled = false;
 
 const NEAR_BOTTOM_PX = 90;
 const mobileChatQuery = window.matchMedia("(max-width: 640px)");
+const coarsePointerQuery = window.matchMedia("(pointer: coarse)");
 let viewportSyncFrame = 0;
 
 if (el.launcher && el.panel) {
@@ -385,6 +386,11 @@ function scheduleViewportSync() {
     viewportSyncFrame = 0;
     syncChatViewport();
   });
+}
+
+function focusChatInput() {
+  if (mobileChatQuery.matches || coarsePointerQuery.matches) return;
+  el.input.focus({ preventScroll: true });
 }
 
 /* --------------------------------------------------------------------- */
@@ -535,7 +541,7 @@ function openChat() {
     renderChips();
   }
 
-  el.input.focus({ preventScroll: true });
+  focusChatInput();
   scheduleViewportSync();
 }
 
@@ -554,7 +560,7 @@ function resetConversation() {
   addMessage(TEACHER_NAME, WELCOME, "bot");
   renderChips();
   el.send.disabled = false;
-  el.input.focus();
+  focusChatInput();
 }
 
 function hideBadge() {
@@ -1011,6 +1017,6 @@ async function sendMessage(preset, { forceLive = false, target = null } = {}) {
   } finally {
     clearSlowHint();
     el.send.disabled = false;
-    el.input.focus();
+    el.input.focus({ preventScroll: true });
   }
 }
