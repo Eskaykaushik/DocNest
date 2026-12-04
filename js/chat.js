@@ -446,7 +446,9 @@ function showSlowHint(bot) {
   clearSlowHint();
   slowHintTimer = setTimeout(() => {
     if (bot.wrap.classList.contains("streaming")) {
-      bot.content.textContent = "waking up k-mentor…";
+      const hint = bot.content.querySelector(".typing-text");
+      if (hint) hint.textContent = "waking up k-mentor…";
+      else bot.content.textContent = "waking up k-mentor…";
     }
   }, SLOW_HINT_MS);
 }
@@ -591,7 +593,7 @@ function revealMessage(wrap) {
   wrap.classList.add("reveal");
 }
 
-function revealWords(wrap) {
+function revealLetters(wrap) {
   const content = wrap.querySelector(".chat-msg-content");
   if (!content) return 0;
 
@@ -617,20 +619,48 @@ function revealWords(wrap) {
         fragment.appendChild(document.createTextNode(part));
         return;
       }
-      const span = document.createElement("span");
-      span.className = "chat-word";
-      span.style.setProperty("--i", count++);
-      span.textContent = part;
-      fragment.appendChild(span);
+      const word = document.createElement("span");
+      word.className = "chat-word";
+      splitGraphemes(part).forEach((grapheme) => {
+        const char = document.createElement("span");
+        char.className = "chat-char";
+        char.style.setProperty("--i", count++);
+        char.textContent = grapheme;
+        word.appendChild(char);
+      });
+      fragment.appendChild(word);
     });
     node.parentNode.replaceChild(fragment, node);
   });
 
   if (!count) return 0;
-  const step = Math.max(10, Math.min(48, Math.round(3200 / count)));
+  const step = Math.max(1, Math.min(24, Math.round(2600 / count)));
   content.style.setProperty("--step", `${step}ms`);
-  wrap.classList.add("reveal-words");
-  return count * step + 760;
+  wrap.classList.remove("reveal-letters");
+  void content.offsetWidth;
+  wrap.classList.add("reveal-letters");
+  return count * step + 640;
+}
+
+function revealBotContent(wrap) {
+  const duration = revealLetters(wrap);
+  if (duration) {
+    wrap.classList.remove("reveal");
+  } else {
+    wrap.classList.remove("reveal-letters");
+    revealMessage(wrap);
+  }
+  return duration;
+}
+
+let graphemeSegmenter;
+
+function splitGraphemes(text) {
+  if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+    graphemeSegmenter ||= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    return Array.from(graphemeSegmenter.segment(text), (entry) => entry.segment);
+  }
+  return Array.from(text);
 }
 
 function scrollToMessage(wrap) {
@@ -675,7 +705,7 @@ function addMessage(author, text, type, { scroll = true } = {}) {
   wrap.appendChild(stack);
 
   el.body.appendChild(wrap);
-  if (type === "bot") revealMessage(wrap);
+  if (type === "bot") revealBotContent(wrap);
   if (scroll) scrollToBottom();
   return wrap;
 }
@@ -705,12 +735,12 @@ function addStreamingMessage({ scroll = true } = {}) {
   return { wrap, content };
 }
 
-function finishStream(bot, answer, { reveal = false } = {}) {
+function finishStream(bot, answer) {
   bot.content.innerHTML = renderMarkdown(answer);
   initCopyButtons(bot.wrap);
   initCodeFlows(bot.wrap);
   bot.wrap.classList.remove("streaming");
-  if (reveal) revealWords(bot.wrap);
+  revealBotContent(bot.wrap);
   scrollToBottom();
 }
 
@@ -752,7 +782,7 @@ function addCachedMessage(text, onRefresh) {
   el.body.appendChild(wrap);
   initCopyButtons(wrap);
   initCodeFlows(wrap);
-  const duration = revealWords(wrap);
+  const duration = revealBotContent(wrap);
   note.style.setProperty("--note-delay", `${Math.min(3600, duration + 120)}ms`);
   return { wrap, content, note, tag, refresh };
 }
@@ -930,40 +960,22 @@ async function sendMessage(preset, { forceLive = false, target = null } = {}) {
   showSlowHint(bot);
 
   let firstDelta = false;
-  let pendingText = null;
-  let flushFrame = null;
-
-  const cancelStreamFlush = () => {
-    if (flushFrame) cancelAnimationFrame(flushFrame);
-    flushFrame = null;
-    pendingText = null;
-  };
-
-  const flushStream = () => {
-    flushFrame = null;
-    if (pendingText === null) return;
-    bot.content.innerHTML = renderMarkdown(pendingText);
-    pendingText = null;
-    scrollToBottom({ smooth: false });
-  };
 
   const resetBot = () => {
     firstDelta = false;
-    cancelStreamFlush();
     bot.wrap.classList.add("streaming");
     bot.content.innerHTML = TYPING_HTML;
     clearSlowHint();
     showSlowHint(bot);
   };
 
-  const onDelta = (fullText) => {
-    if (!firstDelta) {
-      firstDelta = true;
-      mark("firstChunk");
-      clearSlowHint();
-    }
-    pendingText = fullText;
-    if (!flushFrame) flushFrame = requestAnimationFrame(flushStream);
+  const onDelta = () => {
+    if (firstDelta) return;
+    firstDelta = true;
+    mark("firstChunk");
+    clearSlowHint();
+    const hint = bot.content.querySelector(".typing-text");
+    if (hint) hint.textContent = "writing";
   };
 
   try {
@@ -980,10 +992,9 @@ async function sendMessage(preset, { forceLive = false, target = null } = {}) {
       onDelta(answer);
     }
 
-    cancelStreamFlush();
     if (isSuggestion) setCachedAnswer(persona, message, answer);
     if (!target) pushHistory({ role: "assistant", content: answer });
-    finishStream(bot, answer, { reveal: Boolean(target) });
+    finishStream(bot, answer);
     if (target) {
       bot.tag.textContent = "Live answer · cached";
       bot.refresh.disabled = false;
@@ -999,18 +1010,19 @@ async function sendMessage(preset, { forceLive = false, target = null } = {}) {
       return;
     }
     console.error("Teacher chat error:", error);
-    cancelStreamFlush();
     clearSlowHint();
     bot.wrap.classList.remove("streaming");
     const fallback = target ? getCachedAnswer(persona, message) : null;
     if (fallback) {
       bot.content.innerHTML = renderMarkdown(fallback);
+      revealBotContent(bot.wrap);
       bot.tag.textContent = "Cached answer";
     } else {
       bot.wrap.classList.add("error");
       bot.content.textContent =
         `! Couldn't reach the teacher — ${error.message}. ` +
         "Check your connection and try again in a moment.";
+      revealBotContent(bot.wrap);
     }
     if (target) bot.refresh.disabled = false;
     scrollToBottom();
