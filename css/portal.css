@@ -1961,18 +1961,25 @@ body.sidebar-open .sidebar-backdrop {
 
   .chat-panel {
     position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100vh;
-    height: 100dvh;
-    max-width: 100vw;
-    max-height: 100dvh;
+    top: var(--chat-vv-top, 0);
+    left: var(--chat-vv-left, 0);
+    right: auto;
+    bottom: auto;
+    width: var(--chat-vv-width, 100%);
+    height: var(--chat-vv-height, 100vh);
+    height: var(--chat-vv-height, 100dvh);
+    max-width: none;
+    max-height: none;
     border-radius: 0;
     border: none;
   }
 
   .chat-panel-header {
     padding-top: calc(12px + env(safe-area-inset-top));
+  }
+
+  .chat-input-row input {
+    font-size: 16px;
   }
 
   .chat-input-row {

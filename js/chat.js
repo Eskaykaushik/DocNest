@@ -306,6 +306,8 @@ let activeAbort = null;
 let requestCancelled = false;
 
 const NEAR_BOTTOM_PX = 90;
+const mobileChatQuery = window.matchMedia("(max-width: 640px)");
+let viewportSyncFrame = 0;
 
 if (el.launcher && el.panel) {
   init();
@@ -350,6 +352,38 @@ function init() {
         openChat();
       }
     });
+  });
+
+  window.addEventListener("resize", scheduleViewportSync);
+  mobileChatQuery.addEventListener?.("change", scheduleViewportSync);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", scheduleViewportSync);
+    window.visualViewport.addEventListener("scroll", scheduleViewportSync);
+  }
+}
+
+function syncChatViewport() {
+  if (!el.panel) return;
+  const isOpen = el.panel.getAttribute("aria-hidden") === "false";
+  if (!isOpen || !mobileChatQuery.matches || !window.visualViewport) {
+    el.panel.style.removeProperty("--chat-vv-top");
+    el.panel.style.removeProperty("--chat-vv-left");
+    el.panel.style.removeProperty("--chat-vv-width");
+    el.panel.style.removeProperty("--chat-vv-height");
+    return;
+  }
+  const viewport = window.visualViewport;
+  el.panel.style.setProperty("--chat-vv-top", `${Math.round(viewport.offsetTop)}px`);
+  el.panel.style.setProperty("--chat-vv-left", `${Math.round(viewport.offsetLeft)}px`);
+  el.panel.style.setProperty("--chat-vv-width", `${Math.round(viewport.width)}px`);
+  el.panel.style.setProperty("--chat-vv-height", `${Math.round(viewport.height)}px`);
+}
+
+function scheduleViewportSync() {
+  if (viewportSyncFrame) return;
+  viewportSyncFrame = requestAnimationFrame(() => {
+    viewportSyncFrame = 0;
+    syncChatViewport();
   });
 }
 
@@ -492,6 +526,7 @@ function openChat() {
   el.panel.setAttribute("aria-hidden", "false");
   el.launcher.setAttribute("aria-expanded", "true");
   el.launcher.classList.add("active");
+  syncChatViewport();
 
   if (firstOpen) {
     firstOpen = false;
@@ -500,13 +535,16 @@ function openChat() {
     renderChips();
   }
 
-  el.input.focus();
+  el.input.focus({ preventScroll: true });
+  scheduleViewportSync();
 }
 
 function closeChat() {
   el.panel.setAttribute("aria-hidden", "true");
   el.launcher.setAttribute("aria-expanded", "false");
   el.launcher.classList.remove("active");
+  el.input.blur();
+  syncChatViewport();
 }
 
 function resetConversation() {
