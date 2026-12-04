@@ -103,19 +103,30 @@ Map colouring, scheduling, Sudoku, and the n-queens problem are the standard GAT
 
 ## Worked example
 
-A delivery agent must travel from city `S` to city `G`. Two partial routes have reached cities `A` and `B`. The costs paid so far are `g(A) = 4` and `g(B) = 2`. Straight-line distance to the goal is 7 for `A` and 6 for `B`; those distances are admissible heuristics. Which node does A* expand first?
+````worked
+title: Which frontier node does A* expand first?
 
-**Input:** `A: g=4, h=7`; `B: g=2, h=6`.
-**Output:** `f(A)=11`, `f(B)=8` → expand **B** first.
+### Problem
+A delivery agent must travel from city $S$ to city $G$. Two partial routes have reached cities $A$ and $B$, with costs so far $g(A)=4$ and $g(B)=2$. Straight-line estimates to the goal are $h(A)=7$ and $h(B)=6$, both admissible. Which node does A* expand first?
 
-```python
-nodes = {"A": (4, 7), "B": (2, 6)}
-scores = {name: g + h for name, (g, h) in nodes.items()}
-print(scores)
-print(min(scores, key=scores.get))
-```
+### Given
+$g(A)=4,\ h(A)=7$; $g(B)=2,\ h(B)=6$.
 
-The heuristic alone prefers `A` only if you ignore what has already been paid — and even then 7 is worse than 6, so `B` wins either way here. The important habit is adding `g` and `h`: A* chooses the cheapest *total estimated path*, not the node closest to the goal.
+### Find
+The node with the smaller evaluation function $f(n)=g(n)+h(n)$.
+
+### Step: Evaluate both frontier nodes
+$$f(A)=4+7=11,\qquad f(B)=2+6=8.$$
+
+### Step: Compare total estimated cost
+$$f(B)=8<11=f(A),$$ so $B$ has the cheaper estimated path through the frontier.
+
+### Answer
+Expand **B** first.
+
+### Takeaway
+The heuristic alone never decides A*. Add what has already been paid to what is still estimated, then choose the smaller total.
+````
 
 ## Glossary
 

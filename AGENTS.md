@@ -57,6 +57,7 @@ annotate.html          Annotate workspace: notebook library + ink editor
 css/style.css          Layout, navbar, cards, buttons, theme tokens (dark + light)
 css/markdown.css       Typography + rules for parsed Markdown
 css/diagram.css        Diagram Kit: framed plate, canvas sizing, shape strokes, cluster plates, trace states
+css/worked.css         Worked Example Kit: solution sheet, given/find grid, numbered steps, answer band
 css/portal.css         Portal components: sidebar, palette, grids, chips, papers, chat
 css/skins.css          Skin layer: token overrides + scoped texture rules
 css/annotate.css       Annotate workspace: topbar, toolbars, page rail, stage, print rules
@@ -74,13 +75,14 @@ js/annotator-store.js  IndexedDB store (docs + files) and .docnest.json export/i
 js/pen.js              Global presentation pen overlay (all reader pages)
 js/sidebar.js          Shared category sidebar tree + mobile drawer
 js/search.js           Search command palette (tutorials) — "/" or Ctrl/⌘+K
-js/markdown.js         marked.js + highlight.js wrapper; code tabs, callouts, quiz fence, KaTeX hook
+js/markdown.js         marked.js + highlight.js wrapper; code tabs, callouts, quiz/worked fences, math tokens + KaTeX hook
 js/diagram.js          Diagram Kit: Mermaid render + theming + auto-orientation + click-to-trace
+js/worked-example.js   Worked Example Kit: parses ```worked fences into a written solution sheet
 js/quiz.js             Inline "check yourself" quizzes built from ```quiz fences
 js/chat.js             k-mentor chat widget + persona selector
 js/theme.js            Appearance boot: theme + skin attributes before first paint
 js/appearance.js       Skin × theme dropdown, registry, persistence, change events
-js/nav.js              Mobile navigation menu: clones the nav links + Nest entry below 560px
+js/nav.js              Mobile navigation menu: clones nav links + Nest entry below 560px, with a row that opens the tutorial sidebar drawer
 js/reveal.js           IntersectionObserver "summon" reveal system (homepage only)
 js/easter.js           Homepage easter eggs (logo ×5, "docnest", search wink, Konami, …)
 js/effects.js          Shared delight layer: toasts, particles, confetti, flash
@@ -98,7 +100,8 @@ images/                Static images (docnest-diagram.svg, etc.)
 ```
 
 Runtimes: marked.js + highlight.js (CDN) on tutorial-ish pages; plus KaTeX on
-`paper.html`. `annotate.html` dynamically loads PDF.js 3.11.174 (UMD) from cdnjs
+`paper.html` and `tutorial.html` (the Worked Example Kit uses math in solutions).
+`annotate.html` dynamically loads PDF.js 3.11.174 (UMD) from cdnjs
 only when a PDF is opened or imported (see `ensurePdfLib` in `js/annotate.js`).
 All loaded by `<script>` in the HTML `<head>`/`<body>`.
 Fonts: all pages use Inter; JetBrains Mono for metadata/code; every page
@@ -135,6 +138,13 @@ Key shared modules:
   labels are padded after render so long names are not clipped by the
   `foreignObject` viewport. Authors only write plain Mermaid — the component
   supplies frame, sizing, strokes, cluster styling and trace.
+- `js/worked-example.js` is the Worked Example Kit. `initWorkedExamples(container)`
+  turns a ```worked fence into a written solution sheet: optional `title:` line,
+  then `### Problem`, `### Given`, `### Find`, repeatable `### Step: label`
+  blocks, `### Answer`, and `### Takeaway` (aliases: Input/Output, Solution,
+  Check). Bodies are ordinary Markdown, so `$…$`, `$$…$$`, lists and nested code
+  fences all work; `initMath` runs after it to typeset the maths. Styling lives
+  in `css/worked.css` and consumes the plate, accent and spacing tokens.
 - `js/search.js` `createSearch()` indexes tutorials only (per design decision —
   papers have their own hub-local search box in `papers.js`).
 - `js/effects.js` is the shared delight layer (`showToast`, `flash`,
@@ -264,8 +274,11 @@ the brand is the home link.
 
 `js/nav.js` clones the nav links into a hamburger menu at ≤560px, where the
 inline links are hidden and the level ring collapses into the menu's
-"Your nest" entry. `annotate.html` loads the same search, appearance control,
-level ring and mobile menu as the reader pages.
+"Your nest" entry. On tutorial pages the panel also gets a "Tutorial contents"
+row that opens the existing sidebar drawer, so the navbar shows only one
+hamburger at ≤560px (the sidebar's own toggle is hidden there but remains the
+sole toggle from 561–1024px). `annotate.html` loads the same search, appearance
+control, level ring and mobile menu as the reader pages.
 
 ## Content authoring conventions
 
@@ -319,8 +332,10 @@ and a short snippet or decision trace.
 
 - **Tabbed code** — consecutive fences tagged `tabs` group into one tabbed block.
 - **Math** — LaTeX with `$…$` (inline) / `$$…$$` (display); rendered by KaTeX
-  on paper pages only. Avoid stray `_` underlines inside `$…$` (marked parses
-  emphasis before KaTeX; single `_` is safe, pairs are not).
+  on tutorial and paper pages. The Markdown pipeline captures math before
+  inline parsing, so `\\` row breaks, `_`, `*`, and escaped punctuation survive.
+  A `$…$` span that reads as prose/currency (`$120 … $50`) stays text; display
+  math always renders.
 - **Mermaid diagrams** — a fenced block tagged `mermaid` renders through the
   Diagram Kit (`css/diagram.css` + `js/diagram.js`). It is themed
   from the global tokens, fills the article width, and re-renders on theme
@@ -433,6 +448,9 @@ Done:
       doodle/whiteboard skin (chalkboard in dark) across the reader pages
 - [x] GATE AI & Data Science track: syllabus map plus one subject-wise note for
       each of the eight GATE blocks
+- [x] Worked Example Kit: `worked` fences render a given/find sheet with
+      numbered steps, answer and takeaway; KaTeX on tutorial + paper pages,
+      with math captured before Markdown inline parsing
 
 Planned / ideas:
 

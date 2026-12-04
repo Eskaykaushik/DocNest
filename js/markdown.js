@@ -11,8 +11,61 @@ import { flowFromCode } from "./code-flow.js";
 let renderer = null;
 let usedIds = null;
 let flowSeq = 0;
+let mathExtensionsReady = false;
 
 const CONTENT_LINK = /^(?:\.{0,2}\/)*(tutorials|papers)\/([^/]+?)\.md(#.*)?$/;
+
+function looksLikeMath(text) {
+  if (!/\s/.test(text)) return true;
+  if (/\\[a-zA-Z]+|[=^_+<>]/.test(text)) return true;
+  if (/\s[-−/]\s/.test(text)) return true;
+  return text.length <= 32 && /[()]/.test(text) && !/[A-Za-z]{2,}/.test(text);
+}
+
+function mathToken(text, display) {
+  const fence = display ? "$$" : "$";
+  return `<span class="math-token${display ? " math-display" : ""}" data-math-display="${display}" data-math="${escapeHtml(text)}">${escapeHtml(`${fence}${text}${fence}`)}</span>`;
+}
+
+function installMathExtensions() {
+  if (mathExtensionsReady) return;
+  mathExtensionsReady = true;
+
+  marked.use({
+    extensions: [
+      {
+        name: "inlineDisplayMath",
+        level: "inline",
+        start(src) {
+          return src.indexOf("$");
+        },
+        tokenizer(src) {
+          const match = /^\$\$([\s\S]+?)\$\$/.exec(src);
+          if (!match) return;
+          return { type: "inlineDisplayMath", raw: match[0], text: match[1] };
+        },
+        renderer(token) {
+          return mathToken(token.text, true);
+        },
+      },
+      {
+        name: "inlineMath",
+        level: "inline",
+        start(src) {
+          return src.indexOf("$");
+        },
+        tokenizer(src) {
+          const match = /^\$([^$\n]+?)\$/.exec(src);
+          if (!match || !looksLikeMath(match[1])) return;
+          return { type: "inlineMath", raw: match[0], text: match[1] };
+        },
+        renderer(token) {
+          return mathToken(token.text, false);
+        },
+      },
+    ],
+  });
+}
 
 function rewriteContentLink(href) {
   const match = href.match(CONTENT_LINK);
@@ -65,6 +118,9 @@ function getRenderer() {
     }
     if (tokens[0] === "quiz") {
       return `<div class="quiz" data-quiz="${encodeURIComponent(code.trim())}"></div>\n`;
+    }
+    if (tokens[0] === "worked") {
+      return `<div class="worked-example" data-worked-src="${encodeURIComponent(code.trim())}"></div>\n`;
     }
     const language = tokens[0] || "text";
     const isTabbed = tokens.includes("tabs");
@@ -158,6 +214,7 @@ function flowIconSvg() {
  * @returns {string}
  */
 export function renderMarkdown(markdownText) {
+  installMathExtensions();
   marked.setOptions({
     gfm: true,
     breaks: false,
@@ -285,20 +342,35 @@ function activateTab(tabs, index) {
 }
 
 /**
- * Render LaTeX math inside a container using KaTeX's auto-renderer, which is
- * loaded on-demand from the CDN (see <head> of paper.html). Scoped to a
+ * Render the math tokens emitted by the Markdown pipeline with KaTeX, then
+ * fall back to auto-rendering explicit `\(…\)` / `\[…\]` spans. Scoped to a
  * single container so chat or other widgets are unaffected.
  * @param {HTMLElement} container
  */
 export function initMath(container) {
-  if (typeof window.renderMathInElement !== "function") return;
+  const tokens = [...container.querySelectorAll(".math-token:not([data-math-ready])")];
 
-  window.renderMathInElement(container, {
-    delimiters: [
-      { left: "$$", right: "$$", display: true },
-      { left: "\\(", right: "\\)", display: false },
-      { left: "$", right: "$", display: false },
-    ],
-    throwOnError: false,
-  });
+  if (tokens.length && typeof window.katex?.render === "function") {
+    for (const token of tokens) {
+      try {
+        window.katex.render(token.dataset.math || "", token, {
+          displayMode: token.dataset.mathDisplay === "true",
+          throwOnError: false,
+        });
+        token.setAttribute("data-math-ready", "");
+      } catch (err) {
+        token.setAttribute("data-math-ready", "failed");
+      }
+    }
+  }
+
+  if (typeof window.renderMathInElement === "function") {
+    window.renderMathInElement(container, {
+      delimiters: [
+        { left: "\\(", right: "\\)", display: false },
+        { left: "\\[", right: "\\]", display: true },
+      ],
+      throwOnError: false,
+    });
+  }
 }

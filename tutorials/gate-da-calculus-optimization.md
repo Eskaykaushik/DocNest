@@ -86,23 +86,36 @@ Inequality constraints need KKT conditions: stationarity, primal feasibility, du
 
 ## Worked example
 
-Minimize `f(x, y) = x² + 2y²` subject to `x + y = 3`.
+````worked
+title: Minimise a constrained quadratic
 
-**Input:** objective `x² + 2y²`, constraint `x + y = 3`.
-**Output:** `x = 2`, `y = 1`, minimum value `6`.
+### Problem
+Minimise $f(x,y)=x^2+2y^2$ subject to $x+y=3$.
 
-Set `L = x² + 2y² − λ(x + y − 3)`. The conditions are `2x = λ`, `4y = λ`, and `x + y = 3`. So `x = λ/2` and `y = λ/4`; the constraint gives `3λ/4 = 3`, hence `λ = 4`.
+### Given
+Objective $f(x,y)=x^2+2y^2$; constraint $x+y=3$.
 
-```python
-from fractions import Fraction
+### Find
+The minimising pair $(x,y)$ and the minimum value.
 
-lam = Fraction(4, 1)
-x = lam / 2
-y = lam / 4
-print(x, y, x * x + 2 * y * y)
-```
+### Step: Build the Lagrangian
+$$L(x,y,\lambda)=x^2+2y^2-\lambda(x+y-3).$$
 
-The decision trace matters more than the code: translate the constraint into a Lagrangian, solve the stationarity equations, then substitute back into the original objective.
+### Step: Solve the stationarity conditions
+$$\frac{\partial L}{\partial x}=2x-\lambda=0,\qquad \frac{\partial L}{\partial y}=4y-\lambda=0,$$ so $x=\lambda/2$ and $y=\lambda/4$.
+
+### Step: Use the constraint
+$$\frac{\lambda}{2}+\frac{\lambda}{4}=3\;\Rightarrow\;\frac{3\lambda}{4}=3\;\Rightarrow\;\lambda=4,$$ so $x=2$ and $y=1$.
+
+### Step: Substitute back
+$$f(2,1)=2^2+2(1^2)=6.$$
+
+### Answer
+$(x,y)=(2,1)$ with minimum value $6$.
+
+### Takeaway
+Translate the constraint into a Lagrangian, solve the stationarity equations, then substitute into the original objective — the decision trace matters more than the arithmetic.
+````
 
 ## Glossary
 

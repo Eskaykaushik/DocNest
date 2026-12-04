@@ -18,6 +18,7 @@ import { initDiagrams } from "./diagram.js";
 import { initCodeFlows } from "./code-flow.js";
 import { attachCompletion as trackCompletion, recordQuizPerfect } from "./progress.js";
 import { initQuizzes } from "./quiz.js";
+import { initWorkedExamples } from "./worked-example.js";
 
 export function metaChip(content, className = "") {
   return `<span class="meta-chip${className ? ` ${className}` : ""}">${content}</span>`;
@@ -147,6 +148,7 @@ export class ContentPageController {
   }
 
   enhanceArticle(entry) {
+    initWorkedExamples(this.contentEl);
     initDiagrams(this.contentEl);
     initCodeTabs(this.contentEl);
     initCopyButtons(this.contentEl);

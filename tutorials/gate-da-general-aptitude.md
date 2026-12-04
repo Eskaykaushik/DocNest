@@ -66,19 +66,30 @@ For syllogisms, "all A are B" does not mean "all B are A". A valid conclusion mu
 
 ## Worked example
 
-A shop raises a price by 20% during a festival, then discounts the new price by 20% afterwards. What is the net percentage change from the original price?
+````worked
+title: A rise and a fall that do not cancel
 
-**Input:** original price `100`, rise `+20%`, fall `−20%`.
-**Output:** final price `96`, net change `−4%`.
+### Problem
+A shop raises a price by 20% during a festival, then discounts the new price by 20% afterwards. What is the net change from the original price?
 
-```python
-price = 100
-price *= 1.20
-price *= 0.80
-print(price, (price - 100) / 100 * 100)
-```
+### Given
+Original price $100$, multiplier $1.20$ on the way up, multiplier $0.80$ on the way down.
 
-The multipliers are `1.20 × 0.80 = 0.96`. The two percentages are applied to different bases, so they do not cancel. This same base-rate habit shows up in [Probability & Statistics](../tutorials/gate-da-probability-statistics.md), where a test's accuracy depends on the population it is applied to.
+### Find
+The final price and net percentage change.
+
+### Step: Apply the two multipliers
+$$100\times1.20=120,\qquad 120\times0.80=96.$$
+
+### Step: Convert to a percentage
+$$\frac{96-100}{100}\times100\%=-4\%.$$
+
+### Answer
+Final price $96$, a net change of $-4\%$.
+
+### Takeaway
+The two percentages act on different bases, so they do not cancel. The same base-rate habit appears in [Probability & Statistics](../tutorials/gate-da-probability-statistics.md).
+````
 
 ## Glossary
 

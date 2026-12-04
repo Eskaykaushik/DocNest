@@ -65,21 +65,33 @@ Solve `det(A − λI) = 0` for `λ`, then solve `(A − λI)v = 0` for each `v`.
 
 ## Worked example
 
-A team wants the single direction that preserves the most variance in a two-feature dataset. The covariance matrix is symmetric, so its eigenvectors give the principal directions.
+````worked
+title: The direction that keeps the most variance
 
-**Input:** covariance matrix `[[2, 1], [1, 2]]`.
-**Output:** eigenvalues `3` and `1`; principal direction `(0.707, 0.707)`.
+### Problem
+A two-feature dataset has covariance matrix $C=\begin{pmatrix}2&1\\1&2\end{pmatrix}$. Which single direction preserves the most variance?
 
-```python
-import numpy as np
+### Given
+$C=\begin{pmatrix}2&1\\1&2\end{pmatrix}$, symmetric.
 
-cov = np.array([[2.0, 1.0], [1.0, 2.0]])
-values, vectors = np.linalg.eigh(cov)
-print(values)
-print(vectors[:, -1])
-```
+### Find
+The largest eigenvalue and its unit eigenvector.
 
-The largest eigenvalue is 3, and its eigenvector points equally along both features. Projecting onto that direction keeps more variance than choosing either original feature alone — the whole idea behind PCA.
+### Step: Solve the characteristic equation
+$$\det(C-\lambda I)=(2-\lambda)^2-1=\lambda^2-4\lambda+3=0,$$ so $\lambda=3$ or $\lambda=1$.
+
+### Step: Find the eigenvector for the larger value
+$$(C-3I)v=0\;\Rightarrow\;\begin{pmatrix}-1&1\\1&-1\end{pmatrix}v=0,$$ so $v=(1,1)$.
+
+### Step: Normalise the direction
+$$\|v\|=\sqrt{2}\;\Rightarrow\;\hat{v}=\left(\frac{1}{\sqrt{2}},\frac{1}{\sqrt{2}}\right)\approx(0.707,0.707).$$
+
+### Answer
+Largest eigenvalue $3$; principal direction $(0.707,0.707)$.
+
+### Takeaway
+For a symmetric covariance matrix the eigenvectors are the principal directions, and the largest eigenvalue is the variance retained along that axis — the idea behind PCA.
+````
 
 ## Glossary
 

@@ -70,11 +70,19 @@ print(sorted(rows, key=lambda row: (-row[1], row[0])))
 
 ## Worked example
 
-A logging service emits error codes and needs the two most frequent codes from a large stream without storing a second full copy.
+````worked
+title: Top-k frequent codes from a stream
 
-**Input:** `["429", "429", "500", "404", "429", "500"]`, `k = 2`.
-**Output:** `[("429", 3), ("500", 2)]`.
+### Problem
+A logging service emits error codes and needs the two most frequent codes from a large stream without keeping a second full copy.
 
+### Given
+Codes `["429", "429", "500", "404", "429", "500"]`, with $k=2$.
+
+### Find
+The two most frequent codes and their counts.
+
+### Step: Count once, then keep only the top k
 ```python
 from collections import Counter
 import heapq
@@ -84,7 +92,18 @@ counts = Counter(codes)
 print(heapq.nlargest(2, counts.items(), key=lambda item: item[1]))
 ```
 
-Building the Counter is O(n); selecting the top `k` is O(m log k) for `m` distinct codes. That is the answer GATE wants — not just the printed pair, but why it scales.
+### Step: Read the result
+The counter is `{"429": 3, "500": 2, "404": 1}`, so the leaders are `("429", 3)` and `("500", 2)`.
+
+### Step: Reason about scale
+Counting is $O(n)$; the heap selection is $O(m\log k)$ for $m$ distinct codes, and only $k$ entries are kept after counting.
+
+### Answer
+`[("429", 3), ("500", 2)]`.
+
+### Takeaway
+GATE wants the complexity argument, not just the printed pair: count in one pass, then keep only the top $k$.
+````
 
 ## Glossary
 

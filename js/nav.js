@@ -39,6 +39,28 @@ function initNavMenu() {
     panel.hidden = !open;
   }
 
+  const sidebarToggle = document.querySelector(".sidebar-toggle");
+  if (sidebarToggle) {
+    const contents = document.createElement("button");
+    contents.type = "button";
+    contents.className = "nav-menu-link nav-menu-contents";
+    contents.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+        <path d="M9 6h11M9 12h11M9 18h11" />
+        <circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none" />
+        <circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none" />
+        <circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none" />
+      </svg>
+      <span>Tutorial contents</span>
+    `;
+    contents.addEventListener("click", (event) => {
+      event.stopPropagation();
+      setOpen(false);
+      if (!document.body.classList.contains("sidebar-open")) sidebarToggle.click();
+    });
+    panel.appendChild(contents);
+  }
+
   function addNestEntry() {
     if (panel.querySelector(".nav-menu-nest")) return true;
     const ring = nav.querySelector(".level-ring");

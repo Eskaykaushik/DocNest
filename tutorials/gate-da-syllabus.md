@@ -104,26 +104,37 @@ Every subject note follows the same shape: the exam-facing concept, a compact re
 
 ## Worked example
 
-A candidate has 70 hours left and wants to allocate time by marks across all eight blocks, instead of by comfort.
+````worked
+title: Allocate 70 hours by marks, not by comfort
 
-**Input:** marks — General Aptitude 15, Probability 16, Programming 21, ML 11, AI 11, Linear Algebra 10, Calculus 8, DBMS 8.
-**Output:** about 10.5h GA, 11.2h Probability, 14.7h Programming, 7.7h ML, 7.7h AI, 7h Linear Algebra, 5.6h Calculus, and 5.6h DBMS.
+### Problem
+A candidate has 70 hours left and wants to split them across the eight GATE DA blocks in proportion to marks.
 
+### Given
+GA 15, Probability 16, Programming 21, ML 11, AI 11, Linear Algebra 10, Calculus 8, DBMS 8 — 100 marks in total.
+
+### Find
+Hours to spend on each block.
+
+### Step: Turn marks into hours
+Each mark is worth $70/100=0.7$ hours, so
+
+$$h_i=0.7\,m_i.$$
+
+### Step: Apply the share to every block
 ```python
-weights = {
-    "General Aptitude": 15,
-    "Probability": 16,
-    "Programming": 21,
-    "ML": 11,
-    "AI": 11,
-    "Linear Algebra": 10,
-    "Calculus": 8,
-    "DBMS": 8,
-}
-print({name: round(70 * mark / 100, 1) for name, mark in weights.items()})
+weights = {"GA": 15, "Probability": 16, "Programming": 21,
+           "ML": 11, "AI": 11, "Linear Algebra": 10,
+           "Calculus": 8, "DBMS": 8}
+print({name: round(70 * marks / 100, 1) for name, marks in weights.items()})
 ```
 
-The point is not the arithmetic. It is that time follows marks, so the 21-mark programming block gets more hours than the 8-mark DBMS block even if DBMS feels easier.
+### Answer
+GA 10.5h, Probability 11.2h, Programming 14.7h, ML 7.7h, AI 7.7h, Linear Algebra 7h, Calculus 5.6h, DBMS 5.6h.
+
+### Takeaway
+Time follows marks: the 21-mark programming block gets more hours than the 8-mark DBMS block even if DBMS feels easier.
+````
 
 ## Glossary
 

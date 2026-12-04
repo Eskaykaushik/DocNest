@@ -85,22 +85,37 @@ ACID: **Atomicity**, **Consistency**, **Isolation**, **Durability**. Isolation l
 
 ## Worked example
 
-Find the name of the employee with the second-highest **distinct** salary.
+````worked
+title: Second-highest distinct salary
 
-**Input:** `Employee(id, name, salary)` with `(1, Ada, 90000)`, `(2, Bob, 75000)`, `(3, Cy, 90000)`, `(4, Di, 60000)`.
-**Output:** `Bob`.
+### Problem
+From `Employee(id, name, salary)`, find the name of the employee with the second-highest **distinct** salary. The table holds `(1, Ada, 90000)`, `(2, Bob, 75000)`, `(3, Cy, 90000)`, and `(4, Di, 60000)`.
 
+### Given
+Two employees share the top salary of $90000$; salaries are not unique.
+
+### Find
+The name attached to the next distinct salary, $75000$.
+
+### Step: Find the maximum
+The inner `MAX(salary)` returns $90000$.
+
+### Step: Find the largest salary below it
 ```sql
-SELECT name
-FROM Employee
-WHERE salary = (
-  SELECT MAX(salary)
-  FROM Employee
-  WHERE salary < (SELECT MAX(salary) FROM Employee)
-);
+SELECT MAX(salary) FROM Employee
+WHERE salary < (SELECT MAX(salary) FROM Employee);
 ```
+This returns $75000$.
 
-The inner `MAX` finds 90000. The middle query finds 75000, the highest salary below it. The outer query returns Bob. If you had sorted with `LIMIT 1 OFFSET 1`, Cy's duplicate 90000 would have hidden the real second distinct salary.
+### Step: Select the matching row
+The outer query returns the employee whose salary equals $75000$, which is Bob.
+
+### Answer
+**Bob**.
+
+### Takeaway
+A `LIMIT 1 OFFSET 1` sort would return Cy because the duplicate $90000$ occupies the second row. Filter by value, not by position.
+````
 
 ## Glossary
 

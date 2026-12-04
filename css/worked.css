@@ -1,0 +1,230 @@
+.worked-example {
+  margin: var(--space-12) 0;
+  padding: var(--space-10) 22px var(--space-9);
+  background: var(--plate-bg);
+  border: var(--plate-border);
+  border-radius: var(--plate-radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.worked-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-6);
+  padding-bottom: var(--space-6);
+  margin-bottom: var(--space-8);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.worked-kicker {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+
+.worked-title {
+  margin: 0;
+  font-family: var(--heading-font);
+  font-size: var(--text-2xl);
+  font-weight: var(--heading-weight);
+  letter-spacing: var(--heading-tracking);
+  color: var(--color-text);
+}
+
+.worked-body > :first-child {
+  margin-top: 0;
+}
+
+.worked-body > :last-child {
+  margin-bottom: 0;
+}
+
+.worked-problem {
+  font-size: var(--text-lg);
+  line-height: 1.7;
+  color: var(--color-text);
+}
+
+.worked-problem p {
+  margin: 0;
+}
+
+.worked-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--space-6);
+  margin: var(--space-8) 0;
+}
+
+.worked-meta-item {
+  padding: var(--space-6) var(--space-7);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.worked-meta-label {
+  display: block;
+  margin-bottom: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.worked-meta-item p {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 1.55;
+}
+
+.worked-steps {
+  list-style: none;
+  margin: var(--space-9) 0;
+  padding: 0;
+}
+
+.worked-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: var(--space-6);
+  padding-bottom: var(--space-9);
+}
+
+.worked-step:last-child {
+  padding-bottom: var(--space-6);
+}
+
+.worked-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 34px;
+  bottom: 4px;
+  left: 15px;
+  width: 1px;
+  background: var(--worked-rail);
+}
+
+.worked-step-num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--radius-pill);
+  background: var(--worked-num-bg);
+  color: var(--color-accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.worked-step-body {
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.worked-step-label {
+  margin: 0 0 var(--space-4);
+  font-family: var(--heading-font);
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.worked-step-body p {
+  margin: 0 0 var(--space-5);
+  line-height: 1.7;
+}
+
+.worked-step-body > :last-child {
+  margin-bottom: 0;
+}
+
+.worked-step-body .katex-display {
+  margin: var(--space-6) 0;
+}
+
+.worked-answer {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-5);
+  padding: var(--space-6) var(--space-7);
+  background: var(--worked-answer-bg);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+}
+
+.worked-answer-label {
+  flex: none;
+  padding-top: 3px;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+
+.worked-answer p {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.worked-note {
+  margin-top: var(--space-8);
+  padding-top: var(--space-6);
+  border-top: 1px dashed var(--color-border);
+  color: var(--color-muted);
+  font-size: var(--text-md);
+  line-height: 1.65;
+}
+
+.worked-note::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+
+.worked-note p {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .worked-example {
+    padding: var(--space-8) var(--space-6);
+  }
+
+  .worked-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .worked-step {
+    grid-template-columns: 26px 1fr;
+    gap: var(--space-5);
+  }
+
+  .worked-step:not(:last-child)::before {
+    left: 12px;
+  }
+
+  .worked-step-num {
+    width: 26px;
+    height: 26px;
+  }
+}

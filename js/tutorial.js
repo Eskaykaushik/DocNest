@@ -10,6 +10,7 @@ import {
 } from "./utils.js";
 import { ContentPageController, metaChip } from "./content-page.js";
 import { initDeckButton } from "./deck.js";
+import { initMath } from "./markdown.js";
 import { buildSidebar, initSidebarDrawer } from "./sidebar.js";
 import { createSearch } from "./search.js";
 
@@ -81,6 +82,7 @@ const page = new ContentPageController({
       })),
   relatedTitle: (tutorial) => `More in ${escapeHtml(tutorial.category)}`,
   paginationHref: (tutorial) => `tutorial.html?id=${encodeURIComponent(tutorial.id)}`,
+  enhance: (contentEl) => initMath(contentEl),
   completionCtx: (index) => ({
     allCategories: [...new Set(index.map((tutorial) => tutorial.category))],
   }),

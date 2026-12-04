@@ -68,21 +68,33 @@ From a confusion matrix:
 
 ## Worked example
 
-A fraud model is evaluated on 100 transactions: 90 legitimate, 10 fraudulent. It predicts "legitimate" for every case. The team reports 90% accuracy and asks if the model is ready.
+````worked
+title: When 90% accuracy is a failing grade
 
-**Input:** `TP=0`, `FP=0`, `TN=90`, `FN=10`.
-**Output:** accuracy `0.90`, precision `0`, recall `0`, F1 `0` — not ready.
+### Problem
+A fraud model is tested on 100 transactions: 90 legitimate and 10 fraudulent. It predicts “legitimate” for every case. Is the model ready?
 
-```python
-tp, fp, tn, fn = 0, 0, 90, 10
-accuracy = (tp + tn) / (tp + fp + tn + fn)
-precision = tp / (tp + fp) if tp + fp else 0
-recall = tp / (tp + fn) if tp + fn else 0
-f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0
-print(accuracy, precision, recall, f1)
-```
+### Given
+$TP=0$, $FP=0$, $TN=90$, $FN=10$.
 
-The model has learned the majority class and nothing else. On a skewed DA question, recall and F1 expose what accuracy hides.
+### Find
+Accuracy, precision, recall and F1.
+
+### Step: Accuracy hides the imbalance
+$$\text{accuracy}=\frac{TP+TN}{100}=\frac{90}{100}=0.90.$$
+
+### Step: The positive class is never found
+$$\text{precision}=\frac{TP}{TP+FP}=0,\qquad \text{recall}=\frac{TP}{TP+FN}=0.$$
+
+### Step: F1 collapses as well
+$$F1=\frac{2PR}{P+R}=0,$$ because both $P$ and $R$ are zero.
+
+### Answer
+Accuracy $0.90$, but precision, recall and F1 are all $0$ — not ready.
+
+### Takeaway
+The model learned the majority class and nothing else. On skewed data, recall and F1 reveal what accuracy conceals.
+````
 
 ## Glossary
 

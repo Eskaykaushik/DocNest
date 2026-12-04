@@ -89,22 +89,30 @@ Simple linear regression fits `y = β0 + β1x + ε`. The slope is `β1 = Cov(x, 
 
 ## Worked example
 
-A spam filter flags about 5% of legitimate mail and catches 90% of spam. Only 2% of incoming mail is spam. You need the probability that a flagged message is actually spam.
+````worked
+title: Is a flagged message really spam?
 
-**Input:** `P(spam) = 0.02`, `P(flag|spam) = 0.90`, `P(flag|ham) = 0.05`.
-**Output:** `P(spam|flag) = 0.2654` — about 27%.
+### Problem
+A spam filter flags about 5% of legitimate mail and catches 90% of spam. Only 2% of incoming mail is spam. What is the probability that a flagged message is actually spam?
 
-```python
-p_spam = 0.02
-p_flag_given_spam = 0.90
-p_flag_given_ham = 0.05
+### Given
+$P(S)=0.02$, $P(F\mid S)=0.90$, and $P(F\mid\bar{S})=0.05$.
 
-p_flag = p_flag_given_spam * p_spam + p_flag_given_ham * (1 - p_spam)
-posterior = p_flag_given_spam * p_spam / p_flag
-print(round(posterior, 4))
-```
+### Find
+$P(S\mid F)$.
 
-The denominator is the total probability of a flag: a small contribution from real spam plus a larger contribution from false positives on the huge pile of legitimate mail. That is why a "90% accurate" filter can still be wrong most of the time.
+### Step: Account for every way a flag can happen
+$$P(F)=P(F\mid S)P(S)+P(F\mid\bar{S})P(\bar{S})=0.90(0.02)+0.05(0.98)=0.067.$$
+
+### Step: Apply Bayes' rule
+$$P(S\mid F)=\frac{P(F\mid S)P(S)}{P(F)}=\frac{0.018}{0.067}\approx0.2687.$$
+
+### Answer
+About $27\%$. A filter that catches 90% of spam still flags mostly legitimate mail because spam is rare.
+
+### Takeaway
+The base rate sits in the denominator. Write $P(F)$ out in full before reaching for the Bayes formula.
+````
 
 ## Glossary
 
