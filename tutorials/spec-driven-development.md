@@ -172,6 +172,33 @@ converge 2  Converged: 37 rows, UTC timestamps, orders-2026-11-23.csv.
 
 The gap is cheap to find because the spec named a number. Vague criteria would have let the 2,418-row export ship as "done."
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Which sequence matches Spec Kit's flow?",
+      "options": ["Plan → Specify → Implement → Tasks", "Specify → Plan → Tasks → Implement → Converge", "Tasks → Specify → Plan → Converge", "Implement → Specify → Plan → Tasks"],
+      "answer": 1,
+      "why": "The spec states what and why, the plan states how, tasks break it into verifiable work, implementation follows, and convergence checks the code against the spec."
+    },
+    {
+      "q": "What makes a task well-formed in SDD?",
+      "options": ["It touches every layer of the stack", "It can be implemented and tested in isolation", "It is described in one sentence", "It has no acceptance criteria"],
+      "answer": 1,
+      "why": "Each task is a checkpoint. Isolation is the test: it can be implemented and verified on its own before the next task begins."
+    },
+    {
+      "q": "What does the converge step actually compare?",
+      "options": ["The code against the agent's summary", "The code against the specification", "The plan against the README", "The tests against coverage"],
+      "answer": 1,
+      "why": "Convergence is what keeps the loop honest: it checks the implementation against the spec, not against whether the agent believes it is done."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Spec-driven development (SDD)** — a process where a specification drives planning, implementation, and verification.
@@ -185,7 +212,7 @@ The gap is cheap to find because the spec named a number. Vague criteria would h
 
 SDD is not a prompt template. It is a way of making intent durable enough that an agent can work against it and you can verify the result. The artifacts are cheap to edit and expensive to get wrong, which is exactly why review belongs at the start rather than after the code lands.
 
-Next: [MCP for Coding Agents](../tutorials/mcp-coding-agents.md) — giving the agent access to the systems where the work actually lives.
+Next: [Trust, but Verify: Testing and Reviewing AI-Generated Code](../tutorials/verification-review.md) — turning a spec into evidence that the code actually matches it.
 
 ## Sources
 

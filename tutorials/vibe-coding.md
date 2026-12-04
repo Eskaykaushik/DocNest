@@ -84,6 +84,33 @@ Maya is generating a `POST /api/invoices/:id/send` handler in `src/api/invoices.
 - Condition: the generated retry loop has no cap → outcome: add `maxAttempts: 3` and explain the choice in review.
 - Condition: Maya cannot explain the retry policy to a teammate → outcome: keep it in the throwaway sandbox, not this repo.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "What separates vibe coding from AI-assisted engineering?",
+      "options": ["Which model you use", "Whether you review, test, and understand the generated code", "Whether the code is written in a typed language", "Whether you use an IDE"],
+      "answer": 1,
+      "why": "The tools are the same. The distinction is the obligation: vibe coding accepts code without reading it; AI-assisted engineering reviews, tests, and owns it."
+    },
+    {
+      "q": "Which task is the best fit for vibe coding?",
+      "options": ["A billing endpoint with paying customers", "A shared auth middleware", "A throwaway weekend prototype in a sandbox", "A database migration"],
+      "answer": 2,
+      "why": "Vibe coding is legitimate for low-stakes, disposable work. Anything with users, data, or a deploy pipeline needs review and tests."
+    },
+    {
+      "q": "Willison's rule for production work is stricter than 'review the code'. What is it?",
+      "options": ["Run the tests twice", "Never commit code you could not explain exactly to someone else", "Only use open-source models", "Generate tests before code"],
+      "answer": 1,
+      "why": "If you cannot explain the code to another engineer, you cannot maintain or debug it, so it does not belong in production."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Vibe coding** — generating code with an LLM without reviewing or understanding the output.

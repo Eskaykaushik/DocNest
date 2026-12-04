@@ -164,6 +164,33 @@ sentry: https://mcp.sentry.io/mcp (HTTP) - Connected
 
 Project scope puts the server in `.mcp.json`, so teammates approve it once after reading it — the copy-paste loop disappears without silently trusting new configuration.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "In MCP, what is the relationship between a host and its clients?",
+      "options": ["One client connects to every server", "The host creates one client per server connection", "Clients run servers", "A client is the AI application itself"],
+      "answer": 1,
+      "why": "The host is the AI application; it instantiates a dedicated client for each server it connects to."
+    },
+    {
+      "q": "When is adding an MCP server most clearly justified?",
+      "options": ["When the repository has more than 100 files", "When you keep copying data into chat from another tool", "When you want a new model", "When the context window is full"],
+      "answer": 1,
+      "why": "The trigger is a real copy-paste loop — a ticket, a stack trace, a design frame. Built-in file and shell tools already cover the repository."
+    },
+    {
+      "q": "A cloned repository contains a `.mcp.json` with several servers. What should happen?",
+      "options": ["They connect automatically because they are project-scoped", "They require approval after you read them, because the file is executable configuration", "Only the first server connects", "They are ignored until committed to main"],
+      "answer": 1,
+      "why": "Project-scoped servers require first-use approval, and a cloned repo cannot silently approve its own servers. Read the config before trusting it."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **MCP** — Model Context Protocol, an open standard for connecting AI applications to external systems.

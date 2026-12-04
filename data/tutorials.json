@@ -12,6 +12,18 @@
     "file": "tutorials/welcome.md"
   },
   {
+    "id": "python-basics",
+    "title": "Python Basics for AI Work",
+    "description": "Types, functions, classes, errors, files, JSON, secrets, and a first API call — the Python you need before type hints, decorators, and async.",
+    "category": "Foundations",
+    "subtopic": "Python",
+    "difficulty": "Beginner",
+    "tags": ["Python", "Fundamentals"],
+    "featured": false,
+    "updated": "2026-12-04",
+    "file": "tutorials/python-basics.md"
+  },
+  {
     "id": "python",
     "title": "Python Fundamentals for Building with LLMs",
     "description": "Type hints, dictionaries, TypedDict, decorators, and async — the core Python concepts behind LangChain and LangGraph code.",
@@ -34,6 +46,18 @@
     "featured": false,
     "updated": "2026-08-08",
     "file": "tutorials/python-data.md"
+  },
+  {
+    "id": "math-for-ai",
+    "title": "The Math Behind the Models",
+    "description": "Vectors, matrices, gradients, and probability — the four ideas every model runs on, explained through the shapes you already know from NumPy.",
+    "category": "Foundations",
+    "subtopic": "Math",
+    "difficulty": "Beginner",
+    "tags": ["Math", "Fundamentals"],
+    "featured": false,
+    "updated": "2026-12-04",
+    "file": "tutorials/math-for-ai.md"
   },
   {
     "id": "ml-fundamentals",
@@ -191,6 +215,18 @@
     "featured": false,
     "updated": "2026-11-14",
     "file": "tutorials/spec-driven-development.md"
+  },
+  {
+    "id": "verification-review",
+    "title": "Trust, but Verify: Testing and Reviewing AI-Generated Code",
+    "description": "Test-first briefing, diff review, testing the tests, CI gates, and ownership — the evidence that a change is actually correct.",
+    "category": "AI-Assisted Coding",
+    "subtopic": "Quality",
+    "difficulty": "Intermediate",
+    "tags": ["AI Coding", "Testing", "Code Review", "Workflow"],
+    "featured": false,
+    "updated": "2026-12-04",
+    "file": "tutorials/verification-review.md"
   },
   {
     "id": "mcp-coding-agents",

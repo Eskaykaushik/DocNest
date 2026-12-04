@@ -2,13 +2,14 @@
 
 Machine learning is the field of writing programs that *learn from data* instead of being hand-coded. Instead of you writing rules ("if the house has 3 bedrooms, price it at…"), you show the computer thousands of examples and it figures out the rules itself. This tutorial covers the core concepts — features and labels, training vs. test data, overfitting, and the standard workflow — with a real, working example you can run. It's the bridge between Python data skills and the deep learning tutorials that follow.
 
-If you've done the "Python Data Essentials" tutorial, you have everything you need.
+If you've done the "Python Data Essentials" and "The Math Behind the Models" tutorials, you have everything you need.
 
 ## Prerequisites
 
 - Python 3.10+
 - `pip install scikit-learn`
 - Comfort with pandas DataFrames and NumPy arrays
+- The Math Behind the Models tutorial — vectors, dot products, gradients, and probability
 
 ## The mental model: X predicts y
 

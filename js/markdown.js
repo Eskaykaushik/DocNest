@@ -34,6 +34,18 @@ function installMathExtensions() {
   marked.use({
     extensions: [
       {
+        name: "blockDisplayMath",
+        level: "block",
+        tokenizer(src) {
+          const match = /^\$\$([\s\S]+?)\$\$[ \t]*(?:\n+|$)/.exec(src);
+          if (!match) return;
+          return { type: "blockDisplayMath", raw: match[0], text: match[1] };
+        },
+        renderer(token) {
+          return `<p>${mathToken(token.text, true)}</p>`;
+        },
+      },
+      {
         name: "inlineDisplayMath",
         level: "inline",
         start(src) {

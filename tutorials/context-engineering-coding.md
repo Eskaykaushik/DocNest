@@ -146,6 +146,33 @@ AFTER   files: src/checkout.ts, test/checkout.test.js
 
 The packet is a pointer plus a test, not a copy of the repository — the move that keeps the agent in the smart zone.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "A session has burned 92K tokens on grep output and CI logs, and the agent is getting worse. What is usually the best move?",
+      "options": ["Compact the conversation again and continue", "Start a fresh session with a compact, well-scoped brief", "Paste the whole repository for context", "Switch to a larger model"],
+      "answer": 1,
+      "why": "Compaction is a tool, not a strategy. Once a session is in the dumb zone, a clean restart with better context usually beats salvaging it."
+    },
+    {
+      "q": "What is the main purpose of a subagent?",
+      "options": ["To role-play a specialist persona", "To explore in its own context window and return a short summary", "To bypass permissions", "To write longer responses"],
+      "answer": 1,
+      "why": "A subagent keeps the messy exploration out of the parent window. It is context control, not role-play."
+    },
+    {
+      "q": "Which habit best avoids spending the window before the task starts?",
+      "options": ["Pasting whole files and logs", "Pointing at paths and letting the agent read or grep on demand", "Loading every test file up front", "Keeping one long session for the whole feature"],
+      "answer": 1,
+      "why": "Just-in-time retrieval keeps lightweight identifiers in context and loads the actual file only when needed."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Context window** — the tokens available to the model for one inference step.

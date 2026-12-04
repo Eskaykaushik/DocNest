@@ -144,6 +144,33 @@ Priya's agent has twice reported a billing change done without running the billi
 
 Both lines demand an observable action, which is why they earn space in the always-loaded file instead of a skill.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "A deployment runbook is 120 lines and used once a month. Where should it live?",
+      "options": ["In AGENTS.md, so the agent always has it", "In a skill or path-scoped rule that loads on demand", "In the README", "In a code comment"],
+      "answer": 1,
+      "why": "The always-loaded file is paid for on every task. Material that matters only sometimes belongs behind progressive disclosure."
+    },
+    {
+      "q": "Why is a longer AGENTS.md not automatically better?",
+      "options": ["It slows down git", "Instruction-following degrades as instruction count rises", "Models cannot read Markdown lists", "It increases token cost only"],
+      "answer": 1,
+      "why": "Beyond roughly 150–200 instructions, adherence degrades uniformly; the model does not simply ignore the newest lines."
+    },
+    {
+      "q": "A monorepo has a root AGENTS.md and one in `packages/api/`. Which applies when the agent edits that package?",
+      "options": ["Only the root file", "Only the package file", "Both, with the nearest file read later and winning on conflict", "Neither unless explicitly referenced"],
+      "answer": 2,
+      "why": "Files are concatenated, and content closer to the working directory is read later, so each package can tailor the instructions."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **AGENTS.md** — an open Markdown format for agent instructions, supported across coding tools.

@@ -2,12 +2,12 @@
 
 You don't need to be a Python expert to use LangChain or LangGraph, but a handful of Python concepts show up constantly in that code — type hints, decorators, dictionaries, and async functions being the big ones. This tutorial covers exactly those, in the context of why they matter for AI tooling specifically, rather than as an abstract "intro to Python."
 
-If you've written basic Python before (variables, `if` statements, `for` loops, functions) but haven't used the concepts below, this tutorial fills that gap.
+If you've written basic Python before (variables, `if` statements, `for` loops, functions) but haven't used the concepts below, this tutorial fills that gap. If you want a refresher on the language itself first, [Python Basics for AI Work](../tutorials/python-basics.md) covers types, functions, classes, errors, files, and a first API call.
 
 ## Prerequisites
 
 - Python 3.10 or newer installed (`python --version` to check)
-- Basic familiarity with variables, functions, and loops
+- Basic familiarity with variables, functions, and loops — or the [Python Basics for AI Work](../tutorials/python-basics.md) tutorial
 - No prior experience with type hints, decorators, or async needed — we build them from scratch here
 
 ## Part 1: Type hints
