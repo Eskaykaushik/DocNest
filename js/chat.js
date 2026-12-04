@@ -634,12 +634,12 @@ function revealLetters(wrap) {
   });
 
   if (!count) return 0;
-  const step = Math.max(1, Math.min(24, Math.round(2600 / count)));
+  const step = Math.max(1, Math.min(18, Math.round(2000 / count)));
   content.style.setProperty("--step", `${step}ms`);
   wrap.classList.remove("reveal-letters");
   void content.offsetWidth;
   wrap.classList.add("reveal-letters");
-  return count * step + 640;
+  return count * step + 680;
 }
 
 function revealBotContent(wrap) {
