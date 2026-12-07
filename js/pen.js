@@ -9,7 +9,7 @@ const LASER_TIP_RADIUS = 5;
 
 const ICONS = {
   launcher:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>',
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.6 7.1C3.3 9 2.7 11.4 2.9 13.7c.4 4.3 4.2 7 9.1 7s8.7-2.7 9.1-7c.2-2.3-.4-4.7-2.7-6.6l2.1-4.4-5.7 2.7a10.4 10.4 0 0 0-5.6 0L3.5 2.7z" fill="currentColor" fill-opacity=".14"/><path d="M5.5 7.9c1.5-1.1 3.3-1.1 4.8-.1M18.5 7.9c-1.5-1.1-3.3-1.1-4.8-.1"/><circle cx="8.1" cy="11.6" r="3.1"/><circle cx="15.9" cy="11.6" r="3.1"/><circle cx="8.4" cy="11.8" r="1.4" fill="currentColor" stroke="none"/><circle cx="16.2" cy="11.8" r="1.4" fill="currentColor" stroke="none"/><circle cx="8.9" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/><circle cx="16.7" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/><path d="M10.7 14.2 12 16.5l1.3-2.3z" fill="currentColor"/><path d="M3.4 14.4c-1.3 1.2-1.3 3.1-.1 4.4M20.6 14.4c1.3 1.2 1.3 3.1.1 4.4"/></svg>',
   laser:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>',
   pen:

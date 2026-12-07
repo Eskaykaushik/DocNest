@@ -14,12 +14,28 @@
   margin-top: 0;
 }
 
+/* Reader pages already render the title in .tutorial-header; hide the
+   duplicate leading Markdown H1 without removing it from the DOM. */
+body.reader .markdown-content > h1:first-child {
+  display: none;
+}
+
+body.reader .markdown-content > h1:first-child + * {
+  margin-top: 0;
+}
+
+body.reader .markdown-content > h1:first-child + h2 {
+  border-top: none;
+  padding-top: 0;
+}
+
 /* Headings ---------------------------------------------------------------- */
 
 .markdown-content h1,
 .markdown-content h2,
 .markdown-content h3,
 .markdown-content h4 {
+  max-width: 68ch;
   font-weight: 600;
   letter-spacing: -0.015em;
   line-height: 1.3;
@@ -56,6 +72,7 @@
 /* Paragraphs & inline text ------------------------------------------------- */
 
 .markdown-content p {
+  max-width: 68ch;
   margin: 0 0 18px;
   color: var(--color-text);
 }
@@ -84,6 +101,7 @@
 
 .markdown-content ul,
 .markdown-content ol {
+  max-width: 68ch;
   margin: 0 0 18px;
   padding-left: 24px;
   color: var(--color-text);

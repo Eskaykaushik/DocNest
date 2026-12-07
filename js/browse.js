@@ -92,8 +92,14 @@ function writeUrlState() {
 function renderFilters() {
   if (!filtersEl) return;
 
-  const trackChips = [{ value: "all", label: "All tracks" }].concat(
-    state.tracks.map((track) => ({ value: track.id, label: track.name }))
+  const trackChips = [
+    { value: "all", label: "All tracks", count: state.tutorials.length },
+  ].concat(
+    state.tracks.map((track) => ({
+      value: track.id,
+      label: track.name,
+      count: state.tutorials.filter((t) => t.category === track.name).length,
+    })),
   );
   const levelChips = [{ value: "all", label: "All levels" }].concat(
     ["Beginner", "Intermediate", "Advanced"].map((level) => ({
@@ -117,7 +123,7 @@ function chipGroup(label, items, key, activeValue) {
           class="filter-chip${item.value === activeValue ? " active" : ""}"
           data-filter="${key}"
           data-value="${escapeHtml(item.value)}"
-        >${escapeHtml(item.label)}</button>
+        >${escapeHtml(item.label)}${item.count !== undefined ? ` <span class="chip-count">${item.count}</span>` : ""}</button>
       `
     )
     .join("");
@@ -240,13 +246,16 @@ function renderGrid(tutorials) {
 }
 
 function renderCard(tutorial) {
-  const meta = [tutorial.difficulty]
-    .filter(Boolean)
-    .map(
-      (item, index) =>
-        `${index ? '<span class="meta-dot" aria-hidden="true">·</span>' : ""}<span>${escapeHtml(item)}</span>`
-    )
-    .join("");
+  const level = (tutorial.difficulty || "").toLowerCase();
+  const levelClass = ["beginner", "intermediate", "advanced"].includes(level)
+    ? ` badge-${level}`
+    : "";
+  const levelChip = tutorial.difficulty
+    ? `<span class="card-difficulty${levelClass}">${escapeHtml(tutorial.difficulty)}</span>`
+    : "";
+  const subtopicMeta = tutorial.subtopic
+    ? `<span class="card-subtopic">${escapeHtml(tutorial.subtopic)}</span>`
+    : "";
 
   return `
     <article class="tutorial-card">
@@ -258,7 +267,11 @@ function renderCard(tutorial) {
             : ""
         }</h3>
         <p class="card-desc">${escapeHtml(tutorial.description)}</p>
-        <div class="card-meta">${meta}</div>
+        <div class="card-meta">
+          ${levelChip}
+          ${subtopicMeta}
+          <span class="card-arrow" aria-hidden="true">→</span>
+        </div>
       </a>
     </article>
   `;

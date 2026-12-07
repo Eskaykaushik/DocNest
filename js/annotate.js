@@ -807,7 +807,7 @@ function init() {
   buildToolbar();
   wireEvents();
   applyThemeInk();
-  initNavSearch();
+  if (document.getElementById("search-input")) initNavSearch();
   const themeObserver = new MutationObserver(applyThemeInk);
   themeObserver.observe(document.documentElement, {
     attributes: true,

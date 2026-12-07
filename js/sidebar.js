@@ -106,6 +106,10 @@ function renderGroup(group, activeId) {
 
 function renderLink(tutorial, activeId) {
   const isActive = tutorial.id === activeId;
+  const level = (tutorial.difficulty || "").toLowerCase();
+  const dot = level
+    ? `<span class="sidebar-dot sidebar-dot--${escapeHtml(level)}" title="${escapeHtml(tutorial.difficulty)}" aria-hidden="true"></span>`
+    : "";
   return `
     <li>
       <a
@@ -113,8 +117,8 @@ function renderLink(tutorial, activeId) {
         href="tutorial.html?id=${encodeURIComponent(tutorial.id)}"
         ${isActive ? 'aria-current="page"' : ""}
       >
-        <span>${escapeHtml(tutorial.title)}</span>
-        ${tutorial.difficulty ? `<span class="sidebar-difficulty">${escapeHtml(tutorial.difficulty)}</span>` : ""}
+        <span class="sidebar-link-title">${escapeHtml(tutorial.title)}</span>
+        ${dot}
       </a>
     </li>
   `;

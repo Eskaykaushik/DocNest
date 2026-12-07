@@ -30,7 +30,17 @@ body.annotate {
 .annot-library {
   max-width: var(--max-width-page);
   margin: 0 auto;
-  padding: var(--page-pad-top) var(--space-10) var(--space-17);
+  padding: var(--space-14) var(--space-10) var(--space-15);
+}
+
+.annot-welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+  align-items: center;
+  gap: var(--space-12);
+  margin-bottom: var(--space-12);
+  padding-bottom: var(--space-11);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .annot-hero {
@@ -38,13 +48,12 @@ body.annotate {
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
-  gap: var(--space-2);
-  max-width: 720px;
-  margin-bottom: var(--space-12);
+  gap: var(--space-3);
 }
 
 .annot-hero .masthead-lede {
-  max-width: 640px;
+  margin-top: var(--space-3);
+  max-width: 54ch;
 }
 
 .annot-hero code {
@@ -56,32 +65,132 @@ body.annotate {
   padding: 1px 5px;
 }
 
-.annot-dropzone {
+.annot-upload-row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-4);
+  width: 100%;
+  margin-top: var(--space-5);
+}
+
+.annot-dropzone {
+  flex: 1 1 210px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-5);
-  width: 100%;
-  margin: 36px 0 var(--space-4);
-  padding: 22px;
+  gap: var(--space-4);
+  padding: 10px 16px;
   font-family: var(--font-ui);
-  font-size: var(--text-base);
+  font-size: var(--text-md);
   color: var(--color-muted);
   background: var(--color-surface);
   border: 1px dashed var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: border-color var(--duration-base) var(--ease), color var(--duration-base) var(--ease);
+  transition: border-color var(--duration-base) var(--ease),
+    color var(--duration-base) var(--ease),
+    background var(--duration-base) var(--ease);
 }
 
 .annot-dropzone:hover {
   border-color: var(--color-accent);
   color: var(--color-text);
+  background: var(--color-surface-hover);
 }
 
 .annot-dropzone svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.annot-templates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-8);
+  background: var(--card-bg);
+  border: var(--card-border);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+}
+
+.annot-templates-label {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.annot-template-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.annot-template-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease),
+    border-color var(--duration-fast) var(--ease),
+    box-shadow var(--duration-fast) var(--ease);
+}
+
+.annot-template-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-accent-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.annot-template-preview {
+  width: 100%;
+  height: 76px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--paper-thumb-rule);
+  background-color: var(--paper-thumb-bg);
+}
+
+.annot-template-preview--grid {
+  background-image: radial-gradient(var(--paper-thumb-ink) 1.15px, transparent 1.15px);
+  background-size: 11px 11px;
+  background-position: 4px 4px;
+}
+
+.annot-template-preview--lines {
+  background-image: linear-gradient(
+    to bottom,
+    transparent 13px,
+    var(--paper-thumb-rule) 13px,
+    var(--paper-thumb-rule) 14px
+  );
+  background-size: 100% 14px;
+}
+
+.annot-template-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.annot-template-hint {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--color-accent);
+  margin-top: -4px;
 }
 
 .annot-doc-grid {
@@ -189,10 +298,35 @@ body.annotate {
   height: 16px;
 }
 
+.annot-empty[hidden] {
+  display: none;
+}
+
 .annot-empty {
-  margin: var(--space-13) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  margin: var(--space-7) 0 var(--space-4);
+  padding: var(--space-11) var(--space-8);
   text-align: center;
   color: var(--color-muted);
+  background: var(--color-surface);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--card-radius);
+}
+
+.annot-empty svg {
+  width: 22px;
+  height: 22px;
+  color: var(--color-accent);
+  opacity: 0.8;
+}
+
+.annot-empty p {
+  margin: 0;
+  font-size: var(--text-md);
 }
 
 /* ------------------------------------------------------------------ */
@@ -746,6 +880,11 @@ body.is-dropping::after {
 /* ------------------------------------------------------------------ */
 
 @media (max-width: 900px) {
+  .annot-welcome {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-9);
+  }
+
   .annot-body {
     grid-template-columns: minmax(0, 1fr);
   }

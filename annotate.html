@@ -25,59 +25,73 @@
   <header class="navbar">
     <div class="navbar-inner">
       <a href="index.html" class="brand">
-        <span class="brand-mark" aria-hidden="true">D</span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5.6 7.1C3.3 9 2.7 11.4 2.9 13.7c.4 4.3 4.2 7 9.1 7s8.7-2.7 9.1-7c.2-2.3-.4-4.7-2.7-6.6l2.1-4.4-5.7 2.7a10.4 10.4 0 0 0-5.6 0L3.5 2.7z" fill="currentColor" fill-opacity=".14"/>
+            <path d="M5.5 7.9c1.5-1.1 3.3-1.1 4.8-.1M18.5 7.9c-1.5-1.1-3.3-1.1-4.8-.1"/>
+            <circle cx="8.1" cy="11.6" r="3.1"/>
+            <circle cx="15.9" cy="11.6" r="3.1"/>
+            <circle cx="8.4" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
+            <circle cx="16.2" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
+            <circle cx="8.9" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+            <circle cx="16.7" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+            <path d="M10.7 14.2 12 16.5l1.3-2.3z" fill="currentColor"/>
+            <path d="M3.4 14.4c-1.3 1.2-1.3 3.1-.1 4.4M20.6 14.4c1.3 1.2 1.3 3.1.1 4.4"/>
+          </svg>
+        </span>
         DocNest
       </a>
       <nav class="nav-actions" aria-label="Primary">
         <a class="nav-link" href="browse.html">Learn</a>
         <a class="nav-link" href="papers.html">Papers</a>
         <a class="nav-link" href="annotate.html" aria-current="page">Annotate</a>
-        <div class="search-wrap" id="search-wrap">
-          <div class="search-input-group">
-            <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-              <circle cx="7" cy="7" r="5" />
-              <path d="M11 11L14.5 14.5" stroke-linecap="round" />
-            </svg>
-            <input
-              type="search"
-              id="search-input"
-              placeholder="Search a topic…"
-              aria-label="Search tutorials"
-              autocomplete="off"
-            />
-            <span class="kbd-hint" aria-hidden="true">/</span>
-          </div>
-          <div class="search-dropdown" id="search-dropdown" role="listbox" aria-label="Search results"></div>
-        </div>
       </nav>
     </div>
   </header>
 
   <main id="main-content">
     <section id="annot-library" class="annot-library">
-      <div class="annot-hero">
-        <p class="eyebrow">Annotate · Xournal-style</p>
-        <h1 class="masthead-title">Write on <span class="accent">anything</span></h1>
-        <p class="masthead-lede">
-          Upload a PDF or an image — or start a blank page — then ink it with a stylus,
-          pen, or finger. Notebooks save in this browser; export a PNG, print to PDF, or
-          save a portable <code>.docnest.json</code>.
-        </p>
-        <div class="hero-actions">
-          <button type="button" class="btn btn-primary" id="annot-upload-btn">Upload PDF or image</button>
-          <button type="button" class="btn btn-ghost" id="annot-new-blank">Blank page</button>
-          <button type="button" class="btn btn-ghost" id="annot-new-grid">Dot grid</button>
-          <button type="button" class="btn btn-ghost" id="annot-new-lines">Ruled</button>
+      <div class="annot-welcome">
+        <div class="annot-hero">
+          <p class="eyebrow">Annotate · Xournal-style</p>
+          <h1 class="masthead-title">Write on <span class="accent">anything</span></h1>
+          <p class="masthead-lede">
+            Upload a PDF or image — or start from a sheet — then ink with a stylus,
+            pen, or finger. Saved in this browser; export PNG, PDF, or <code>.docnest.json</code>.
+          </p>
+          <div class="annot-upload-row">
+            <button type="button" class="btn btn-primary" id="annot-upload-btn">Upload PDF or image</button>
+            <button type="button" class="annot-dropzone" id="annot-dropzone">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 16V4M7 9l5-5 5 5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+              <span>or drop a PDF / image here</span>
+            </button>
+          </div>
+          <input type="file" id="annot-file-input" accept="application/pdf,image/*" multiple hidden />
         </div>
-        <input type="file" id="annot-file-input" accept="application/pdf,image/*" multiple hidden />
-      </div>
 
-      <button type="button" class="annot-dropzone" id="annot-dropzone">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 16V4M7 9l5-5 5 5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-        </svg>
-        <span>Drop a PDF or image here</span>
-      </button>
+        <div class="annot-templates" aria-label="Page templates">
+          <p class="annot-templates-label">Quick start a page</p>
+          <div class="annot-template-grid">
+            <button type="button" class="annot-template-card" id="annot-new-blank">
+              <span class="annot-template-preview annot-template-preview--blank" aria-hidden="true"></span>
+              <span class="annot-template-name">Blank page</span>
+              <span class="annot-template-hint">+ New</span>
+            </button>
+            <button type="button" class="annot-template-card" id="annot-new-grid">
+              <span class="annot-template-preview annot-template-preview--grid" aria-hidden="true"></span>
+              <span class="annot-template-name">Dot grid</span>
+              <span class="annot-template-hint">+ New</span>
+            </button>
+            <button type="button" class="annot-template-card" id="annot-new-lines">
+              <span class="annot-template-preview annot-template-preview--lines" aria-hidden="true"></span>
+              <span class="annot-template-name">Ruled</span>
+              <span class="annot-template-hint">+ New</span>
+            </button>
+          </div>
+        </div>
+      </div>
 
       <div class="grid-heading">
         <div>
@@ -88,7 +102,12 @@
       </div>
 
       <div class="annot-doc-grid" id="annot-doc-grid"></div>
-      <p class="annot-empty" id="annot-empty">No notebooks yet — upload a file or start a blank page.</p>
+      <div class="annot-empty" id="annot-empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 19l7-7 3 3-7 7-3-3zM18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5zM2 2l7.586 7.586" />
+        </svg>
+        <p>No notebooks yet — upload a file or pick a sheet template above.</p>
+      </div>
     </section>
 
     <section id="annot-editor" class="annot-editor" hidden>
@@ -227,8 +246,17 @@
       aria-controls="chat-panel"
     >
       <span class="chat-badge" id="chat-badge">1</span>
-      <svg class="chat-launcher-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.3c-1.2 0-2.3-.2-3.4-.6L4 21l1.2-3.6A8.38 8.38 0 1 1 21 11.5z"/>
+      <svg class="chat-launcher-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5.6 7.1C3.3 9 2.7 11.4 2.9 13.7c.4 4.3 4.2 7 9.1 7s8.7-2.7 9.1-7c.2-2.3-.4-4.7-2.7-6.6l2.1-4.4-5.7 2.7a10.4 10.4 0 0 0-5.6 0L3.5 2.7z" fill="currentColor" fill-opacity=".14"/>
+        <path d="M5.5 7.9c1.5-1.1 3.3-1.1 4.8-.1M18.5 7.9c-1.5-1.1-3.3-1.1-4.8-.1"/>
+        <circle cx="8.1" cy="11.6" r="3.1"/>
+        <circle cx="15.9" cy="11.6" r="3.1"/>
+        <circle cx="8.4" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
+        <circle cx="16.2" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
+        <circle cx="8.9" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+        <circle cx="16.7" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+        <path d="M10.7 14.2 12 16.5l1.3-2.3z" fill="currentColor"/>
+        <path d="M3.4 14.4c-1.3 1.2-1.3 3.1-.1 4.4M20.6 14.4c1.3 1.2 1.3 3.1.1 4.4"/>
       </svg>
       <svg class="chat-launcher-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
         <path d="M6 6l12 12M18 6L6 18"/>
@@ -239,20 +267,23 @@
       <header class="chat-panel-header">
         <div class="chat-panel-heading">
           <span class="chat-avatar" aria-hidden="true">
-            <svg class="chat-owl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-              <path class="owl-body" d="M6.8 7.2C5.4 8.5 4.5 10.3 4.5 12.2c0 3.5 3.3 6.3 7.5 6.3s7.5-2.8 7.5-6.3c0-1.9-.8-3.7-2.3-5"/>
-              <path class="owl-ear owl-ear-l" d="M7.2 7.4 5.4 4.6 9 6.2"/>
-              <path class="owl-ear owl-ear-r" d="M16.8 7.4 18.6 4.6 15 6.2"/>
-              <path class="owl-brow owl-brow-l" d="M7.3 8.2c.7-.7 1.7-1 2.8-.8"/>
-              <path class="owl-brow owl-brow-r" d="M16.7 8.2c-.7-.7-1.7-1-2.8-.8"/>
-              <circle class="owl-eye owl-eye-l" cx="9.2" cy="10.5" r="2.2"/>
-              <circle class="owl-eye owl-eye-r" cx="14.8" cy="10.5" r="2.2"/>
-              <circle class="owl-pupil owl-pupil-l" cx="9.6" cy="10.8" r=".85" fill="currentColor" stroke="none"/>
-              <circle class="owl-pupil owl-pupil-r" cx="15.2" cy="10.8" r=".85" fill="currentColor" stroke="none"/>
-              <path class="owl-beak" d="M11.2 12.5 12 13.8l.8-1.3z" fill="currentColor" fill-opacity=".18"/>
-              <path class="owl-wing owl-wing-l" d="M5.2 13.2c-.9.9-1.1 2.2-.5 3.3"/>
-              <path class="owl-wing owl-wing-r" d="M18.8 13.2c.9.9 1.1 2.2.5 3.3"/>
-              <path class="owl-feet" d="M9.5 18.4v1.1M14.5 18.4v1.1"/>
+            <svg class="chat-owl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="owl-body" d="M5.6 7.1C3.3 9 2.7 11.4 2.9 13.7c.4 4.3 4.2 7 9.1 7s8.7-2.7 9.1-7c.2-2.3-.4-4.7-2.7-6.6l2.1-4.4-5.7 2.7a10.4 10.4 0 0 0-5.6 0L3.5 2.7z" fill="currentColor" fill-opacity=".14"/>
+              <path class="owl-brow owl-brow-l" d="M5.5 7.9c1.5-1.1 3.3-1.1 4.8-.1"/>
+              <path class="owl-brow owl-brow-r" d="M18.5 7.9c-1.5-1.1-3.3-1.1-4.8-.1"/>
+              <circle class="owl-eye owl-eye-l" cx="8.1" cy="11.6" r="3.1"/>
+              <circle class="owl-eye owl-eye-r" cx="15.9" cy="11.6" r="3.1"/>
+              <g class="owl-pupil owl-pupil-l">
+                <circle cx="8.4" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
+                <circle cx="8.9" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+              </g>
+              <g class="owl-pupil owl-pupil-r">
+                <circle cx="16.2" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
+                <circle cx="16.7" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+              </g>
+              <path class="owl-beak" d="M10.7 14.2 12 16.5l1.3-2.3z" fill="currentColor"/>
+              <path class="owl-wing owl-wing-l" d="M3.4 14.4c-1.3 1.2-1.3 3.1-.1 4.4"/>
+              <path class="owl-wing owl-wing-r" d="M20.6 14.4c1.3 1.2 1.3 3.1.1 4.4"/>
             </svg>
           </span>
           <div class="chat-panel-heading-text">

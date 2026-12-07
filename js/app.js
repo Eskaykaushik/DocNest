@@ -50,13 +50,18 @@ async function init() {
 function renderTracks(tracks, tutorials) {
   if (!trackIndexEl) return;
 
+  const readMap = getState().read || {};
   trackIndexEl.innerHTML = tracks
     .map((track) => {
-      const count = tutorials.filter((t) => t.category === track.name).length;
+      const items = tutorials.filter((t) => t.category === track.name);
+      const readCount = items.filter((t) => Boolean(readMap[t.id])).length;
+      const countLabel =
+        readCount > 0 ? `${readCount}/${items.length} read` : `${items.length}`;
       return moduleRow({
         href: `browse.html?track=${encodeURIComponent(track.id)}`,
         name: track.name,
-        count,
+        count: countLabel,
+        hasProgress: readCount > 0,
       });
     })
     .join("");
@@ -101,19 +106,30 @@ function renderContinue(tutorials, papers) {
 
   if (!item) return;
 
-  continueListEl.innerHTML = moduleRow({
-    href: isPaper
-      ? `paper.html?id=${encodeURIComponent(id)}`
-      : `tutorial.html?id=${encodeURIComponent(id)}`,
-    name: item.title,
-    count: entry.minutes ? `${entry.minutes} min` : "",
-  });
+  const href = isPaper
+    ? `paper.html?id=${encodeURIComponent(id)}`
+    : `tutorial.html?id=${encodeURIComponent(id)}`;
+  const kindLabel = isPaper ? "Paper" : item.category || "Tutorial";
+  const timeLabel = entry.minutes ? `${entry.minutes} min` : "";
+
+  continueListEl.innerHTML = `
+    <a class="continue-card" href="${href}">
+      <div class="continue-card-meta">
+        <span class="continue-kind">${escapeHtml(kindLabel)}</span>
+        ${timeLabel ? `<span class="continue-time">${escapeHtml(timeLabel)}</span>` : ""}
+      </div>
+      <div class="continue-card-row">
+        <span class="continue-title">${escapeHtml(item.title)}</span>
+        <span class="continue-cta">Resume →</span>
+      </div>
+    </a>
+  `;
   continueModule.hidden = false;
 }
 
-function moduleRow({ href, name, count = "" }) {
+function moduleRow({ href, name, count = "", hasProgress = false }) {
   return `
-    <a class="module-row" href="${href}">
+    <a class="module-row${hasProgress ? " has-progress" : ""}" href="${href}">
       <span class="module-name">${escapeHtml(name)}</span>
       <span class="module-leader" aria-hidden="true"></span>
       <span class="module-count">${escapeHtml(String(count))}</span>

@@ -20,7 +20,28 @@ export function createSearch({ onQueryChange = () => {} } = {}) {
   const input = document.getElementById("search-input");
   const wrap = document.getElementById("search-wrap");
   const dropdown = document.getElementById("search-dropdown");
-  if (!input) return null;
+  if (!input) {
+    const fallbackInput =
+      document.getElementById("browse-search-input") ||
+      document.getElementById("papers-search-input");
+    if (fallbackInput) {
+      document.addEventListener("keydown", (event) => {
+        const isTypingElsewhere = ["INPUT", "TEXTAREA"].includes(
+          document.activeElement?.tagName,
+        );
+        if (isTypingElsewhere) return;
+        if (
+          event.key === "/" ||
+          ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k")
+        ) {
+          event.preventDefault();
+          fallbackInput.focus();
+          fallbackInput.select();
+        }
+      });
+    }
+    return { setIndex() {} };
+  }
 
   let index = [];
 

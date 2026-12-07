@@ -25,11 +25,17 @@
     <div class="navbar-inner">
       <div class="navbar-brand-group">
         <button type="button" class="brand-mark" data-pen-launcher aria-label="Presentation ink" aria-expanded="false" aria-controls="pen-toolbar" title="Presentation ink (Esc to exit)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 19l7-7 3 3-7 7-3-3z" />
-            <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
-            <path d="M2 2l7.586 7.586" />
-            <circle cx="11" cy="11" r="2" />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5.6 7.1C3.3 9 2.7 11.4 2.9 13.7c.4 4.3 4.2 7 9.1 7s8.7-2.7 9.1-7c.2-2.3-.4-4.7-2.7-6.6l2.1-4.4-5.7 2.7a10.4 10.4 0 0 0-5.6 0L3.5 2.7z" fill="currentColor" fill-opacity=".14"/>
+            <path d="M5.5 7.9c1.5-1.1 3.3-1.1 4.8-.1M18.5 7.9c-1.5-1.1-3.3-1.1-4.8-.1"/>
+            <circle cx="8.1" cy="11.6" r="3.1"/>
+            <circle cx="15.9" cy="11.6" r="3.1"/>
+            <circle cx="8.4" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
+            <circle cx="16.2" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
+            <circle cx="8.9" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+            <circle cx="16.7" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+            <path d="M10.7 14.2 12 16.5l1.3-2.3z" fill="currentColor"/>
+            <path d="M3.4 14.4c-1.3 1.2-1.3 3.1-.1 4.4M20.6 14.4c1.3 1.2 1.3 3.1.1 4.4"/>
           </svg>
         </button>
         <a href="index.html" class="brand-wordmark">DocNest</a>
@@ -38,23 +44,6 @@
         <a class="nav-link" href="browse.html">Learn</a>
         <a class="nav-link" href="papers.html" aria-current="page">Papers</a>
         <a class="nav-link" href="annotate.html">Annotate</a>
-        <div class="search-wrap" id="search-wrap">
-          <div class="search-input-group">
-            <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-              <circle cx="7" cy="7" r="5" />
-              <path d="M11 11L14.5 14.5" stroke-linecap="round" />
-            </svg>
-            <input
-              type="search"
-              id="search-input"
-              placeholder="Search a topic…"
-              aria-label="Search tutorials"
-              autocomplete="off"
-            />
-            <span class="kbd-hint" aria-hidden="true">/</span>
-          </div>
-          <div class="search-dropdown" id="search-dropdown" role="listbox" aria-label="Search results"></div>
-        </div>
       </nav>
     </div>
   </header>
@@ -82,6 +71,7 @@
             aria-label="Search papers"
             autocomplete="off"
           />
+          <span class="kbd-hint" aria-hidden="true">/</span>
         </div>
       </div>
 
@@ -111,8 +101,17 @@
       aria-controls="chat-panel"
     >
       <span class="chat-badge" id="chat-badge">1</span>
-      <svg class="chat-launcher-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.3c-1.2 0-2.3-.2-3.4-.6L4 21l1.2-3.6A8.38 8.38 0 1 1 21 11.5z"/>
+      <svg class="chat-launcher-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5.6 7.1C3.3 9 2.7 11.4 2.9 13.7c.4 4.3 4.2 7 9.1 7s8.7-2.7 9.1-7c.2-2.3-.4-4.7-2.7-6.6l2.1-4.4-5.7 2.7a10.4 10.4 0 0 0-5.6 0L3.5 2.7z" fill="currentColor" fill-opacity=".14"/>
+        <path d="M5.5 7.9c1.5-1.1 3.3-1.1 4.8-.1M18.5 7.9c-1.5-1.1-3.3-1.1-4.8-.1"/>
+        <circle cx="8.1" cy="11.6" r="3.1"/>
+        <circle cx="15.9" cy="11.6" r="3.1"/>
+        <circle cx="8.4" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
+        <circle cx="16.2" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
+        <circle cx="8.9" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+        <circle cx="16.7" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+        <path d="M10.7 14.2 12 16.5l1.3-2.3z" fill="currentColor"/>
+        <path d="M3.4 14.4c-1.3 1.2-1.3 3.1-.1 4.4M20.6 14.4c1.3 1.2 1.3 3.1.1 4.4"/>
       </svg>
       <svg class="chat-launcher-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
         <path d="M6 6l12 12M18 6L6 18"/>
@@ -123,20 +122,23 @@
       <header class="chat-panel-header">
         <div class="chat-panel-heading">
           <span class="chat-avatar" aria-hidden="true">
-            <svg class="chat-owl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-              <path class="owl-body" d="M6.8 7.2C5.4 8.5 4.5 10.3 4.5 12.2c0 3.5 3.3 6.3 7.5 6.3s7.5-2.8 7.5-6.3c0-1.9-.8-3.7-2.3-5"/>
-              <path class="owl-ear owl-ear-l" d="M7.2 7.4 5.4 4.6 9 6.2"/>
-              <path class="owl-ear owl-ear-r" d="M16.8 7.4 18.6 4.6 15 6.2"/>
-              <path class="owl-brow owl-brow-l" d="M7.3 8.2c.7-.7 1.7-1 2.8-.8"/>
-              <path class="owl-brow owl-brow-r" d="M16.7 8.2c-.7-.7-1.7-1-2.8-.8"/>
-              <circle class="owl-eye owl-eye-l" cx="9.2" cy="10.5" r="2.2"/>
-              <circle class="owl-eye owl-eye-r" cx="14.8" cy="10.5" r="2.2"/>
-              <circle class="owl-pupil owl-pupil-l" cx="9.6" cy="10.8" r=".85" fill="currentColor" stroke="none"/>
-              <circle class="owl-pupil owl-pupil-r" cx="15.2" cy="10.8" r=".85" fill="currentColor" stroke="none"/>
-              <path class="owl-beak" d="M11.2 12.5 12 13.8l.8-1.3z" fill="currentColor" fill-opacity=".18"/>
-              <path class="owl-wing owl-wing-l" d="M5.2 13.2c-.9.9-1.1 2.2-.5 3.3"/>
-              <path class="owl-wing owl-wing-r" d="M18.8 13.2c.9.9 1.1 2.2.5 3.3"/>
-              <path class="owl-feet" d="M9.5 18.4v1.1M14.5 18.4v1.1"/>
+            <svg class="chat-owl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="owl-body" d="M5.6 7.1C3.3 9 2.7 11.4 2.9 13.7c.4 4.3 4.2 7 9.1 7s8.7-2.7 9.1-7c.2-2.3-.4-4.7-2.7-6.6l2.1-4.4-5.7 2.7a10.4 10.4 0 0 0-5.6 0L3.5 2.7z" fill="currentColor" fill-opacity=".14"/>
+              <path class="owl-brow owl-brow-l" d="M5.5 7.9c1.5-1.1 3.3-1.1 4.8-.1"/>
+              <path class="owl-brow owl-brow-r" d="M18.5 7.9c-1.5-1.1-3.3-1.1-4.8-.1"/>
+              <circle class="owl-eye owl-eye-l" cx="8.1" cy="11.6" r="3.1"/>
+              <circle class="owl-eye owl-eye-r" cx="15.9" cy="11.6" r="3.1"/>
+              <g class="owl-pupil owl-pupil-l">
+                <circle cx="8.4" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
+                <circle cx="8.9" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+              </g>
+              <g class="owl-pupil owl-pupil-r">
+                <circle cx="16.2" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
+                <circle cx="16.7" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+              </g>
+              <path class="owl-beak" d="M10.7 14.2 12 16.5l1.3-2.3z" fill="currentColor"/>
+              <path class="owl-wing owl-wing-l" d="M3.4 14.4c-1.3 1.2-1.3 3.1-.1 4.4"/>
+              <path class="owl-wing owl-wing-r" d="M20.6 14.4c1.3 1.2 1.3 3.1.1 4.4"/>
             </svg>
           </span>
           <div class="chat-panel-heading-text">
