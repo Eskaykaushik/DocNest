@@ -158,6 +158,39 @@ print(before["timezone"], "->", store.get(ns, "preferences").value["timezone"])
 
 Consolidation is an overwrite of the same key, not a second row that a later search would have to reconcile.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "What distinguishes short-term memory from long-term memory in LangGraph?",
+      "options": ["Short-term memory is vector-only; long-term is plain text", "Short-term memory is thread-scoped checkpointed state for one conversation; long-term memory is cross-thread namespaced data", "Short-term memory is always deleted before replying", "Long-term memory cannot be queried"],
+      "answer": 1,
+      "why": "Checkpointers persist thread state so a single conversation can resume, whereas cross-thread stores organize durable user/app knowledge by namespace."
+    },
+    {
+      "q": "Why should `tenant_id` and `user_id` live inside the storage namespace key rather than only as an optional prompt hint?",
+      "options": ["It speeds up JSON parsing", "Namespace scoping creates a structural security boundary so bugs in search filters cannot leak another tenant's data", "Vector stores reject flat namespaces", "It reduces token prices automatically"],
+      "answer": 1,
+      "why": "Enforcing tenant and user isolation at the namespace lookup layer prevents cross-tenant retrieval leaks."
+    },
+    {
+      "q": "If your agent appends 'User prefers concise answers' on Monday and 'User prefers detailed walkthroughs' on Friday without consolidation, what happens?",
+      "options": ["Older facts delete themselves automatically", "Both contradicting memories sit in the store and fight each other when retrieved", "Token usage stays constant forever", "Checkpointing fails"],
+      "answer": 1,
+      "why": "Append-only memory stores accumulate stale and contradictory entries; writes need merge, supersede, or delete consolidation."
+    },
+    {
+      "q": "What is the main risk of letting raw text from external emails or web pages write unchecked into long-term memory?",
+      "options": ["Latency spikes during cold start", "Persistent indirect prompt injection that outlives the current session", "Namespaces become case-sensitive", "Vector dimensions shrink"],
+      "answer": 1,
+      "why": "If attacker-controlled text enters durable memory without provenance/gating, injected instructions persist into future conversations."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Thread** — one conversation, identified by a thread ID.

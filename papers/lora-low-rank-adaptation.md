@@ -63,16 +63,14 @@ The deployed model is exactly the same architecture and size as the original, so
 
 ## LoRA at a glance
 
-```
-              ┌───────────────┐
-   x ─────────▶ W0 (frozen)   ─────────────┐
-     │         └───────────────┘            ▼
-     │                                     ( + )
-     └──▶ A (r×k) ──▶ B (d×r) ─────────────▶
-           trained        trained
-
-  params trained: r·(d + k)   vs.   d·k for full fine-tuning
-  inference:      merge B·A into W0  →  zero overhead
+```mermaid
+graph LR
+    X[/Input x/] --> W0(Frozen W0)
+    X --> A(Trainable A<br/>r × k)
+    A --> B(Trainable B<br/>d × r)
+    W0 --> ADD((+))
+    B -->|scale α/r| ADD
+    ADD --> H[/Output h/]
 ```
 
 ## Results
@@ -127,6 +125,33 @@ The `B = 0` initialization is what makes training stable — without it, the mod
 - Initialize $A$ random and $B$ zero so training starts at the pre-trained model.
 - $\Delta W$ can be **merged** back into $W_0$ — no inference-side latency.
 - LoRA made fine-tuning giant models practical on modest hardware.
+
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "For a $4096 \\times 4096$ linear matrix, how many trainable parameters does a rank-$8$ LoRA adapter ($A \\in \\mathbb{R}^{8\\times 4096}, B \\in \\mathbb{R}^{4096\\times 8}$) add?",
+      "options": ["$8 \\times 8 = 64$", "$8 \\times (4096 + 4096) = 65,536$ (~0.39% of $16.78\\text{M}$)", "$4096^2 = 16.78\\text{M}$", "$8 \\times 4096 = 32,768$"],
+      "answer": 1,
+      "why": "Only $A$ ($r\\times k$) and $B$ ($d\\times r$) are trained: $r(d+k) = 8(8192) = 65,536$ parameters instead of $16,777,216$."
+    },
+    {
+      "q": "Why does LoRA initialize $B = 0$ while $A$ gets small random Gaussian values?",
+      "options": ["To make matrix rank zero forever", "So $\\Delta W = B A = 0$ at step 0, starting fine-tuning seamlessly from the unperturbed pre-trained model", "Because zeros take zero RAM", "So gradients on $A$ stay zero"],
+      "answer": 1,
+      "why": "Having $B=0$ ensures initial outputs match $W_0 x$ identically while allowing non-zero gradients to update $B$ and $A$ cleanly on step 1."
+    },
+    {
+      "q": "How does single-task LoRA deployment avoid adding **any** extra inference latency compared to adapter layers or prefix tuning?",
+      "options": ["LoRA drops attention layers", "Because $W_0 x + \\frac{\\alpha}{r} B A x = \\left(W_0 + \\frac{\\alpha}{r} B A\\right)x$, the adapter can be summed straight into $W_0$ before serving", "LoRA runs on CPU", "Merging halves token count"],
+      "answer": 1,
+      "why": "Linearity lets you fold the trained low-rank update directly into the base weight matrix so runtime uses the exact same single matrix multiply."
+    }
+  ]
+}
+```
 
 ## Read further
 

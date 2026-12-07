@@ -2,7 +2,7 @@
 
 A prompt is a demo. A product is a system around it: authentication, retrieval, tools, queues, caches, retries, evaluation, and a plan for the moment the model is wrong. Most AI incidents are not model failures. They are design failures — the wrong workload shape, an unbounded cost, a missing fallback, or no baseline to compare against.
 
-This tutorial is the method. The two case studies that follow apply it to an interactive support assistant and a batch enrichment pipeline.
+This tutorial is the method. The three case studies that follow apply it to an interactive support assistant, a batch enrichment pipeline, and a personal coding agent.
 
 ```callout
 **In one sentence:** design the workload before the model — who waits, how often, how wrong is acceptable, and what happens on failure — then choose the simplest architecture that meets those numbers.
@@ -245,6 +245,39 @@ A product engineer applies the four questions to an inline email-reply suggestio
 - **OUTCOME:** simplest shape that meets the bar is a single cached call; no diagram was needed until the workload was written down.
 
 Four questions picked the archetype, and the archetype picked the architecture — the order the method is built around.
+
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why should AI system design begin with workload questions (who waits, volume shape, failure cost) before picking a model?",
+      "options": ["All models have identical latency", "Workload constraints eliminate mismatched architectures immediately (e.g., inline autocomplete needs &lt;300ms TTFT, not a multi-step agent loop)", "Prompts cannot work without a queue", "Eval costs depend only on model name"],
+      "answer": 1,
+      "why": "Latency budget, traffic shape, and error risk dictate whether you need a tiny cached call, a workflow router, a batch pipeline, or an agent."
+    },
+    {
+      "q": "When should you choose an autonomous tool-looping **agent** over a deterministic **workflow** (chain or router)?",
+      "options": ["Whenever you want a more impressive demo", "Only when the number and sequence of steps cannot be predicted ahead of time (such as open-ended coding or research)", "For fixed two-step classification and formatting", "To lower token cost on high-volume autocomplete"],
+      "answer": 1,
+      "why": "Workflows are predictable, testable, and cheaper; autonomous loops only earn their latency and cost when paths are genuinely dynamic."
+    },
+    {
+      "q": "What is the key operational difference between **fail open** (search suggestions) and **fail closed** (a customer refund tool)?",
+      "options": ["Fail open retries 100 times; fail closed caches forever", "Fail open degrades gracefully to a permissive fallback; fail closed refuses execution and escalates rather than risk an unsafe or incorrect write", "Fail closed skips schema checks", "Both always require human approval"],
+      "answer": 1,
+      "why": "High-blast-radius actions (money movement, writes) must fail closed on uncertainty or invalid validation instead of guessing."
+    },
+    {
+      "q": "In the monthly cost equation, why do hidden reasoning tokens and a 10% retry rate matter even if user-visible replies look short?",
+      "options": ["Retried and reasoning tokens are still billed at API rates and multiply total calls/tokens", "Providers refund retry tokens automatically", "Cached reads cost more than fresh input", "Evaluations run offline for free"],
+      "answer": 0,
+      "why": "Reasoning tokens bill as output tokens, and every retry re-pays input + output costs across production traffic."
+    }
+  ]
+}
+```
 
 ## Glossary
 

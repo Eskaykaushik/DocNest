@@ -55,12 +55,13 @@ This is **PPO** (proximal policy optimization) with a KL leash. The leash is wha
 
 ## The pipeline at a glance
 
-```
-Human demonstrations ──SFT──▶ policy π_ref
-                                   │
-Human preference rankings ──▶ reward model r_φ
-                                   │
-              policy π_θ ──PPO──▶ maximize r_φ  −  β·KL(π_θ ‖ π_ref)
+```mermaid
+graph LR
+    D[/Human demos/] -->|SFT| REF(Policy π_ref)
+    P[/Preference rankings/] --> RM(Reward model r_φ)
+    REF --> PPO(PPO RL loop)
+    RM -->|score − β KL| PPO
+    PPO --> POL[/Aligned policy π_θ/]
 ```
 
 Data scale (roughly): ~13k demonstration prompts for SFT, ~33k comparison prompts for the reward model, and ~31k prompts for PPO.
@@ -110,6 +111,33 @@ Notice there is no target value — the loss only compares two scores. That is w
 - Human **rankings** (not scores) are the key signal — they are easier to collect and train the reward model pairwise.
 - The **KL penalty** is what keeps RL optimization from drifting into reward-hacking nonsense.
 - Alignment can make a **small model outperform a much larger unaligned one**.
+
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "In the InstructGPT pipeline, what is the role of the **KL divergence penalty** $\\beta\\,\\mathrm{KL}(\\pi_\\theta \\| \\pi_{\\text{ref}})$ during PPO?",
+      "options": ["It speeds up token decoding", "It anchors the RL policy near the SFT model so it doesn't exploit quirks of the reward model (reward hacking)", "It converts rankings into raw scalar labels", "It replaces supervised fine-tuning completely"],
+      "answer": 1,
+      "why": "Because the reward model is an imperfect learned proxy, unconstrained RL discovers gibberish phrases that game high reward scores unless leashed to $\\pi_{\\text{ref}}$."
+    },
+    {
+      "q": "Why does InstructGPT train the reward model on **pairwise human rankings** ($y_w \\succ y_l$) via Bradley–Terry loss instead of asking annotators for absolute 1–10 scores?",
+      "options": ["Humans cannot compare two outputs", "Relative pairwise rankings are far better calibrated across annotators than arbitrary scalar ratings", "Softmax requires pairwise GPUs", "Absolute scores break gradient descent"],
+      "answer": 1,
+      "why": "Annotators strongly disagree on what '7/10' means, whereas picking which of two responses is better produces clean, consistent supervision."
+    },
+    {
+      "q": "What headline result did Ouyang et al. report comparing the 1.3B InstructGPT against the 175B base GPT-3?",
+      "options": ["175B GPT-3 always beat 1.3B InstructGPT", "Human raters preferred outputs from the 1.3B aligned InstructGPT over the 100× larger unaligned 175B GPT-3", "They tied only on Python benchmarks", "Alignment cut training compute to zero"],
+      "answer": 1,
+      "why": "Optimizing directly for helpfulness and following intent delivered far higher human preference than raw parameter scale alone."
+    }
+  ]
+}
+```
 
 ## Read further
 

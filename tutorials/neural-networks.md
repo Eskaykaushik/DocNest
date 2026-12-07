@@ -182,6 +182,39 @@ print(tuple(model(X).shape))
 
 Each layer's input size must match the previous layer's output; the batch size just rides along unchanged.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "What happens if you stack three `torch.nn.Linear` layers with NO nonlinear activation functions (`ReLU`, `Tanh`, etc.) in between?",
+      "options": ["It learns deeper curves faster", "The entire stack mathematically collapses into a single linear transform", "Backpropagation stops working", "Output probabilities sum to 1"],
+      "answer": 1,
+      "why": "The product of linear matrices $W_3(W_2(W_1 x))$ is still just one linear matrix $W_{\\text{combined}} x$; nonlinear activations are what let layers curve decision boundaries (needed even for XOR)."
+    },
+    {
+      "q": "In the PyTorch training loop, what goes wrong if you omit `optimizer.zero_grad()` before `loss.backward()`?",
+      "options": ["Gradients are set to zero automatically", "Gradients accumulate across batches, mixing old steps into new updates", "PyTorch skips the backward pass", "The learning rate doubles each epoch"],
+      "answer": 1,
+      "why": "PyTorch adds new gradients onto `.grad` buffers by default (useful for gradient accumulation, fatal if unintended inside a normal training loop)."
+    },
+    {
+      "q": "You pass a batch tensor `X` of shape `(32, 10)` through `nn.Linear(10, 16)` followed by `nn.Linear(16, 3)`. What is the output shape?",
+      "options": ["`(10, 3)`", "`(32, 16)`", "`(32, 3)`", "`(16, 3)`"],
+      "answer": 2,
+      "why": "Matrix multiplication transforms the feature dimension (`10 → 16 → 3`) while the batch dimension (`32`) rides through unchanged."
+    },
+    {
+      "q": "Your training loss jumps abruptly to `NaN` after a few updates. What is the first hyperparameter to lower?",
+      "options": ["Batch size to 1", "Learning rate `lr`", "Hidden layer width", "Number of epochs"],
+      "answer": 1,
+      "why": "An overly large learning rate overshoots minima and amplifies weight updates exponentially until activations/gradients overflow to `NaN`."
+    }
+  ]
+}
+```
+
 ## Glossary (for quick reference)
 
 - **Weight / bias** — the learnable numbers inside a network; the entire model is these.

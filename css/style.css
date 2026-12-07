@@ -5,19 +5,19 @@
    ========================================================================== */
 
 :root {
-  /* Warm ink palette — default (dark). Theme blocks below only override colors. */
-  --color-bg: #12100e;
-  --color-surface: #1a1714;
-  --color-surface-hover: #221e1a;
-  --color-border: #2e2924;
-  --color-text: #ece5d7;
-  --color-muted: #9a8f7e;
-  --color-accent: #e07a4f;
-  --color-accent-strong: #f0936b;
-  --color-accent-soft: rgba(224, 122, 79, 0.12);
-  --color-accent-border: rgba(224, 122, 79, 0.35);
-  --color-accent-border-strong: rgba(224, 122, 79, 0.6);
-  --color-accent-glow: rgba(224, 122, 79, 0.5);
+  /* Crisp Obsidian + Coral Amber — default (dark). Theme blocks below only override colors. */
+  --color-bg: #0d0f13;
+  --color-surface: #14171f;
+  --color-surface-hover: #1c202b;
+  --color-border: #252a36;
+  --color-text: #f1f3f5;
+  --color-muted: #969eab;
+  --color-accent: #f07143;
+  --color-accent-strong: #ff8f66;
+  --color-accent-soft: rgba(240, 113, 67, 0.13);
+  --color-accent-border: rgba(240, 113, 67, 0.36);
+  --color-accent-border-strong: rgba(240, 113, 67, 0.65);
+  --color-accent-glow: rgba(240, 113, 67, 0.42);
   --color-danger: #f85149;
   --color-danger-soft: rgba(248, 81, 73, 0.14);
   --color-danger-border: rgba(248, 81, 73, 0.4);
@@ -27,10 +27,10 @@
   --color-success: #3fb950;
   --color-success-soft: rgba(63, 185, 80, 0.14);
   --color-success-border: rgba(63, 185, 80, 0.4);
-  --color-overlay: rgba(0, 0, 0, 0.55);
+  --color-overlay: rgba(0, 0, 0, 0.62);
   --color-on-danger: #ffffff;
-  --color-scrollbar-thumb: #2d333b;
-  --color-scrollbar-thumb-hover: #444c56;
+  --color-scrollbar-thumb: #2b313d;
+  --color-scrollbar-thumb-hover: #3f4756;
 
   --syntax-keyword: #ff7b72;
   --syntax-string: #a5d6ff;
@@ -39,11 +39,11 @@
   --syntax-variable: #ffa657;
   --syntax-deletion: #ffa198;
 
-  --code-bg: #0a0d12;
-  --code-header-bg: #100f12;
-  --code-text: #ece5d7;
+  --code-bg: #090b0f;
+  --code-header-bg: #10131a;
+  --code-text: #f1f3f5;
   --code-inline-text: var(--syntax-variable);
-  --nav-bg: rgba(18, 16, 14, 0.78);
+  --nav-bg: rgba(13, 15, 19, 0.8);
 
   --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
@@ -102,25 +102,25 @@
   --shadow-glow: 0 0 0 1px var(--color-accent-soft), 0 8px 24px rgba(0, 0, 0, 0.4);
 
   /* Diagram Kit */
-  --diagram-max-width: 360px;
+  --diagram-max-width: 560px;
   --diagram-node-stroke: 1.8px;
   --diagram-edge-stroke: 1.6px;
   --diagram-self-stroke: 2.6px;
   --diagram-lit-stroke: 2.8px;
   --diagram-dim: 0.18;
   --diagram-fade: 160ms;
-  --diagram-cluster-bg: #221e1a;
-  --diagram-cluster-border: rgba(224, 122, 79, 0.35);
+  --diagram-cluster-bg: #181c26;
+  --diagram-cluster-border: rgba(240, 113, 67, 0.36);
 
   /* Categorical chart palette */
-  --chart-1: #e07a4f;
-  --chart-2: #c9a227;
-  --chart-3: #7aa874;
-  --chart-4: #c47a8a;
-  --chart-5: #8fa3a8;
-  --chart-6: #b06a3c;
-  --chart-7: #f0936b;
-  --chart-8: #9a8f7e;
+  --chart-1: #f07143;
+  --chart-2: #e5b549;
+  --chart-3: #4cc38a;
+  --chart-4: #6ea8fe;
+  --chart-5: #c084fc;
+  --chart-6: #f472b6;
+  --chart-7: #ff8f66;
+  --chart-8: #969eab;
 
   --worked-rail: var(--color-border);
   --worked-num-bg: var(--color-accent-soft);
@@ -129,11 +129,11 @@
   /* Component contract — skins override these tokens, never the rules that
      consume them. Keep every visual primitive listed here so a new skin is a
      token block plus a registry entry. */
-  --card-bg: rgba(255, 255, 255, 0.025);
+  --card-bg: rgba(22, 26, 35, 0.72);
   --card-border: 1px solid var(--color-border);
   --card-radius: 10px;
-  --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 3px rgba(0, 0, 0, 0.24);
-  --card-hover-shadow: 0 0 0 1px var(--color-accent-border), 0 12px 28px rgba(0, 0, 0, 0.34);
+  --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 4px rgba(0, 0, 0, 0.32);
+  --card-hover-shadow: 0 0 0 1px var(--color-accent-border), 0 14px 30px rgba(0, 0, 0, 0.45);
   --card-hover-lift: -2px;
 
   --btn-bg: transparent;
@@ -168,18 +168,18 @@
 
 /* Light theme — same token names, different color values. */
 [data-theme="light"] {
-  --color-bg: #f4efe4;
-  --color-surface: #ece5d7;
-  --color-surface-hover: #e3dac8;
-  --color-border: #d8cdb8;
-  --color-text: #1d1a16;
-  --color-muted: #6f6657;
-  --color-accent: #b4451f;
-  --color-accent-strong: #d4572a;
-  --color-accent-soft: rgba(180, 69, 31, 0.08);
-  --color-accent-border: rgba(180, 69, 31, 0.3);
-  --color-accent-border-strong: rgba(180, 69, 31, 0.6);
-  --color-accent-glow: rgba(180, 69, 31, 0.5);
+  --color-bg: #faf9f6;
+  --color-surface: #f1efe9;
+  --color-surface-hover: #e7e4dc;
+  --color-border: #ddd9cf;
+  --color-text: #14171c;
+  --color-muted: #5c6370;
+  --color-accent: #d95326;
+  --color-accent-strong: #eb6334;
+  --color-accent-soft: rgba(217, 83, 38, 0.09);
+  --color-accent-border: rgba(217, 83, 38, 0.32);
+  --color-accent-border-strong: rgba(217, 83, 38, 0.62);
+  --color-accent-glow: rgba(217, 83, 38, 0.38);
   --color-danger: #cf222e;
   --color-danger-soft: rgba(207, 34, 46, 0.12);
   --color-danger-border: rgba(207, 34, 46, 0.4);
@@ -189,36 +189,36 @@
   --color-success: #1a7f37;
   --color-success-soft: rgba(26, 127, 55, 0.12);
   --color-success-border: rgba(26, 127, 55, 0.4);
-  --color-overlay: rgba(0, 0, 0, 0.4);
+  --color-overlay: rgba(20, 23, 28, 0.4);
   --color-on-danger: #ffffff;
   --color-scrollbar-thumb: #d0d7de;
   --color-scrollbar-thumb-hover: #afb8c1;
 
-  --code-bg: #0d1117;
-  --code-header-bg: #161b22;
-  --code-text: #ece5d7;
-  --code-inline-text: #8a3d12;
-  --nav-bg: rgba(244, 239, 228, 0.82);
+  --code-bg: #0e1117;
+  --code-header-bg: #161b23;
+  --code-text: #f1f3f5;
+  --code-inline-text: #b8431b;
+  --nav-bg: rgba(250, 249, 246, 0.84);
 
-  --card-bg: rgba(255, 255, 255, 0.56);
-  --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 1px 3px rgba(31, 35, 40, 0.05);
-  --card-hover-shadow: 0 0 0 1px var(--color-accent-border), 0 10px 24px rgba(31, 35, 40, 0.09);
+  --card-bg: #ffffff;
+  --card-shadow: 0 1px 2px rgba(20, 23, 28, 0.04), 0 4px 12px rgba(20, 23, 28, 0.03);
+  --card-hover-shadow: 0 0 0 1px var(--color-accent-border), 0 12px 24px rgba(20, 23, 28, 0.08);
 
-  --shadow-sm: 0 1px 2px rgba(31, 35, 40, 0.04);
-  --shadow-md: 0 8px 24px rgba(31, 35, 40, 0.1);
-  --shadow-glow: 0 0 0 1px var(--color-accent-soft), 0 8px 24px rgba(31, 35, 40, 0.1);
+  --shadow-sm: 0 1px 2px rgba(20, 23, 28, 0.04);
+  --shadow-md: 0 8px 24px rgba(20, 23, 28, 0.1);
+  --shadow-glow: 0 0 0 1px var(--color-accent-soft), 0 8px 24px rgba(20, 23, 28, 0.1);
 
-  --diagram-cluster-bg: #e3dac8;
-  --diagram-cluster-border: rgba(180, 69, 31, 0.3);
+  --diagram-cluster-bg: #f1efe9;
+  --diagram-cluster-border: rgba(217, 83, 38, 0.3);
 
-  --chart-1: #b4451f;
-  --chart-2: #8a6d1f;
-  --chart-3: #4f7a4a;
-  --chart-4: #a05a6a;
-  --chart-5: #5f7a80;
-  --chart-6: #8a4a2a;
-  --chart-7: #d4572a;
-  --chart-8: #6f6657;
+  --chart-1: #d95326;
+  --chart-2: #a17708;
+  --chart-3: #2a7f56;
+  --chart-4: #3b6fd8;
+  --chart-5: #7c4dbd;
+  --chart-6: #c04274;
+  --chart-7: #eb6334;
+  --chart-8: #5c6370;
 }
 
 /* Dark is the default; theme.js resolves the effective theme on load. */
@@ -630,7 +630,7 @@ button {
 }
 
 .appearance-swatch[data-skin="paper"] {
-  background: linear-gradient(135deg, #f4efe4 50%, #e07a4f 50%);
+  background: linear-gradient(135deg, #faf9f6 50%, #f07143 50%);
 }
 
 .appearance-swatch[data-skin="doodle"] {

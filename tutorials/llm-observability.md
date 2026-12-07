@@ -177,6 +177,39 @@ A support lead investigates a "weird answer" complaint from 12:14 on 2026-11-18 
 
 This is the payoff of nested spans: without them, every row in the debugging table collapses into "the model was weird."
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why must retrieval and model spans be nested inside a single parent trace rather than logged as unrelated independent events?",
+      "options": ["Nested spans automatically redact PII", "Without a shared parent trace, you cannot see which retrieved chunks and scores actually fed the model call that produced a bad answer", "OpenTelemetry drops un-nested spans", "Nesting cuts token billing in half"],
+      "answer": 1,
+      "why": "A parent trace ties input prompt, retrieved documents, model version, and tool calls together so root-cause debugging works end to end."
+    },
+    {
+      "q": "In the debugging worked example, `gen_ai.response.model` was healthy (`output_tokens=142`) while retrieval reported `chunks=0` for `tenant=acme-corp`. What happened?",
+      "options": ["The model ignored the prompt", "The tenant filter returned zero chunks, forcing the model to answer from parametric weights", "Tail sampling dropped the response", "Latency timed out"],
+      "answer": 1,
+      "why": "When retrieval returns 0 chunks, the model has no grounded context and hallucinates; inspecting the retrieval span immediately isolates the filter bug."
+    },
+    {
+      "q": "When sampling high-volume production telemetry, why should you use trace-level tail sampling instead of sampling individual spans?",
+      "options": ["Per-span sampling deletes half the steps of a request, leaving broken traces that cannot diagnose failures", "Tail sampling guarantees 0ms latency", "Span sampling logs secrets by default", "OpenTelemetry forbids span-level sampling"],
+      "answer": 0,
+      "why": "If you drop a retrieval span while keeping the model span, the trace becomes unusable; tail sampling decides once a full trace completes (keeping 100% of errors and slow/expensive requests)."
+    },
+    {
+      "q": "How do observability traces feed back into offline evaluation?",
+      "options": ["By training a new tokenizer nightly", "Failing or low-scored production traces are redacted and promoted directly into golden evaluation datasets", "By deleting prompt versions", "By turning `temperature=0` off"],
+      "answer": 1,
+      "why": "Promoting real failed production traces turns live edge cases into regression tests."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Trace** — the full record of one request, made of nested spans.

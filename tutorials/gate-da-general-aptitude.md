@@ -91,6 +91,39 @@ Final price $96$, a net change of $-4\%$.
 The two percentages act on different bases, so they do not cancel. The same base-rate habit appears in [Probability & Statistics](../tutorials/gate-da-probability-statistics.md).
 ````
 
+## Practice questions
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "A price rises by $25\\%$ and is later cut by $20\\%$. What is the net percentage change from the start?",
+      "options": ["$+5\\%$", "$0\\%$", "$-4\\%$", "$-5\\%$"],
+      "answer": 1,
+      "why": "$1.25 \\times 0.80 = 1.00$, so a $25\\%$ increase followed by a $20\\%$ discount returns to the original price ($0\\%$ net change)."
+    },
+    {
+      "q": "A train covers the outbound journey at $60\\text{ km/h}$ and returns along the same route at $40\\text{ km/h}$. What is its average speed for the round trip?",
+      "options": ["$48\\text{ km/h}$", "$50\\text{ km/h}$", "$52\\text{ km/h}$", "$45\\text{ km/h}$"],
+      "answer": 0,
+      "why": "Equal distances use the harmonic mean: $v_{\\text{avg}}=\\frac{2(60)(40)}{60+40}=\\frac{4800}{100}=48\\text{ km/h}$."
+    },
+    {
+      "q": "Pipe A fills a tank in $6$ hours and Pipe B fills it in $12$ hours. Working together, how long do they take?",
+      "options": ["$3$ hours", "$4$ hours", "$9$ hours", "$18$ hours"],
+      "answer": 1,
+      "why": "Combined rate $= \\frac{1}{6}+\\frac{1}{12}=\\frac{3}{12}=\\frac{1}{4}$ tank/hour, so the tank fills in $4$ hours."
+    },
+    {
+      "q": "Premises: (1) All ML engineers write Python. (2) Some Python users write Rust. Which conclusion follows logically?",
+      "options": ["Some ML engineers write Rust", "No ML engineers write Rust", "Every Python user is an ML engineer", "None of the above conclusions is forced by the premises"],
+      "answer": 3,
+      "why": "The set of Python users writing Rust might overlap completely outside the ML engineers subset, so neither positive nor negative Rust membership is forced."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Premise** — a statement used as evidence in reasoning.

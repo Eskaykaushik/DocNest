@@ -115,6 +115,33 @@ Two of these ideas resurface in our papers — [ReAct](../papers/react-synergizi
 - Templates are the whole trick: `Q: … A: <reasoning → answer>`.
 - Free, additive improvements: zero-shot CoT ("think step by step") and self-consistency (vote over many chains).
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "What did Wei et al. discover about Chain-of-Thought (CoT) prompting accuracy as model parameter count increases?",
+      "options": ["Small models benefit just as much as large ones", "CoT gains are emergent — minimal or slightly harmful on small models, jumping sharply at large scale (~100B+)", "Accuracy drops monotonically with parameter count", "Only models fine-tuned with RL gain from CoT"],
+      "answer": 1,
+      "why": "Reasoning steps help only once a model is big enough to reliably produce coherent intermediate chains without drifting off track."
+    },
+    {
+      "q": "Why does `Q → step-by-step rationale → answer` beat `Q → answer` on multi-step word problems?",
+      "options": ["It increases temperature to 2.0", "Intermediate steps decompose one hard leap into easier local token predictions and allocate extra inference tokens", "It skips the final answer token", "It updates prompt weights during inference"],
+      "answer": 1,
+      "why": "Generating intermediate steps lets each token attend to partial arithmetic/facts rather than guessing the final number in a single forward pass."
+    },
+    {
+      "q": "What is the key difference between standard CoT and **Self-Consistency**?",
+      "options": ["Self-consistency drops few-shot examples", "Self-consistency samples diverse reasoning chains and takes a majority vote over the extracted answers", "Self-consistency requires greedy decoding (`temp=0`)", "Self-consistency trains a reward model"],
+      "answer": 1,
+      "why": "Correct answers often align across multiple valid reasoning paths while wrong chains scatter, making majority voting substantially more accurate."
+    }
+  ]
+}
+```
+
 ## Read further
 
 - Our tutorial: [Prompt Engineering Basics](../tutorials/prompt-engineering.md)

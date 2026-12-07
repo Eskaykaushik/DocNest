@@ -5,8 +5,34 @@
  * scored in place; a perfect score fires options.onPerfect (once).
  */
 
+import { escapeHtml } from "./utils.js";
+
 const CHECK_LABEL = "Check answers";
 const RETRY_LABEL = "Try again";
+
+function decodeMathEntities(tex) {
+  return tex.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+}
+
+function formatSegment(segment) {
+  return segment.replace(/\$([^\s$](?:[^$\n]*?[^\s$])?)\$(?!\d)/g, (full, tex) => {
+    const clean = decodeMathEntities(tex);
+    return `<span class="math-token" data-math-display="false" data-math="${escapeHtml(clean)}">${escapeHtml(`$${clean}$`)}</span>`;
+  });
+}
+
+function formatQuizText(text) {
+  if (!text) return "";
+  const parts = String(text).split(/(`[^`\n]+`)/g);
+  return parts
+    .map((part) => {
+      if (part.startsWith("`") && part.endsWith("`") && part.length >= 2) {
+        return `<code>${part.slice(1, -1)}</code>`;
+      }
+      return formatSegment(part);
+    })
+    .join("");
+}
 
 export function initQuizzes(container, options = {}) {
   container.querySelectorAll(".quiz:not([data-bound])").forEach((node) => {
@@ -48,13 +74,13 @@ function build(node, questions, options) {
     const optionsHtml = question.options
       .map(
         (opt, oi) =>
-          `<button type="button" class="quiz-option" data-q="${qi}" data-o="${oi}">${opt}</button>`
+          `<button type="button" class="quiz-option" data-q="${qi}" data-o="${oi}">${formatQuizText(opt)}</button>`
       )
       .join("");
     card.innerHTML = `
-      <p class="quiz-q">${question.q}</p>
+      <p class="quiz-q">${formatQuizText(question.q)}</p>
       <div class="quiz-options">${optionsHtml}</div>
-      <p class="quiz-why" hidden>${question.why || ""}</p>
+      <p class="quiz-why" hidden>${formatQuizText(question.why || "")}</p>
     `;
     list.appendChild(card);
   });

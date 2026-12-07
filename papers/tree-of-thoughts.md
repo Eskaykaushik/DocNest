@@ -31,15 +31,14 @@ A **thought** is a coherent intermediate step — not a single token, but a mean
 3. **Evaluate** each candidate with a value estimate — how promising is this partial state?
 4. **Search** (BFS or DFS) the tree, keeping good branches and pruning bad ones.
 
-```
-                 Start
-        ┌──────────┼──────────┐
-      t1a        t1b        t1c        <- generate candidates
-      good       ?          bad        <- self-evaluate
-     ┌──┴──┐
-   t2a    t2b ──────────────▶ ...      <- expand only promising nodes
-     │
-   solution
+```mermaid
+graph TD
+    S[/Start/] --> T1A(t1a · good)
+    S --> T1B(t1b · maybe)
+    S --> T1C(t1c · pruned)
+    T1A --> T2A(t2a)
+    T1A --> T2B(t2b)
+    T2A --> SOL[/Solution/]
 ```
 
 The model both proposes and judges. Crucially, **partial states are evaluated before they are completed**, so dead ends are cut early.
@@ -141,6 +140,33 @@ The two knobs that matter are **breadth** (how many candidates per expansion) an
 - A **thought** is a meaningful chunk, not a token.
 - Choose BFS vs. DFS based on whether the space is broad or deep.
 - It is training-free but **compute-heavy** — use it where single-pass methods fail.
+
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "What capability does Tree of Thoughts (ToT) add that standard Chain-of-Thought and Self-Consistency lack?",
+      "options": ["Lower token cost", "Evaluating partial intermediate states mid-search so dead ends can be pruned and branches backtracked", "Pretraining new embeddings", "Single-pass greedy decoding"],
+      "answer": 1,
+      "why": "CoT and Self-Consistency generate complete trajectories blindly; ToT scores partial states early and searches promising branches via BFS/DFS."
+    },
+    {
+      "q": "In the Game of 24 experiment, roughly how did Tree of Thoughts compare to plain Chain-of-Thought (~4%)?",
+      "options": ["About 5%", "About 12%", "About 74%", "100% with 1× compute"],
+      "answer": 2,
+      "why": "Combinatorial arithmetic puzzles heavily punish irreversible early errors; lookahead and backtracking pushed accuracy from ~4% to ~74%."
+    },
+    {
+      "q": "What is the main failure risk inside ToT's search loop besides higher token cost?",
+      "options": ["Beam width exceeding 1", "If the LLM state evaluator scores promising partial states poorly, search prunes the winning branch early", "BFS visiting the root twice", "Thoughts spanning more than one sentence"],
+      "answer": 1,
+      "why": "Search quality depends directly on how well the evaluator distinguishes viable partial states from dead ends."
+    }
+  ]
+}
+```
 
 ## Read further
 

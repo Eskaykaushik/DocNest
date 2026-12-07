@@ -136,6 +136,39 @@ GA 10.5h, Probability 11.2h, Programming 14.7h, ML 7.7h, AI 7.7h, Linear Algebra
 Time follows marks: the 21-mark programming block gets more hours than the 8-mark DBMS block even if DBMS feels easier.
 ````
 
+## Practice questions
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "In GATE DA, which question format carries negative marking for wrong answers?",
+      "options": ["MCQ, MSQ, and NAT equally", "Only MCQ", "Only NAT", "MCQ and MSQ"],
+      "answer": 1,
+      "why": "Negative marking applies only to Multiple Choice Questions (MCQs). MSQs and NATs have zero negative marking, though MSQs award partial credit for nothing less than all correct options."
+    },
+    {
+      "q": "Together, Programming/DSA (~21 marks) and Probability & Statistics (~16 marks) make up roughly how much of the 100-mark paper?",
+      "options": ["About 15%", "About 25%", "Over a third (~37%)", "Exactly 50%"],
+      "answer": 2,
+      "why": "21 + 16 = 37 marks out of 100 — more than a third of the paper, and both topics feed directly into Machine Learning questions."
+    },
+    {
+      "q": "Which subject group belongs in GATE CS prep rather than the GATE DA syllabus?",
+      "options": ["SQL, relational algebra, and warehousing", "Adversarial search and propositional logic", "Operating systems, computer networks, and digital logic", "Eigenvalues, rank, and Lagrange multipliers"],
+      "answer": 2,
+      "why": "GATE DA drops OS, networks, compiler design, and hardware architecture in favour of statistics, Python/DSA, DBMS/warehousing, ML, and classical AI."
+    },
+    {
+      "q": "Why does standard accuracy often mislead when studying a GATE DA syllabus topic numerically?",
+      "options": ["NAT answers do not tolerate early rounding — wait until the final step", "NAT answers are always integers", "General Aptitude has negative marks on NAT", "You cannot use Python rules in DA"],
+      "answer": 0,
+      "why": "On Numerical Answer Type (NAT) questions there are no options to sanity-check against; rounding intermediate decimals shifts the final number outside the accepted tolerance window."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **MCQ** — multiple-choice question; negative marking applies.

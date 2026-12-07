@@ -11,12 +11,12 @@ function chartPalette() {
 }
 
 function themeVariables() {
-  const surface = token("--color-surface", "#1a1714");
-  const surfaceHover = token("--color-surface-hover", "#221e1a");
-  const border = token("--color-border", "#2e2924");
-  const text = token("--color-text", "#ece5d7");
-  const accent = token("--color-accent", "#e07a4f");
-  const bg = token("--color-bg", "#12100e");
+  const surface = token("--color-surface", "#14171f");
+  const surfaceHover = token("--color-surface-hover", "#1c202b");
+  const border = token("--color-border", "#252a36");
+  const text = token("--color-text", "#f1f3f5");
+  const accent = token("--color-accent", "#f07143");
+  const bg = token("--color-bg", "#0d0f13");
   const clusterBg = token("--diagram-cluster-bg", surfaceHover);
   const clusterBorder = token("--diagram-cluster-border", border);
   const chart = chartPalette();
@@ -63,9 +63,9 @@ function mermaidConfig() {
     themeVariables: themeVariables(),
     fontFamily: token("--font-ui", "Inter, ui-sans-serif, system-ui, sans-serif"),
     flowchart: {
-      nodeSpacing: 26,
-      rankSpacing: 18,
-      padding: 20,
+      nodeSpacing: 28,
+      rankSpacing: 24,
+      padding: 18,
       subGraphTitleMargin: { top: 10, bottom: 8 },
     },
     sequence: { useMaxWidth: true },
@@ -76,14 +76,15 @@ let renderCount = 0;
 let queue = Promise.resolve();
 
 const VERTICAL = new Set(["TD", "TB", "BT"]);
-const MIN_SCALE = 0.85;
+const MIN_SCALE = 0.82;
 const FLIP_GAIN = 1.15;
 const MAX_HEIGHT_RATIO = 3.2;
-const MAX_UPSCALE = 1.35;
+const MAX_UPSCALE = 1.25;
+const TALL_HEIGHT_PX = 480;
 
 function diagramWidth() {
-  const value = parseFloat(token("--diagram-max-width", "360px"));
-  return Number.isFinite(value) ? value : 360;
+  const value = parseFloat(token("--diagram-max-width", "560px"));
+  return Number.isFinite(value) ? value : 560;
 }
 
 function directionOf(source) {
@@ -112,7 +113,7 @@ function measure(svg, width) {
   const naturalHeight = parts[3];
   if (!naturalWidth || !naturalHeight) return null;
   const scale = Math.min(width / naturalWidth, MAX_UPSCALE);
-  return { scale, height: naturalHeight * scale, naturalWidth };
+  return { scale, height: naturalHeight * scale, naturalWidth, naturalHeight };
 }
 
 async function draw(source) {
@@ -125,9 +126,10 @@ async function draw(source) {
   }
 }
 
-async function pick(source) {
+async function pick(source, figure) {
   const authored = directionOf(source);
-  const forced = forcedDirection(source);
+  const manual = figure?.dataset.forcedDirection?.toUpperCase();
+  const forced = manual || forcedDirection(source);
 
   if (authored && forced && forced !== "AUTO" && forced !== "KEEP") {
     return { svg: await draw(setDirection(source, forced)), direction: forced };
@@ -138,12 +140,21 @@ async function pick(source) {
 
   const width = diagramWidth();
   const base = measure(first, width);
-  if (!base || base.scale >= MIN_SCALE) return { svg: first, direction: authored };
+  if (!base) return { svg: first, direction: authored };
+
+  const needsWidthFlip = base.scale < MIN_SCALE;
+  const needsHeightFlip = VERTICAL.has(authored) && base.height > TALL_HEIGHT_PX && base.height > base.naturalWidth * 1.45;
+  if (!needsWidthFlip && !needsHeightFlip) return { svg: first, direction: authored };
 
   const other = flipDirection(authored);
   const second = await draw(setDirection(source, other));
   const flipped = second ? measure(second, width) : null;
-  if (flipped && flipped.scale > base.scale * FLIP_GAIN && flipped.height <= width * MAX_HEIGHT_RATIO) {
+  if (!flipped) return { svg: first, direction: authored };
+
+  if (needsWidthFlip && flipped.scale > base.scale * FLIP_GAIN && flipped.height <= width * MAX_HEIGHT_RATIO) {
+    return { svg: second, direction: other };
+  }
+  if (needsHeightFlip && flipped.scale >= 0.72 && flipped.height < base.height * 0.78) {
     return { svg: second, direction: other };
   }
   return { svg: first, direction: authored };
@@ -156,12 +167,19 @@ async function render(figures, container) {
   for (const figure of figures) {
     const source = figure.dataset.mermaidSrc;
     if (!source) continue;
-    const { svg, direction } = await pick(source);
+    const { svg, direction } = await pick(source, figure);
     if (!svg) continue;
     const box = measure(svg, diagramWidth());
     if (box) {
       const fit = figure.dataset.diagramFit === "natural" ? box.naturalWidth : box.naturalWidth * MAX_UPSCALE;
-      const width = Math.min(diagramWidth(), fit);
+      let width = Math.min(diagramWidth(), fit);
+      if (figure.dataset.diagramFit !== "natural" && box.naturalHeight) {
+        const renderedHeight = width * (box.naturalHeight / box.naturalWidth);
+        const maxH = 520;
+        if (renderedHeight > maxH) {
+          width = Math.max(260, Math.round(maxH * (box.naturalWidth / box.naturalHeight)));
+        }
+      }
       figure.style.setProperty("--diagram-max-width", `${Math.round(width)}px`);
     }
     figure.innerHTML = svg;
@@ -225,6 +243,54 @@ function edgeEndpoints(pair, nodes) {
   return null;
 }
 
+function matchEdgeLabels(svg, links) {
+  const candidates = Array.from(svg.querySelectorAll("g.edgeLabel")).filter(
+    (label) => label.textContent.trim().length > 0,
+  );
+  if (!candidates.length || !links.length) return;
+
+  const boxes = candidates.map((el) => {
+    const r = el.getBoundingClientRect();
+    return { el, x: r.left + r.width / 2, y: r.top + r.height / 2, used: false };
+  });
+
+  links.forEach((link) => {
+    let midX;
+    let midY;
+    try {
+      const len = link.el.getTotalLength();
+      const pt = link.el.getPointAtLength(len * 0.5);
+      const ctm = link.el.getScreenCTM();
+      if (ctm) {
+        midX = pt.x * ctm.a + pt.y * ctm.c + ctm.e;
+        midY = pt.x * ctm.b + pt.y * ctm.d + ctm.f;
+      }
+    } catch {
+      /* fallback to bbox */
+    }
+    if (!Number.isFinite(midX)) {
+      const r = link.el.getBoundingClientRect();
+      midX = r.left + r.width / 2;
+      midY = r.top + r.height / 2;
+    }
+
+    let best = null;
+    let bestDist = 42;
+    for (const candidate of boxes) {
+      if (candidate.used) continue;
+      const dist = Math.hypot(candidate.x - midX, candidate.y - midY);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = candidate;
+      }
+    }
+    if (best) {
+      best.used = true;
+      link.labelEl = best.el;
+    }
+  });
+}
+
 export function initDiagramInteractions(container = document) {
   container.querySelectorAll(SELECTOR).forEach((figure) => {
     const svg = figure.querySelector("svg");
@@ -244,8 +310,9 @@ export function initDiagramInteractions(container = document) {
       const match = path.id.match(/-L_(.+)_(\d+)$/);
       if (!match) return;
       const pair = edgeEndpoints(match[1], nodes);
-      if (pair) links.push({ from: pair[0], to: pair[1], el: path });
+      if (pair) links.push({ from: pair[0], to: pair[1], el: path, labelEl: null });
     });
+    matchEdgeLabels(svg, links);
 
     const clusters = [];
     svg.querySelectorAll("g.cluster").forEach((group) => {
@@ -274,25 +341,55 @@ export function initDiagramInteractions(container = document) {
 
     const bar = document.createElement("div");
     bar.className = "diagram-bar";
-    bar.hidden = true;
+
+    const status = document.createElement("span");
+    status.className = "diagram-status";
+    status.textContent = "Click a node to trace";
+
+    const actions = document.createElement("span");
+    actions.className = "diagram-actions";
+
+    const currentDir = (figure.dataset.direction || "").toUpperCase();
+    if (currentDir && !figure.closest(".code-flow") && forcedDirection(figure.dataset.mermaidSrc || "") !== "KEEP") {
+      const nextDir = VERTICAL.has(currentDir) ? "LR" : "TD";
+      const flipButton = document.createElement("button");
+      flipButton.type = "button";
+      flipButton.className = "diagram-btn";
+      flipButton.textContent = nextDir;
+      flipButton.title = `Switch layout to ${nextDir === "LR" ? "horizontal (left-to-right)" : "vertical (top-down)"}`;
+      flipButton.setAttribute("aria-label", flipButton.title);
+      flipButton.addEventListener("click", (event) => {
+        event.stopPropagation();
+        figure.dataset.forcedDirection = nextDir;
+        schedule([figure], figure.parentElement || document);
+      });
+      actions.append(flipButton);
+    }
 
     const clearButton = document.createElement("button");
     clearButton.type = "button";
     clearButton.className = "diagram-clear";
     clearButton.textContent = "Clear";
+    clearButton.hidden = true;
+    actions.append(clearButton);
 
-    bar.append(clearButton);
-    figure.append(bar);
+    bar.append(status, actions);
+    figure.prepend(bar);
 
     let active = null;
 
     const clear = () => {
       active = null;
+      bar.classList.remove("is-tracing");
+      status.textContent = "Click a node to trace";
+      clearButton.hidden = true;
       svg.classList.remove("is-tracing");
       nodes.forEach((group) => group.classList.remove("is-lit", "is-self"));
-      links.forEach((link) => link.el.classList.remove("is-lit"));
+      links.forEach((link) => {
+        link.el.classList.remove("is-lit");
+        link.labelEl?.classList.remove("is-lit");
+      });
       clusters.forEach((cluster) => cluster.el.classList.remove("is-lit"));
-      bar.hidden = true;
     };
 
     const trace = (key) => {
@@ -301,13 +398,25 @@ export function initDiagramInteractions(container = document) {
         return;
       }
       active = key;
+      const nodeEl = nodes.get(key);
+      const labelEl = nodeEl?.querySelector(".nodeLabel") || nodeEl;
+      const label = (labelEl?.innerHTML || nodeEl?.textContent || key)
+        .replace(/<br\s*\/?>/gi, " ")
+        .replace(/<[^>]+>/g, "")
+        .replace(/\s+/g, " ")
+        .trim() || key;
+      let litLinks = 0;
+
       svg.classList.add("is-tracing");
       nodes.forEach((group, nodeId) => {
         group.classList.toggle("is-self", nodeId === key);
         group.classList.toggle("is-lit", nodeId === key || adjacency.get(key).has(nodeId));
       });
       links.forEach((link) => {
-        link.el.classList.toggle("is-lit", link.from === key || link.to === key);
+        const lit = link.from === key || link.to === key;
+        if (lit) litLinks += 1;
+        link.el.classList.toggle("is-lit", lit);
+        link.labelEl?.classList.toggle("is-lit", lit);
       });
       clusters.forEach((cluster) => {
         const lit = Array.from(cluster.members).some(
@@ -315,7 +424,10 @@ export function initDiagramInteractions(container = document) {
         );
         cluster.el.classList.toggle("is-lit", lit);
       });
-      bar.hidden = false;
+
+      bar.classList.add("is-tracing");
+      status.textContent = `Tracing: ${label} · ${litLinks} ${litLinks === 1 ? "link" : "links"}`;
+      clearButton.hidden = false;
     };
 
     nodes.forEach((group, key) => {

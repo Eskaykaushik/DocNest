@@ -2,7 +2,7 @@
 
 Retrieval-Augmented Generation (RAG) is how you get an LLM to answer questions about *your* documents instead of only what it memorized during training. You store your content in a searchable index, retrieve the most relevant chunks for a question, and hand them to the model as context. This tutorial builds a complete, minimal RAG pipeline — chunking, embeddings, vector search, and generation — with enough depth that you understand why each piece exists.
 
-The LangChain agent tutorial covers tool use and the Python fundamentals tutorial covers the Python you'll need. This tutorial stands alone, but it reuses those ideas.
+This tutorial builds the retrieval backbone from scratch; later in the Agents track, you'll combine tool use with these retrieval ideas.
 
 ## Prerequisites
 
@@ -50,6 +50,8 @@ def chunk_text(text: str, chunk_size: int = 800, overlap: int = 100) -> list[str
     while start < len(text):
         end = min(start + chunk_size, len(text))
         chunks.append(text[start:end])
+        if end == len(text):
+            break
         start = end - overlap  # overlap preserves context across boundaries
     return chunks
 
@@ -170,6 +172,39 @@ answer (from chunk-0 only): "Yes. The policy grants a full refund within 30
 ```
 
 The answer came from `chunk-0`, not from memory — and `top_k=2` mattered because the word "cancel" also pulled in the less relevant cancellation chunk. If retrieval had missed `chunk-0`, the system message would have forced "I don't know".
+
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "You switched your document indexing pipeline from embedding model A to model B, but kept model A for user queries. What happens?",
+      "options": ["Vector search silently returns poor or unrelated chunks because the two embedding spaces do not match", "Cosine similarity automatically converts between models", "Chroma raises a model version warning before every query", "Only keyword overlap changes"],
+      "answer": 0,
+      "why": "Every embedding model maps text into its own vector geometry; query and document vectors must come from the exact same embedding model."
+    },
+    {
+      "q": "In `chunk_text(..., overlap=100)`, why do pipelines overlap adjacent chunks instead of slicing flush edge-to-edge?",
+      "options": ["To compress vector size", "To keep facts and sentences straddling a boundary intact inside at least one chunk", "Because Chroma forbids non-overlapping text", "To make every chunk equal to `top_k`"],
+      "answer": 1,
+      "why": "Without overlap, a key condition or sentence cut in half across chunks can fail to match queries on either side."
+    },
+    {
+      "q": "Your RAG chatbot gives confident wrong answers using outdated facts. What is the first place to inspect?",
+      "options": ["Raise temperature above 1.0", "Print the raw chunks returned by `search(query)` to verify retrieval actually found the answer", "Switch from Python to JavaScript", "Increase `overlap` to 99%"],
+      "answer": 1,
+      "why": "Most RAG quality bugs originate in retrieval missing the right context rather than generation failing."
+    },
+    {
+      "q": "Why does the system prompt explicitly instruct the model: \"If the context doesn't contain the answer, say so\"?",
+      "options": ["To speed up embeddings", "Otherwise the LLM falls back to pretraining weights and hallucinates plausible filler", "To keep `top_k` equal to 1", "Because Chroma needs a system message"],
+      "answer": 1,
+      "why": "Without strict grounding instructions, a next-token model will bridge gaps from memory instead of abstaining."
+    }
+  ]
+}
+```
 
 ## Glossary (for quick reference)
 

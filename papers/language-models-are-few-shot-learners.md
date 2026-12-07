@@ -136,6 +136,33 @@ The weaknesses were just as consequential: GPT-3's few-shot gains were uneven, i
 - Multiple-choice scoring is just comparing next-token log-probabilities.
 - A base model is a raw predictor — **steering and safety are separate problems**.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "In **in-context learning**, what actually changes when you give GPT-3 five worked examples of a translation task?",
+      "options": ["The transformer performs five gradient steps and saves new weights", "Model weights stay completely frozen; conditioning on the prompt steers next-token probabilities", "Tokenization switches languages automatically", "An external classification head is trained on the fly"],
+      "answer": 1,
+      "why": "GPT-3 performs zero parameter updates at test time; all adaptation comes from attention conditioning over the examples in context."
+    },
+    {
+      "q": "Across GPT-3 sizes (0.125B to 175B), how did few-shot task accuracy behave?",
+      "options": ["125M models matched 175B once given 10 examples", "Small models stayed near-random while few-shot performance jumped sharply only at massive scale", "Larger models overfit the few-shot prompt immediately", "Scale helped zero-shot only, not few-shot"],
+      "answer": 1,
+      "why": "Adding examples helps dramatically only once the base model has enough capacity; small models hardly react to extra shots."
+    },
+    {
+      "q": "When scoring multi-token candidate answers via `score_choice()`, why did un-normalized total log-probability unfairly hurt longer correct options?",
+      "options": ["Longer words require higher temperature", "Multiplying more probabilities (adding negative log-probs) shrinks total log-likelihood mechanically unless normalized by token length", "PyTorch drops the first token", "Decoder masks block candidate tokens"],
+      "answer": 1,
+      "why": "Summing negative log-probabilities over more tokens naturally lowers the sum; normalizing by token length removes that length bias."
+    }
+  ]
+}
+```
+
 ## Read further
 
 - Our tutorial: [How LLMs Actually Work](../tutorials/how-llms-work.md)

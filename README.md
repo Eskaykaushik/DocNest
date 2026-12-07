@@ -115,7 +115,7 @@ DocNest/
 │   └── papers.json         The papers index — one entry per paper
 │
 ├── tutorials/
-│   ├── welcome.md            Feature tour / Markdown reference
+│   ├── python-basics.md      Beginner Python orientation
 │   └── langchain.md          Longer technical example
 │
 ├── papers/

@@ -223,6 +223,39 @@ print(review)
 
 The schema guaranteed four typed keys and one of three allowed labels; it could not know that two stars means negative. That rule lives in the last three lines.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "What is the key difference between basic JSON mode (`json_object`) and strict schema-constrained Structured Outputs?",
+      "options": ["JSON mode forces strict keys; schema mode does not", "JSON mode guarantees valid syntax only, whereas strict Structured Outputs guarantees the keys, types, and enums match your JSON Schema", "Schema mode validates database foreign keys automatically", "There is no difference in Python"],
+      "answer": 1,
+      "why": "JSON mode ensures syntactically valid JSON, while strict schema-constrained decoding masks tokens to satisfy your schema's exact keys and allowed types."
+    },
+    {
+      "q": "Under strict JSON Schema mode, how should you represent an optional `notes` string field on an object?",
+      "options": ["Omit `\"notes\"` from the `required` array", "Keep `\"notes\"` in `required` and give it type `str | None` (nullable)", "Set `additionalProperties: true`", "Use `if`/`then` schema keywords"],
+      "answer": 1,
+      "why": "Strict mode requires all fields in `required`; optionality is modeled explicitly as nullable (`[\"string\", \"null\"]` / `str | None`)."
+    },
+    {
+      "q": "Your invoice extractor passes strict JSON Schema checks, yet `invoice.total` doesn't equal the sum of `line_items`. Why?",
+      "options": ["`additionalProperties: false` was ignored", "Schemas constrain syntax/shape, not cross-field arithmetic or semantic truth", "Pydantic strips floats", "Refusals only happen on lists"],
+      "answer": 1,
+      "why": "Constrained decoding enforces shape, not invariants like `total == sum(qty * price)`; always assert business rules in code after parsing."
+    },
+    {
+      "q": "Why can adding heavy, deeply nested JSON schemas degrade performance on hard analytical reasoning tasks?",
+      "options": ["Strict schemas prevent streaming altogether", "The model spends capacity satisfying strict token-level grammar constraints instead of reasoning freely first", "Enums disable attention heads", "Pydantic rejects nested lists"],
+      "answer": 1,
+      "why": "As *Let Me Speak Freely?* showed, tightly constraining generation while solving hard problems degrades reasoning; solve/reason first, then format."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Structured Outputs** — constraining generation to a supplied JSON Schema.

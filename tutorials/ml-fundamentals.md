@@ -145,6 +145,39 @@ for depth in (2, 12):
 
 The widening train-versus-test gap is the overfitting signal — the same comparison the tutorial recommends for every model.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "A fraud classifier predicts \"not fraud\" on every single transaction when 99% of transactions are legitimate. What is its accuracy and why is it misleading?",
+      "options": ["1% accuracy — clearly broken", "99% accuracy — useless because recall on fraud is 0%", "50% accuracy — balanced chance", "99% F1 score — ready to ship"],
+      "answer": 1,
+      "why": "When negatives dominate 99:1, predicting all negatives gets 99% accuracy while missing 100% of fraud. Precision, recall, and F1 expose the failure immediately."
+    },
+    {
+      "q": "Your model scores 0.99 on the training split and 0.62 on the holdout test split. What is happening?",
+      "options": ["Underfitting", "Overfitting", "Too little training time", "Wrong `random_state`"],
+      "answer": 1,
+      "why": "High training accuracy paired with poor generalization on unseen data means the model memorised noise in the training set (overfitting)."
+    },
+    {
+      "q": "A disease screening test misses real patients if false negatives slip through, whereas follow-up blood work catches false alarms cheaply. Which metric should you prioritise?",
+      "options": ["Precision", "Recall", "Training accuracy", "Number of trees"],
+      "answer": 1,
+      "why": "Recall measures the fraction of true positive cases caught (`TP / (TP + FN)`), directly minimising missed cases."
+    },
+    {
+      "q": "Why should you always inspect a simple baseline model before tuning a complex one?",
+      "options": ["Baselines never overfit", "It gives you an honest holdout benchmark to prove added complexity actually helps", "Scikit-learn requires it before `RandomForestClassifier`", "It removes missing values automatically"],
+      "answer": 1,
+      "why": "Without a simple baseline score on the exact same test split, you cannot tell whether a complex model improved anything or just added cost."
+    }
+  ]
+}
+```
+
 ## Glossary (for quick reference)
 
 - **Feature (`X`)** — the input columns a model learns from.

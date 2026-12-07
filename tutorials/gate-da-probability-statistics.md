@@ -114,6 +114,39 @@ About $27\%$. A filter that catches 90% of spam still flags mostly legitimate ma
 The base rate sits in the denominator. Write $P(F)$ out in full before reaching for the Bayes formula.
 ````
 
+## Practice questions
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Events $A$ and $B$ have $P(A)=0.4$, $P(B)=0.5$, and are mutually exclusive. Which statement is true?",
+      "options": ["$A$ and $B$ are independent", "$P(A\\cup B)=0.70$", "$P(A\\cap B)=0.20$", "$A$ and $B$ are dependent because knowing $A$ occurred makes $B$ impossible"],
+      "answer": 3,
+      "why": "Mutually exclusive means $P(A\\cap B)=0$. For independence we would need $P(A\\cap B)=P(A)P(B)=0.20\\ne 0$, so mutually exclusive non-zero events are always dependent."
+    },
+    {
+      "q": "If random variable $X$ has mean $3$ and variance $4$, what is $\\text{Var}(2X - 5)$?",
+      "options": ["$3$", "$8$", "$11$", "$16$"],
+      "answer": 3,
+      "why": "Using $\\text{Var}(aX+b)=a^2\\text{Var}(X)$, adding $-5$ changes nothing and $a=2$ scales variance by $2^2=4$, giving $4\\times 4=16$."
+    },
+    {
+      "q": "A defect affects $2\\%$ of chips. An inspection test catches $90\\%$ of bad chips ($P(+\\mid D)=0.90$) and falsely flags $10\\%$ of good chips ($P(+\\mid \\bar{D})=0.10$). Roughly what is $P(D\\mid +)$?",
+      "options": ["$0.155$", "$0.500$", "$0.818$", "$0.900$"],
+      "answer": 0,
+      "why": "$P(+)=0.90(0.02)+0.10(0.98)=0.018+0.098=0.116$, so $P(D\\mid +)=0.018/0.116\\approx 0.155$."
+    },
+    {
+      "q": "A hypothesis test at $\\alpha=0.05$ returns a $p$-value of $0.42$. What is the correct conclusion?",
+      "options": ["Accept $H_0$ as proven true", "Reject $H_0$ in favour of $H_1$", "Fail to reject $H_0$ due to insufficient evidence", "The probability that $H_0$ is true is $0.42$"],
+      "answer": 2,
+      "why": "Since $p=0.42 \\ge 0.05$, we fail to reject $H_0$. A $p$-value assumes $H_0$ holds; it neither proves $H_0$ nor equals $P(H_0\\mid \\text{data})$."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **CDF** — cumulative distribution function, `F(x) = P(X ≤ x)`.

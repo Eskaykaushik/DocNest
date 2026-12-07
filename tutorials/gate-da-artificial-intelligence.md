@@ -128,6 +128,39 @@ Expand **B** first.
 The heuristic alone never decides A*. Add what has already been paid to what is still estimated, then choose the smaller total.
 ````
 
+## Practice questions
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Which heuristic condition guarantees A* graph search (with a closed set and no node reopening) finds an optimal path?",
+      "options": ["$h(n)=1$ everywhere", "Admissible only", "Consistent: $h(n) \\le c(n, n') + h(n')$", "Always overestimating true cost"],
+      "answer": 2,
+      "why": "Consistency (monotonicity) ensures $f(n)$ is non-decreasing along any path, so the first time A* expands any node — including the goal — its cost is optimal."
+    },
+    {
+      "q": "On a graph with varying positive edge weights, why is BFS not guaranteed to return the cheapest path?",
+      "options": ["BFS requires an admissible heuristic", "BFS minimises number of edges (unit step cost), not sum of edge weights", "BFS is incomplete on finite graphs", "BFS uses $O(bd)$ space"],
+      "answer": 1,
+      "why": "BFS stops at the shallowest goal by hop count; Uniform-Cost Search expands by lowest cumulative path cost $g(n)$ and guarantees optimality for non-negative costs."
+    },
+    {
+      "q": "What is logically equivalent to the negation $\\neg(P \\to Q)$?",
+      "options": ["$P \\to \\neg Q$", "$\\neg P \\lor Q$", "$P \\land \\neg Q$", "$\\neg P \\land \\neg Q$"],
+      "answer": 2,
+      "why": "Since $P \\to Q \\equiv \\neg P \\lor Q$, applying De Morgan's law flips it to $P \\land \\neg Q$ — the only truth assignment where an implication fails."
+    },
+    {
+      "q": "In constraint satisfaction backtracking, what does the Minimum Remaining Values (MRV) heuristic choose next?",
+      "options": ["The variable with the fewest legal values left in its domain", "The value that eliminates the fewest choices for neighbours", "The variable with the largest initial domain", "Any variable already assigned"],
+      "answer": 0,
+      "why": "MRV fails fast by picking the most constrained unassigned variable first, shrinking the search tree early."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Heuristic** — a rule-of-thumb estimate that guides search.

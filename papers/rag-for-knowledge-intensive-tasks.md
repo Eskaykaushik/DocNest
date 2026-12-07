@@ -32,13 +32,13 @@ RAG wraps a **retriever** around a **generator**. At inference — and during tr
 
 The punchline: **you can update the knowledge base without retraining the model at all** — you just re-index the corpus.
 
-```
-Query "what is the capital of Kaushixia?"
-   |
-[ DPR retriever ]  →  top-k documents (with relevance scores)
-   |                    doc₁, doc₂, doc₃
-   v
-[ BART generator ]  →  "The capital is Nesta."
+```mermaid
+graph LR
+    Q[/Query/] --> DPR(DPR<br/>Retriever)
+    IDX[(FAISS<br/>Corpus Index)] --> DPR
+    DPR -->|top-k docs| GEN(BART<br/>Generator)
+    Q --> GEN
+    GEN -->|marginalize| ANS[/Answer/]
 ```
 
 ## The architecture: retriever + seq2seq generator
@@ -138,6 +138,33 @@ Modern systems mitigate the latency via retrieval + rerank, streaming, and cachi
 - **RAG-Sequence** (one doc per whole answer) vs **RAG-Token** (fresh doc per token).
 - The retriever and generator are trained **jointly**, so retrieval learns to serve generation.
 - Knowledge updates become **index updates**, not retraining.
+
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "How do **RAG-Sequence** and **RAG-Token** differ during output generation?",
+      "options": ["RAG-Sequence uses dense embeddings; RAG-Token uses BM25", "RAG-Sequence conditions an entire answer on one document before marginalizing, while RAG-Token can draw from a different retrieved document at each output token", "RAG-Token retrieves only once per epoch", "RAG-Sequence ignores `top-k` probabilities"],
+      "answer": 1,
+      "why": "RAG-Sequence marginalizes sequence likelihood over documents; RAG-Token marginalizes token-by-token so a reply can blend facts across multiple docs."
+    },
+    {
+      "q": "What happens when RAG trains the DPR query encoder and BART generator **jointly** end-to-end?",
+      "options": ["The index becomes read-only", "Gradients from generation flow into the query encoder so retrieval favours passages that improve answer likelihood", "All document embeddings freeze at zero", "BART stops generating tokens"],
+      "answer": 1,
+      "why": "Marginalizing over top-k retriever probabilities keeps the retrieval weighting differentiable, letting loss improve query representations."
+    },
+    {
+      "q": "Why does pairing parametric model weights with a non-parametric document store reduce retraining burden?",
+      "options": ["Weights automatically self-update from Wikipedia daily", "Adding or editing facts only requires updating and re-indexing the external corpus", "DPR removes the need for tokens", "BART needs no attention layers"],
+      "answer": 1,
+      "why": "Mutable facts live outside the weights in the FAISS corpus index, so updating knowledge is an indexing job rather than fine-tuning."
+    }
+  ]
+}
+```
 
 ## Read further
 

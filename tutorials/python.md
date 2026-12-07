@@ -42,7 +42,7 @@ def maybe_find(name: str) -> str | None:
 
 ## Part 2: Dictionaries, deeply
 
-Dictionaries (`dict`) store key-value pairs, and they are *everywhere* in LLM application code — API responses, tool outputs, and state objects (like the `SupportState` from the LangGraph tutorial) are all dictionaries or dictionary-like structures.
+Dictionaries (`dict`) store key-value pairs, and they are *everywhere* in LLM application code — API responses, tool outputs, and state objects (like the `SupportState` you'll build later with LangGraph) are all dictionaries or dictionary-like structures.
 
 ```python
 user = {"name": "Alice", "age": 30}
@@ -84,7 +84,7 @@ This doesn't change how the dictionary behaves at runtime — a `UserRecord` is 
 
 ## Part 4: Decorators
 
-A decorator is a function that wraps another function to add behavior to it, without changing its actual code. You've already used one: `@tool` from the LangChain tutorial.
+A decorator is a function that wraps another function to add behavior to it, without changing its actual code. It's the exact mechanism behind agent tool decorators like `@tool` in frameworks like LangChain.
 
 To understand what's happening, here's a decorator written from scratch:
 
@@ -184,6 +184,39 @@ print(normalize({"name": "Aisha", "age": 31}))
 
 The annotation tells the agent what to send; `.get()` keeps a missing field from breaking the tool call.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "When reading an optional field from an LLM JSON dictionary `data`, what happens if you write `data['email']` instead of `data.get('email')` when `'email'` is missing?",
+      "options": ["Returns `None`", "Returns `\"\"`", "Raises a `KeyError`", "Creates the key automatically"],
+      "answer": 2,
+      "why": "Square-bracket lookup raises `KeyError` on missing keys; `.get('email', default)` safely falls back to `None` or your default value."
+    },
+    {
+      "q": "Given `base = {'a': 1, 'b': 2}` and `patch = {'b': 9}`, what does `{**base, **patch}` evaluate to?",
+      "options": ["`{'a': 1, 'b': 2}`", "`{'a': 1, 'b': 9}`", "`{'a': 1, 'b': [2, 9]}`", "Raises `TypeError`"],
+      "answer": 1,
+      "why": "Later keys overwrite earlier keys in dict unpacking (`{**base, **patch}`), leaving untouched keys like `'a'` intact."
+    },
+    {
+      "q": "You wrap a function with `@timed`, and calling it suddenly returns `None` instead of the original result. What is the usual bug in the decorator?",
+      "options": ["Missing `async` keyword", "The inner `wrapper` computed `result = func(...)` but forgot `return result`", "Used `**kwargs` without `*args`", "Added type hints to the function"],
+      "answer": 1,
+      "why": "Because calling `@timed` replaces the original function with `wrapper`, forgetting `return result` inside `wrapper` drops the return value."
+    },
+    {
+      "q": "Each `await fetch_answer(...)` call sleeps for 2 seconds. Roughly how long does `await asyncio.gather(fetch_answer('a'), fetch_answer('b'), fetch_answer('c'))` take?",
+      "options": ["~0 seconds", "~2 seconds", "~6 seconds", "~8 seconds"],
+      "answer": 1,
+      "why": "`asyncio.gather` schedules all three coroutines concurrently, so they wait in parallel and finish in roughly the time of the slowest call (~2s)."
+    }
+  ]
+}
+```
+
 ## Glossary (for quick reference)
 
 - **Type hint** — an annotation describing the expected type of a variable, argument, or return value.
@@ -195,4 +228,4 @@ The annotation tells the agent what to send; `.get()` keeps a missing field from
 
 ## Wrapping up
 
-These five concepts — type hints, dictionaries, `TypedDict`, decorators, and async — cover the vast majority of "wait, why is this code written like that?" moments you'll hit while working through LangChain and LangGraph tutorials. A good next step: go back to the `get_price` tool from the LangChain tutorial and try adding a second, more complex tool yourself, paying close attention to how precisely you write its type hints and docstring.
+These five concepts — type hints, dictionaries, `TypedDict`, decorators, and async — cover the vast majority of "wait, why is this code written like that?" moments you'll hit while building LLM and agent apps later. A good next step: rewrite `normalize` above with a second optional field and wrap it with `@timed` to watch both runtime checks and latency together.

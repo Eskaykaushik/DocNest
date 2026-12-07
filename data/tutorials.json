@@ -1,17 +1,5 @@
 [
   {
-    "id": "welcome",
-    "title": "Welcome to DocNest",
-    "description": "A quick orientation to DocNest — how to browse learning paths, search, and get the most out of each tutorial.",
-    "category": "Foundations",
-    "subtopic": "",
-    "difficulty": "Beginner",
-    "tags": ["Onboarding"],
-    "featured": true,
-    "updated": "2026-08-01",
-    "file": "tutorials/welcome.md"
-  },
-  {
     "id": "python-basics",
     "title": "Python Basics for AI Work",
     "description": "Types, functions, classes, errors, files, JSON, secrets, and a first API call — the Python you need before type hints, decorators, and async.",

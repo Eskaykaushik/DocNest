@@ -166,6 +166,39 @@ def serve(messages):
 
 The cache removes the bill and the bucket removes the surprise; both act before the provider sees the request, which is why they belong in the request path.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why should you design UX around p95 time-to-first-token (TTFT) and stream responses instead of buffering the full reply?",
+      "options": ["Streaming reduces model weight size", "Buffering hides progress behind a blank screen for seconds, whereas streaming shows first tokens in ~300ms–1s", "Provider APIs forbid non-streaming responses in production", "Streaming disables `429` rate limits"],
+      "answer": 1,
+      "why": "Users remember tail latency (p95); streaming via SSE/WebSockets makes multi-second completions feel responsive immediately."
+    },
+    {
+      "q": "Which failure types should you **NOT** retry automatically with exponential backoff?",
+      "options": ["Transient `5xx` server errors", "`429` rate-limit errors", "Permanent `4xx` errors like invalid auth keys or malformed requests", "Temporary connection resets"],
+      "answer": 2,
+      "why": "Retrying `401`/`400` malformed or unauthorized calls wastes time and quota without ever succeeding."
+    },
+    {
+      "q": "Why is keying an exact prompt cache on a `temperature=0.9` endpoint usually a mistake?",
+      "options": ["High-temperature prompts cannot be hashed", "Caching locks in one random/creative sample as the permanent canonical answer", "SHA-256 fails on dicts", "Semantic caches require `temperature &gt; 0.8`"],
+      "answer": 1,
+      "why": "Caches work best on deterministic (`temperature=0`) or near-deterministic responses where reusing a prior answer is safe and desired."
+    },
+    {
+      "q": "Why does the `serve()` worked example check the prompt cache **before** calling `limiter.allow()`?",
+      "options": ["Cache hits do not consume provider quota or cost money", "`TokenBucket` only works after hashing", "Cache misses raise `429` automatically", "Because Python dicts must run before classes"],
+      "answer": 0,
+      "why": "Serving a cached reply hits zero external APIs, so rate-limiting cache hits would needlessly throttle free responses."
+    }
+  ]
+}
+```
+
 ## Glossary (for quick reference)
 
 - **Time-to-first-token (TTFT)** — the latency before the first output token arrives; what users actually perceive.

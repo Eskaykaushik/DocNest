@@ -276,6 +276,39 @@ else:
 
 Tests decide done; the checkpoint makes a wrong third edit cheap to undo without touching git.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why does a personal coding agent prefer just-in-time `glob` and `grep` over a pre-built vector embedding index of the repo?",
+      "options": ["`grep` requires zero tokens", "On a local working tree, `glob`/`grep` read live uncommitted edits immediately without stale indexes or re-embedding lag", "Embeddings cannot index `.py` files", "`grep` runs inside the LLM"],
+      "answer": 1,
+      "why": "In local repositories that change every few seconds, on-demand search always sees the exact working tree with zero sync lag."
+    },
+    {
+      "q": "Why should `grep` handle file content search instead of letting the agent also search arbitrarily via `bash`?",
+      "options": ["`bash` cannot read files", "Non-overlapping tools keep tool selection unambiguous and make permissions/output capping easy to enforce", "`grep` compiles TypeScript faster", "Disabling overlap doubles context window size"],
+      "answer": 1,
+      "why": "Dedicated, non-overlapping tools avoid model confusion and let the harness apply line/output limits consistently."
+    },
+    {
+      "q": "What is \"context rot\" in a long coding session, and what is the lightest fix before full conversation summarisation?",
+      "options": ["Syntax highlighting breaking; fix by changing themes", "Degraded recall as transcripts fill with verbose logs; fix by capping new tool outputs and clearing older tool results", "Git merge conflicts; fix by deleting checkpoints", "Model weights drifting during inference"],
+      "answer": 1,
+      "why": "Truncating oversized command outputs and clearing stale tool payloads preserves signal without rewriting architectural context."
+    },
+    {
+      "q": "When evaluating your personal agent against 20 historical bug-fix commits, why should you hold out 5 commits never inspected during tuning?",
+      "options": ["Git logs only support 15 branches", "Prevent overfitting prompts and harness tweaks to the specific 20 bugs you inspected", "Holding out commits doubles cache hits", "Checkpoints fail on &gt;15 commits"],
+      "answer": 1,
+      "why": "Just like ML train/test splits, keeping an unseen holdout set verifies your harness fixes generalize to new tasks."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Harness** — the layer around the model that supplies tools and manages context.

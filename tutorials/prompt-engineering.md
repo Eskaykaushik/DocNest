@@ -164,6 +164,39 @@ AFTER (user)   "Checkout returns 500 for all users in eu-west since 09:15;
 
 The rewrite adds no cleverness — it states the output contract (task, format, constraints) and moves the severity definitions into the system message, so the router gets the same shape every time.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why is putting long-lived rules in the `system` message better than repeating them inside every `user` message?",
+      "options": ["System messages use zero tokens", "It separates stable instructions from per-request user data, making logs and overrides cleaner", "User messages ignore numbers", "System messages bypass the context window limit"],
+      "answer": 1,
+      "why": "Separating rules (`system`) from untrusted input (`user`) keeps instructions consistent and easier to audit and harden."
+    },
+    {
+      "q": "When an LLM refuses to stay in a tricky custom output format described in prose, what usually gives the biggest immediate gain?",
+      "options": ["Writing ALL CAPS warnings", "Adding 1–3 worked input/output examples (few-shot prompting)", "Raising temperature to 1.0", "Moving the format rule to the very end after long text"],
+      "answer": 1,
+      "why": "Decoder LLMs imitate concrete input-to-output patterns far more reliably than abstract prose descriptions."
+    },
+    {
+      "q": "Why can putting a contradiction or new formatting hint late in a prompt fail when the model has already started replying?",
+      "options": ["The model only reads the first sentence", "Tokens are generated left-to-right and committed output conditions every later token", "Few-shot prompts erase system prompts", "Delimiters disable attention"],
+      "answer": 1,
+      "why": "Because decoder models generate sequentially left-to-right, early tokens shape all subsequent probabilities and cannot be retroactively edited."
+    },
+    {
+      "q": "Wrapping untrusted user text inside clear delimiters (`&lt;&lt;&lt; ... &gt;&gt;&gt;`) labeled as DATA helps defend against:",
+      "options": ["Token billing overhead", "Prompt injection (treating untrusted text as instructions)", "Network timeouts", "Gradient explosion"],
+      "answer": 1,
+      "why": "Delimiters + explicit data-only labeling reduce the risk of user text hijacking system rules, though they are a first layer rather than complete security."
+    }
+  ]
+}
+```
+
 ## Glossary (for quick reference)
 
 - **Token** — the unit a model processes text in; roughly a word fragment. Billing and context limits are counted in tokens.

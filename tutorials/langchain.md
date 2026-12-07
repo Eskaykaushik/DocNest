@@ -214,6 +214,39 @@ print(agent.run("How much does a gizmo cost, and how many are in stock?"))
 
 The verbose trace is the point: the model picked both tools and their arguments from the docstrings alone.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Inside a `@tool` function, what does the LLM actually inspect to decide when and how to invoke it?",
+      "options": ["The Python body inside the function", "The function name, parameter type hints, and docstring", "Your local API keys", "Comments starting with `#` inside the body"],
+      "answer": 1,
+      "why": "LangChain turns the function name, type hints, and docstring into a tool schema; the LLM never reads the function's implementation."
+    },
+    {
+      "q": "In `ChatOpenAI(model='gpt-4o-mini', temperature=0)`, why is `temperature=0` recommended for agents calling tools?",
+      "options": ["`temperature=0` disables token limits", "It minimizes randomness so tool choices and arguments stay consistent run to run", "Higher temperatures forbid tool calls", "It executes tools asynchronously"],
+      "answer": 1,
+      "why": "Sampling randomness can cause the agent to pick wrong tools or alter argument formatting unpredictably."
+    },
+    {
+      "q": "A user asks a single question needing both price and stock count (`tools=[get_price, get_stock]`). How does the agent solve it?",
+      "options": ["It requires two separate user messages", "The loop invokes one tool, inspects its string result, invokes the second tool, then combines both answers", "It merges both Python functions into one", "It only calls the first tool in the list"],
+      "answer": 1,
+      "why": "In an agent loop, each observation goes back into the prompt so the model can decide to call another tool before finishing."
+    },
+    {
+      "q": "Why should a web server create the `agent` object once at startup rather than inside `@app.post('/ask')`?",
+      "options": ["FastAPI rejects agents created inside functions", "Re-initializing the LLM client and tool schemas on every HTTP request adds needless overhead", "`agent.run()` refuses repeated initialization", "Only startup objects can return JSON"],
+      "answer": 1,
+      "why": "Initializing clients and schemas once at server startup keeps per-request overhead low and avoids leaking resources."
+    }
+  ]
+}
+```
+
 ## Glossary (for quick reference)
 
 - **LLM** — the underlying language model (e.g. GPT-4o-mini) that generates text and decides on actions.

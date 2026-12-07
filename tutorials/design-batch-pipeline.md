@@ -206,6 +206,39 @@ submit_batch("beauty-v3-retry", [build_request(cid) for cid in sorted(unfinished
 
 Only the unfinished IDs are charged again, because completed requests are billed even when the batch expires.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why do you join Batch API responses back to product records using `custom_id` instead of output file line position?",
+      "options": ["Batch files strip JSON newlines", "Batch responses are not guaranteed to return in the same order they were submitted", "`custom_id` compresses output tokens", "Line numbers only work for under 1,000 rows"],
+      "answer": 1,
+      "why": "Because batch completions finish asynchronously out of order, matching strictly on a deterministic `record_id:schema_version` key prevents silent record mixups."
+    },
+    {
+      "q": "Of 50,000 batch requests, 47,800 complete before the 24-hour window marks the batch `expired`. What should the pipeline resubmit?",
+      "options": ["All 50,000 records to ensure consistency", "Only the 2,200 unfinished `custom_id`s missing from completed results", "Zero records — drop failed shards", "Only the first 1,000 records"],
+      "answer": 1,
+      "why": "Completed batch requests are already billed and valid; set-subtracting completed IDs avoids paying twice and keeps stages idempotent."
+    },
+    {
+      "q": "Why does placing the shared system prompt and enums **before** the product description improve unit economics?",
+      "options": ["Smaller prompts always disable dead-letter queues", "An identical leading prefix enables high prompt-cache hit rates across shards", "JSON Schema works only at the start", "Retries become free"],
+      "answer": 1,
+      "why": "Prompt caches match exact token prefixes; keeping static instructions first lets millions of batch requests reuse cached prefix tokens."
+    },
+    {
+      "q": "After `Validator` passes strict JSON Schema on every row, what catches the failure where `material` silently starts returning `null` for 40% of apparel?",
+      "options": ["`additionalProperties: false`", "A per-run distribution check comparing null/label mixes against baseline runs plus a stratified human sample", "Switching from JSONL to CSV", "Increasing batch shard size"],
+      "answer": 1,
+      "why": "Schema validity allows valid `null`s; distribution monitoring and stratified sampling catch semantic drift before promoting bad enrichments."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Batch API** — an asynchronous endpoint for large request sets, usually cheaper and slower than synchronous calls.

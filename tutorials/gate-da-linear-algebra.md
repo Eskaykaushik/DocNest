@@ -93,6 +93,39 @@ Largest eigenvalue $3$; principal direction $(0.707,0.707)$.
 For a symmetric covariance matrix the eigenvectors are the principal directions, and the largest eigenvalue is the variance retained along that axis — the idea behind PCA.
 ````
 
+## Practice questions
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "A $3 \\times 5$ matrix $A$ has $\\text{rank}(A)=2$. What is the dimension of its null space?",
+      "options": ["$1$", "$2$", "$3$", "$5$"],
+      "answer": 2,
+      "why": "By rank-nullity, $\\text{rank}(A)+\\text{nullity}(A)=n$ where $n=5$ is the number of columns, so $\\text{nullity}(A)=5-2=3$."
+    },
+    {
+      "q": "A $2 \\times 2$ matrix $M$ has trace $5$ and determinant $6$. What are its eigenvalues?",
+      "options": ["$1$ and $5$", "$2$ and $3$", "$-2$ and $7$", "$0$ and $6$"],
+      "answer": 1,
+      "why": "Eigenvalues satisfy $\\lambda_1+\\lambda_2=\\text{tr}(M)=5$ and $\\lambda_1\\lambda_2=\\det(M)=6$, which gives $2$ and $3$."
+    },
+    {
+      "q": "In a linear system $Ax=b$, $\\text{rank}(A)=2$ while $\\text{rank}([A\\mid b])=3$. How many solutions exist?",
+      "options": ["Unique solution", "Infinitely many solutions", "Exactly two solutions", "No solution"],
+      "answer": 3,
+      "why": "Whenever $\\text{rank}(A) &lt; \\text{rank}([A\\mid b])$, vector $b$ lies outside the column space of $A$, so the system is inconsistent."
+    },
+    {
+      "q": "If $x$ is a column vector of shape $d \\times 1$, what is the shape of $x x^\\top$?",
+      "options": ["$1 \\times 1$ (scalar)", "$d \\times 1$", "$1 \\times d$", "$d \\times d$ (rank-1 matrix)"],
+      "answer": 3,
+      "why": "$(d\\times 1)(1\\times d)=d\\times d$ (the outer product). By contrast, $x^\\top x$ is $(1\\times d)(d\\times 1)=1\\times 1$."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Rank** — dimension of the column space.

@@ -33,14 +33,16 @@ Instead of taking the first chain, sample a **diverse set** of reasoning paths w
 
 Aggregation happens at the **answer level**, not the chain level. Two chains can reach the same answer by completely different routes — that agreement is the signal.
 
-```
-Problem
-   ├─ chain 1: ... -> 18
-   ├─ chain 2: ... -> 18
-   ├─ chain 3: ... -> 12   (a slip)
-   ├─ chain 4: ... -> 18
-   └─ chain 5: ... -> 18
-                 majority -> 18
+```mermaid
+graph LR
+    P[/Problem/] --> C1(Chain 1 → 18)
+    P --> C2(Chain 2 → 18)
+    P --> C3(Chain 3 → 12 slip)
+    P --> C4(Chain 4 → 18)
+    C1 --> V((Majority<br/>vote: 18))
+    C2 --> V
+    C3 --> V
+    C4 --> V
 ```
 
 ## The math: marginalize over reasoning paths
@@ -115,6 +117,33 @@ Two implementation details matter: the answer must be **extractable** (so prompt
 - It is a **decoding method** — no training, no new model, stacks on any prompt.
 - Correct answers are more "reachable" than wrong ones, so majority vote is a good estimator.
 - It trades **N× compute** for a large, robust accuracy gain on reasoning tasks.
+
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why must Self-Consistency decode at `temperature &gt; 0` instead of greedy decoding (`temperature = 0`)?",
+      "options": ["`temperature = 0` disables arithmetic", "Greedy decoding returns the exact same chain $N$ times, giving no diverse reasoning paths to vote over", "Sampling makes tokens shorter", "Majority vote crashes on `0`"],
+      "answer": 1,
+      "why": "Self-consistency relies on sampling varied reasoning routes (`T &gt; 0`) so independent slips cancel out under majority voting."
+    },
+    {
+      "q": "At what level does Self-Consistency aggregate the $N$ sampled outputs?",
+      "options": ["Token-by-token perplexity", "The extracted final answer across paths, regardless of differing valid intermediate steps", "Longest chain word count", "Alphabetical order"],
+      "answer": 1,
+      "why": "Multiple distinct derivation paths often land on the same true final answer, whereas wrong paths diverge."
+    },
+    {
+      "q": "When does Self-Consistency barely help (or waste N× compute)?",
+      "options": ["Discrete arithmetic benchmarks like GSM8K", "Tasks where the model virtually never gets the answer right even occasionally, or open-ended prose with no discrete consensus answer", "Commonsense QA with clear options", "Standard CoT prompting"],
+      "answer": 1,
+      "why": "Voting amplifies an answer that the model already reaches across multiple paths; if accuracy is near 0% or there is no extractable answer, sampling fails."
+    }
+  ]
+}
+```
 
 ## Read further
 

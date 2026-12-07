@@ -105,6 +105,39 @@ Counting is $O(n)$; the heap selection is $O(m\log k)$ for $m$ distinct codes, a
 GATE wants the complexity argument, not just the printed pair: count in one pass, then keep only the top $k$.
 ````
 
+## Practice questions
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Repeatedly emptying a Python `list` of length $n$ with `while q: q.pop(0)` takes how much time in total?",
+      "options": ["$O(1)$", "$O(\\log n)$", "$O(n)$", "$O(n^2)$"],
+      "answer": 3,
+      "why": "`list.pop(0)` shifts all remaining elements left ($O(n)$ per pop), yielding $O(n^2)$ across $n$ pops. Use `collections.deque.popleft()` for $O(1)$ per step ($O(n)$ total)."
+    },
+    {
+      "q": "What does `sorted([('b', 2), ('a', 2), ('c', 5)], key=lambda r: (-r[1], r[0]))` return?",
+      "options": ["`[('a', 2), ('b', 2), ('c', 5)]`", "`[('c', 5), ('b', 2), ('a', 2)]`", "`[('c', 5), ('a', 2), ('b', 2)]`", "`None`"],
+      "answer": 2,
+      "why": "Key `-r[1]` puts `5` (`-5`) first, then ties at `-2` break ascending by `r[0]`, placing `'a'` before `'b'`."
+    },
+    {
+      "q": "Which algorithm finds the shortest path (fewest edges) in an unweighted graph in $O(V + E)$ time?",
+      "options": ["Depth-first search (DFS)", "Breadth-first search (BFS)", "Bellman-Ford", "Kruskal's algorithm"],
+      "answer": 1,
+      "why": "BFS explores vertices level by level in non-decreasing distance from the source, finding unweighted shortest paths in $O(V + E)$."
+    },
+    {
+      "q": "Given `a = [3, 1, 2]; b = a.sort()`, what is `b` in Python?",
+      "options": ["`[1, 2, 3]`", "`[3, 1, 2]`", "`None`", "Raises a `TypeError`"],
+      "answer": 2,
+      "why": "`list.sort()` mutates the list in place and returns `None`; use `sorted(a)` when you need a new sorted list."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Amortised** — average cost per operation over a sequence, even if one operation is expensive.

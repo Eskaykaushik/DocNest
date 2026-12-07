@@ -72,14 +72,15 @@ The fix is **positional encoding**: before the network sees each word, it adds a
 
 A Transformer is built by stacking **blocks**. Each block is:
 
-```text
-input
-  │
-  ├─ Self-Attention (multi-head)  ← every word looks at every other word
-  ├─ + (residual connection)      ← add the input back, so gradients flow
-  ├─ Feed-forward network         ← a small regular neural network, per word
-  └─ + (residual connection)
-output  → next block
+```mermaid
+graph LR
+    I[/Input/] --> SA(Multi-Head<br/>Self-Attention)
+    I -.->|+ residual| A1((+))
+    SA --> A1
+    A1 --> FFN(Feed-Forward<br/>Network)
+    A1 -.->|+ residual| A2((+))
+    FFN --> A2
+    A2 --> O[/Next block/]
 ```
 
 Stack a dozen or a hundred of these and you have the "deep" in deep learning — each layer builds on the abstractions of the one before, from nearby word relationships in the early layers to abstract concepts in the deepest ones.
@@ -91,7 +92,7 @@ The original Transformer had two halves, and they became two model families:
 - **Encoder** — reads the *whole* input at once (bidirectional attention). Output: a rich representation of the text. → **BERT** and friends (excellent for understanding: classification, search, embeddings).
 - **Decoder** — generates text one token at a time, attending only to what it has written so far (causal attention). → **GPT**, Claude, LLaMA (excellent for generation).
 
-When you talk to ChatGPT, you're using a decoder-only model: it writes one token, adds it to what it has, and writes the next. That left-to-right generation loop is exactly why prompt order and temperature matter — the model literally can't reconsider what it already committed to, as the Prompt Engineering tutorial described.
+When you talk to ChatGPT or Claude, you're using a decoder-only model: it writes one token, adds it to what it has, and writes the next. Because each step commits left-to-right, prompt ordering and sampling temperature directly shape the whole continuation.
 
 ## Common pitfalls
 
@@ -116,6 +117,39 @@ A product team needs one model for two features: ranking support tickets by topi
 - If the reply must quote the ticket, keep the ticket tokens in the decoder's context so attention can reach them directly.
 
 This is the encoder/decoder split from the tutorial: understanding uses the full input, generation stays left-to-right.
+
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why did self-attention solve the long-range forgetting bottleneck of RNNs?",
+      "options": ["Every token reads every other token in $O(1)$ hops instead of passing information sequentially step by step", "Transformers remove weights from the model", "RNNs cannot use softmax", "Attention drops all positional information"],
+      "answer": 0,
+      "why": "In an RNN, token 500 only hears from token 5 through 495 sequential updates. Self-attention connects any two positions directly in one matrix multiply."
+    },
+    {
+      "q": "What happens to attention scores if you remove positional encodings from a Transformer?",
+      "options": ["Training becomes faster", "\"the dog bit the man\" and \"the man bit the dog\" produce identical contextual vectors (order-blind)", "Only the last token receives gradients", "Causal masking stops working"],
+      "answer": 1,
+      "why": "Pure Q/K/V dot products are permutation-equivariant — without positional encodings added to embeddings, word order vanishes."
+    },
+    {
+      "q": "Which architecture should you choose to classify existing support tickets into categories vs. draft free-form replies one token at a time?",
+      "options": ["Decoder for classification, Encoder for replies", "Bidirectional Encoder (e.g. BERT) for classification, Causal Decoder (e.g. GPT) for replies", "Both require cross-attention decoders", "Neither uses self-attention"],
+      "answer": 1,
+      "why": "Classification benefits from bidirectional context across the entire ticket (Encoder), while generating new text token by token requires causal left-to-right masking (Decoder)."
+    },
+    {
+      "q": "What role do the `+` residual connections play around self-attention and feed-forward sublayers?",
+      "options": ["They shrink hidden vector dimensions", "They provide a direct gradient highway so deep stacks train without gradients vanishing", "They convert tokens into probabilities", "They replace multi-head attention"],
+      "answer": 1,
+      "why": "Adding the layer input directly to its output lets gradients flow cleanly back through dozens or hundreds of stacked blocks."
+    }
+  ]
+}
+```
 
 ## Glossary (for quick reference)
 

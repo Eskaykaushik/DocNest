@@ -174,6 +174,39 @@ A team is choosing an effort level for a 200-case bug-fix triage eval; high effo
 
 The extra thinking at `high` was real spend for two extra correct cases out of 200 — start one level below where you think you need to be and let the eval move you.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "A reasoning model returns `status: \"incomplete\"` with zero visible answer text, yet `usage` reports 2,000 output tokens billed. What happened?",
+      "options": ["The prompt violated a safety filter without billing", "Hidden reasoning tokens consumed the entire `max_output_tokens` budget before any visible answer started", "Input tokens were miscounted as output tokens", "The effort dial was set to `none`"],
+      "answer": 1,
+      "why": "Reasoning tokens count toward `max_output_tokens` and are billed as output; if the limit is too tight, thinking runs out before the final answer."
+    },
+    {
+      "q": "During a multi-turn tool loop, you drop encrypted/server reasoning items and pass back only visible assistant text + tool outputs. What breaks?",
+      "options": ["The API raises a syntax error immediately", "The model loses its prior intermediate planning state and starts colder on the next step", "Tool JSON turns into plain text", "Prompt caching doubles context limits"],
+      "answer": 1,
+      "why": "Reasoning items capture the model's intermediate plan across tool calls; preserving them (via `previous_response_id` or full output replay) maintains continuity."
+    },
+    {
+      "q": "How should prompts for a reasoning model differ from prompts for a conventional chat model?",
+      "options": ["Add detailed \"First think step A, then step B...\" chain-of-thought scripts", "State clear goals, constraints, tools, and verification checks instead of micro-scripting thinking steps", "Always force `effort: \"xhigh\"` for every classification task", "Remove system instructions"],
+      "answer": 1,
+      "why": "Reasoning models already plan internally; rigid CoT prompting can constrain them, while crisp definitions of done and verification criteria yield better results."
+    },
+    {
+      "q": "When is switching from a non-reasoning model to a reasoning model usually a bad trade?",
+      "options": ["Multi-step debugging or long-horizon refactors", "Simple routing, short extraction, or latency-critical autocomplete where a cheaper model passes evals", "Complex code review", "Hard constraint satisfaction"],
+      "answer": 1,
+      "why": "Easy lookup-shaped or low-latency tasks rarely benefit from extra hidden reasoning tokens and pay unnecessary latency and cost."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Reasoning tokens** — internal tokens generated before the visible answer; billed as output.

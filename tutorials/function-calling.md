@@ -1,6 +1,6 @@
 # Function Calling with LLM APIs
 
-Function calling (also called tool calling) is the mechanism that lets an LLM *request* a call to a function you provide, with structured arguments, instead of just returning text. It's the raw material underneath every agent — LangChain's `@tool` decorator (from the earlier tutorial) is a convenience layer over this exact API. This tutorial builds the same thing from scratch against the OpenAI API so you can see precisely what's happening under the hood.
+Function calling (also called tool calling) is the mechanism that lets an LLM *request* a call to a function you provide, with structured arguments, instead of just returning text. It's the raw material underneath every agent — frameworks like LangChain (which you'll see in the Agents track) package `@tool` over this exact API. This tutorial builds the same loop from scratch against the OpenAI API so you can see precisely what's happening under the hood.
 
 If you understand this, the higher-level agent frameworks stop feeling like magic: they're just this loop, packaged.
 
@@ -181,6 +181,39 @@ for call in response.choices[0].message.tool_calls:
 
 Each result is tied to its request by `call.id`, not by array order — echo the wrong id and the model can attach "shipped" to the wrong order.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "When the LLM responds with a `tool_calls` entry, who actually executes the Python function?",
+      "options": ["The model executes it inside the API server", "Your application code runs the function and sends back a `role: \"tool\"` message", "JSON Schema executes it automatically", "The tokenizer runs it"],
+      "answer": 1,
+      "why": "The LLM only emits a structured call request (`name` + JSON `arguments`); your application code decides whether and how to execute it."
+    },
+    {
+      "q": "When one response requests two parallel tool calls (`call_1` and `call_2`), how does the model know which result matches which call?",
+      "options": ["By array index order only", "Each `role: \"tool\"` message explicitly carries `tool_call_id` matching `call.id`", "By sorting results alphabetically", "By repeating the user prompt"],
+      "answer": 1,
+      "why": "`tool_call_id` ties each returned result back to its originating request ID even when multiple tools run in parallel."
+    },
+    {
+      "q": "The model repeatedly invokes `get_weather` without providing `city`, causing a crash. What is missing from the tool JSON Schema?",
+      "options": ["A higher `temperature`", "`\"city\"` listed in `\"required\": [\"city\"]`", "More iterations in the `for` loop", "An async client"],
+      "answer": 1,
+      "why": "Omitting mandatory arguments from `required` signals to the model that those fields are optional."
+    },
+    {
+      "q": "Why should an agent tool loop include a hard iteration cap (such as `for _ in range(5):`)?",
+      "options": ["OpenAI charges extra after 5 messages", "To stop runaway loops if a failing or ambiguous tool keeps triggering more tool calls", "Because `json.loads` stops working on turn 6", "To disable parallel calls"],
+      "answer": 1,
+      "why": "A confused model or unhelpful tool output can cause infinite retry loops that burn tokens and stall requests unless bounded."
+    }
+  ]
+}
+```
+
 ## Glossary (for quick reference)
 
 - **Function/tool calling** — the API pattern where a model requests a structured call to a user-provided function.
@@ -192,4 +225,4 @@ Each result is tied to its request by `call.id`, not by array order — echo the
 
 ## Wrapping up
 
-Function calling is two steps you now own end to end: describing your functions to the model in a schema, and running the send-execute-feed-back loop until the model has what it needs. The `@tool` decorators from the framework tutorials are nothing more than this loop wearing a friendlier coat. A good next step: add a second tool (say, a product lookup) to the loop above, give it an overlapping description with `get_weather`, and watch how much the quality of tool *selection* depends on how you write the descriptions.
+Function calling is two steps you now own end to end: describing your functions to the model in a schema, and running the send-execute-feed-back loop until the model has what it needs. The `@tool` decorators in higher-level agent frameworks are nothing more than this loop wearing a friendlier coat. A good next step: add a second tool (say, a product lookup) to the loop above, give it an overlapping description with `get_weather`, and watch how much the quality of tool *selection* depends on how you write the descriptions.

@@ -141,6 +141,39 @@ print(result[["city", "price"]].to_string(index=False))
 
 The `&` combines two boolean Series row by row — the same vectorized idea as `prices * 0.9`, applied to a filter.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why is `prices * 0.9` in NumPy dramatically faster than `[p * 0.9 for p in price_list]` on a million rows?",
+      "options": ["NumPy stores contiguous typed memory and executes the vectorized loop in compiled C", "NumPy skips multiplying zeroes", "Python lists store floats at higher precision", "NumPy compresses arrays before multiplying"],
+      "answer": 0,
+      "why": "Python lists hold references to boxed Python objects, incurring per-element interpreter overhead; NumPy arrays use contiguous homogeneous memory and vectorized C loops."
+    },
+    {
+      "q": "In pandas, what happens if you write `df[df['city'] == 'Bengaluru' and df['bedrooms'] &gt;= 3]` using Python's `and` instead of `&`?",
+      "options": ["Matches rows satisfying both conditions", "Raises `ValueError` because the truth value of a Series is ambiguous", "Returns an empty DataFrame", "Drops NaN values automatically"],
+      "answer": 1,
+      "why": "Python's `and` tries to evaluate an entire pandas Series as a single boolean; element-wise boolean combinations require `&` (with parentheses around each comparison)."
+    },
+    {
+      "q": "You load `df = pd.read_csv('housing.csv')` with 1,000 samples and 6 columns (`5` input features + `price`). What is the shape of `X = df.drop(columns=['price'])`?",
+      "options": ["`(5, 1000)`", "`(1000, 6)`", "`(1000, 5)`", "`(1000,)`"],
+      "answer": 2,
+      "why": "In tabular ML convention, rows are samples (`1000`) and columns are features (`5`). Targets (`y = df['price']`) form a 1D Series of shape `(1000,)`."
+    },
+    {
+      "q": "Which one-liner reveals how many missing values exist in the `'price'` column of `df`?",
+      "options": ["`df['price'].shape`", "`df['price'].isna().sum()`", "`df.head()`", "`df.dropna()`"],
+      "answer": 1,
+      "why": "`.isna()` produces a boolean Series of missing entries, and `.sum()` counts `True` as `1`."
+    }
+  ]
+}
+```
+
 ## Glossary (for quick reference)
 
 - **NumPy `ndarray`** — a fast, n-dimensional numeric array; the backbone of ML math.

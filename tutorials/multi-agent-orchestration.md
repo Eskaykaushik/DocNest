@@ -158,6 +158,39 @@ A research lead handles "Compare Q3 pricing for Acme and Globex and flag EU regu
 
 The verification bullet is the one a demo usually omits: bounded outputs make it possible to check coverage instead of trusting the synthesis.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "When does splitting work across multiple subagents actually pay off compared to a single agent?",
+      "options": ["Always — more agents always equals higher intelligence", "When subtasks are genuinely parallel, independent, and read-heavy (e.g. searching unrelated sources)", "When multiple subagents edit interdependent code files concurrently", "When a single short prompt solves the problem cheaply"],
+      "answer": 1,
+      "why": "Multi-agent systems spend ~15× chat tokens to buy parallel context isolation; tightly coupled edits suffer from missing shared decisions and coordination errors."
+    },
+    {
+      "q": "Why did `orchestrate()` pass bounded structured summaries (`sources`, `status`) back to the synthesiser instead of full subagent message transcripts?",
+      "options": ["Raw transcripts cannot be serialized to JSON", "Full transcripts dump all context noise back onto the lead, undoing context isolation", "Semaphores block strings longer than 100 chars", "Python `asyncio.gather` trims strings automatically"],
+      "answer": 1,
+      "why": "If each subagent returns pages of prose, the lead context floods again; bounded structured findings compress the work."
+    },
+    {
+      "q": "In the MAST study of 150 multi-agent failure traces, what boosted ChatDev task success by 9.4%?",
+      "options": ["Doubling sampling temperature", "Clear governance — letting the lead agent decide completion rather than allowing another agent to terminate early", "Adding two extra critic agents", "Removing token budgets"],
+      "answer": 1,
+      "why": "Unambiguous ownership of the final answer and stopping condition eliminates premature termination and coordination misalignment."
+    },
+    {
+      "q": "What role does `asyncio.Semaphore(3)` play in `orchestrate()` alongside `max_subtasks=4`?",
+      "options": ["Stops recursive subagent spawning", "Caps concurrent in-flight subagent calls so fan-out doesn't trip provider rate limits", "Enforces JSON Schema validation", "Deduplicates web URLs"],
+      "answer": 1,
+      "why": "`max_subtasks` bounds total fan-out while `Semaphore(3)` bounds simultaneous API concurrency."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Orchestrator** — the agent or controller that plans and delegates.

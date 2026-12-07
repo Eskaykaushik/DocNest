@@ -96,6 +96,39 @@ Accuracy $0.90$, but precision, recall and F1 are all $0$ — not ready.
 The model learned the majority class and nothing else. On skewed data, recall and F1 reveal what accuracy conceals.
 ````
 
+## Practice questions
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "A decision tree reaches $99\\%$ training accuracy but only $64\\%$ test accuracy. Which diagnosis and fix fit best?",
+      "options": ["High bias (underfitting) — increase tree depth", "High variance (overfitting) — prune the tree, gather more data, or regularise", "Perfect fit — tune threshold on the test set", "Insufficient capacity — remove regularisation"],
+      "answer": 1,
+      "why": "A large gap between low training error and high test error signals high variance / overfitting; pruning, limiting depth, or adding regularisation reduces variance."
+    },
+    {
+      "q": "Which step introduces data leakage in an ML pipeline?",
+      "options": ["Fitting `StandardScaler` on all rows before running train/test split", "Fitting `StandardScaler` inside each training fold only", "Evaluating final metrics once on the held-out test split", "Using stratified k-fold CV on imbalanced labels"],
+      "answer": 0,
+      "why": "Computing global mean and standard deviation across the whole dataset leaks test-set distribution information into training features."
+    },
+    {
+      "q": "A classifier produces $TP=20$, $FP=5$, $FN=5$, $TN=70$. What is its $F_1$ score?",
+      "options": ["$0.20$", "$0.75$", "$0.80$", "$0.90$"],
+      "answer": 2,
+      "why": "Precision $= 20/(20+5)=0.80$, Recall $= 20/(20+5)=0.80$, and the harmonic mean $F_1 = 2(0.80)(0.80)/(0.80+0.80)=0.80$."
+    },
+    {
+      "q": "For detecting a $0.5\\%$-prevalence positive event, which metric most faithfully exposes too many false alarms?",
+      "options": ["Accuracy", "PR-AUC (Precision–Recall AUC)", "R²", "Training loss"],
+      "answer": 1,
+      "why": "Because true negatives dominate accuracy and can keep ROC false-positive rates low, Precision–Recall AUC focuses directly on positive predictions and missed positives."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Bias** — error from overly simple assumptions.

@@ -126,6 +126,33 @@ Replace `client.complete` with any LLM and you have a genuinely functional ReAct
 - Reasoning **grounds** actions; actions **correct** reasoning. That two-way street is the whole trick.
 - The scaffold (think → act → observe → finish) is the DNA of today's agent frameworks.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "What weakness of Chain-of-Thought (reasoning-only) does ReAct solve?",
+      "options": ["Token billing", "Reasoning-only traces stay trapped in frozen model parameters and hallucinate facts instead of querying external tools", "Transformers cannot read English", "Greedy decoding stops working"],
+      "answer": 1,
+      "why": "Interleaving Actions + real Observations lets the agent fetch live facts and verify claims externally mid-thought."
+    },
+    {
+      "q": "What weakness of acting-only agents does adding explicit `Thought:` traces fix?",
+      "options": ["Tool arguments stop needing JSON", "Written thoughts track progress, decompose multi-hop plans, and let the agent revise strategy when an Observation returns empty or fails", "Every tool runs in 0ms", "Observations become differentiable"],
+      "answer": 1,
+      "why": "Acting without a scratchpad leaves no explicit working memory or error-recovery reasoning when a lookup misses."
+    },
+    {
+      "q": "In the ReAct `while` loop, how do environment observations interact with the LLM?",
+      "options": ["Gradients backpropagate through the Wikipedia API", "Observations are non-differentiable strings appended straight back into the prompt trace for the next turn", "Observations overwrite model weights", "Actions run only after `Finish`"],
+      "answer": 1,
+      "why": "Tool outputs enter simply as appended text in the growing context trace, with zero weight updates."
+    }
+  ]
+}
+```
+
 ## Read further
 
 - Our tutorial: [Building Your First LangChain Agent](../tutorials/langchain.md)

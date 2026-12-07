@@ -197,6 +197,39 @@ print(next_node, result["category"], result["answer"])
 
 The transition is visible node by node: each step reads the shared state and returns only the field it changed.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "In LangGraph, what should a node function return after reading `state: SupportState`?",
+      "options": ["Always the entire copied `state` dictionary", "Only a dictionary of the state fields that changed", "`True` or `False` indicating completion", "A list of all node names"],
+      "answer": 1,
+      "why": "LangGraph merges the small returned update dict back into the overall state, keeping each node focused and decoupled."
+    },
+    {
+      "q": "When should you reach for LangGraph instead of a single plain LangChain tool-calling loop?",
+      "options": ["When one agent calls two independent tools", "When you need explicit conditional routing, cycles/retries with limits, or multi-step shared state", "Only when serving static HTML", "When you have zero branching"],
+      "answer": 1,
+      "why": "Explicit state graphs shine when control flow involves branching, validation loops, pause/resume checkpoints, or specialized stages."
+    },
+    {
+      "q": "Your graph enters `route_after_research` → `'research_then_answer'` whenever `answer` stays blank, and the run hangs forever. What is missing?",
+      "options": ["Using `tuple` instead of `TypedDict`", "An explicit retry counter in state and an exit branch to `END` after max attempts", "More LLM calls inside `compile()`", "Removing `set_entry_point`"],
+      "answer": 1,
+      "why": "Cyclic edges need a bounded exit condition (such as `retries &gt;= 3 → END`) so a failing step cannot loop indefinitely."
+    },
+    {
+      "q": "What does `graph.add_conditional_edges('classify', route_after_classify)` expect `route_after_classify(state)` to return?",
+      "options": ["A new `TypedDict` class", "The name of the next node (or `END`) decided from `state`", "An LLM prompt string", "An HTTP status code"],
+      "answer": 1,
+      "why": "Routing functions inspect the current state and return the target node identifier (or `END`)."
+    }
+  ]
+}
+```
+
 ## Glossary (for quick reference)
 
 - **State** — the shared data structure (usually a `TypedDict`) that flows through every node in the graph.

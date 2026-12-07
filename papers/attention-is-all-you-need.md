@@ -40,18 +40,17 @@ Self-attention lets each token build a representation by **attending over all th
 
 The whole architecture is an encoder–decoder stack, where both the encoder and the decoder are made of layers of self-attention + feed-forward networks, wrapped with residual connections.
 
-```
-Outputs
-   |
-[ Linear + softmax ]        <- turn hidden states into next-token probabilities
-   |
-[ Decoder layers ×6 ]       <- self-attention (masked) + cross-attention + FFN
-   |
-[ Encoder layers ×6 ]       <- self-attention + FFN
-   |
-[ Input embeddings + positional encoding ]
-   |
-Inputs
+```mermaid
+graph LR
+    I[/Inputs/] --> IE(Embeddings +<br/>Positional Encoding)
+    IE --> E(Encoder<br/>×6 layers)
+    E -->|K, V| CA(Cross-Attention)
+    D[/Outputs shifted/] --> DE(Embeddings +<br/>Positional Encoding)
+    DE --> DM(Masked<br/>Self-Attention)
+    DM --> CA
+    CA --> FFN(Decoder FFN<br/>×6 layers)
+    FFN --> L(Linear +<br/>Softmax)
+    L --> P[/Next Token/]
 ```
 
 ## The math: scaled dot-product attention
@@ -171,6 +170,33 @@ The version you use every day differs in one important way: **decoder-only trans
 - **Scaled dot-product attention** `softmax(QKᵀ/√dₖ)V` is the one formula to remember.
 - **Multi-head** attention lets each layer learn many interpretations at once.
 - **Positional encodings** inject order into a permutation-invariant mechanism.
+
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "In $\\text{Attention}(Q,K,V)=\\text{softmax}\\left(\\frac{QK^\\top}{\\sqrt{d_k}}\\right)V$, why divide dot products by $\\sqrt{d_k}$?",
+      "options": ["To cut memory usage in half", "Without scaling, large $d_k$ dot products push softmax into flat saturation regions with tiny gradients", "To enforce causal masking automatically", "To convert vectors into token IDs"],
+      "answer": 1,
+      "why": "Dot products of independent random vectors scale in variance with $d_k$; dividing by $\\sqrt{d_k}$ keeps logits unit-variance so softmax stays in a healthy gradient regime."
+    },
+    {
+      "q": "With `q` and `k` shaped `(batch, seq, d_k)`, what is the shape of attention score matrix `q @ k.transpose(0, 2, 1)`?",
+      "options": ["`(batch, d_k, d_k)`", "`(batch, seq, seq)`", "`(seq, d_k)`", "`(batch, seq, 1)`"],
+      "answer": 1,
+      "why": "Every query position scores against every key position, producing a `(seq, seq)` attention weight matrix per batch item."
+    },
+    {
+      "q": "Why did Vaswani et al. pick sinusoidal positional encodings over simply indexing positions as fixed discrete learned tokens?",
+      "options": ["Sines and cosines require GPU tensor cores", "Continuous sinusoidal offsets vary smoothly by relative distance and allow extrapolation beyond trained sequence lengths", "Learned embeddings cannot sit at layer 1", "Sinusoids eliminate multi-head attention"],
+      "answer": 1,
+      "why": "Sinusoidal encodings represent linear relative-offset transforms and generalize cleanly past the longest sequence seen during training."
+    }
+  ]
+}
+```
 
 ## Read further
 

@@ -117,6 +117,39 @@ $(x,y)=(2,1)$ with minimum value $6$.
 Translate the constraint into a Lagrangian, solve the stationarity equations, then substitute into the original objective — the decision trace matters more than the arithmetic.
 ````
 
+## Practice questions
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "At a point where $\\nabla f(x,y)=0$, the Hessian eigenvalues are $+4$ and $-2$. How is the point classified?",
+      "options": ["Local minimum", "Local maximum", "Saddle point", "Global minimum"],
+      "answer": 2,
+      "why": "Mixed-sign eigenvalues mean the Hessian is indefinite, curving upward in one direction and downward in the other — a saddle point."
+    },
+    {
+      "q": "What is the minimum value of $f(x)=x^2-4x+5$ on the closed interval $[3, 6]$?",
+      "options": ["$1$ (at $x=2$)", "$2$ (at $x=3$)", "$5$ (at $x=0$)", "$17$ (at $x=6$)"],
+      "answer": 1,
+      "why": "The unconstrained vertex $x=2$ lies outside $[3,6]$. On $[3,6]$, $f'(x)=2x-4 &gt; 0$, so $f$ strictly increases from the left boundary: $f(3)=9-12+5=2$."
+    },
+    {
+      "q": "Gradient descent updates weights using $w \\leftarrow w - \\eta \\nabla f(w)$ because $\\nabla f(w)$ points toward:",
+      "options": ["The global minimum", "Steepest increase of $f$", "Constant curvature", "Orthogonal contour lines with zero slope"],
+      "answer": 1,
+      "why": "The gradient points in the direction of steepest ascent, so moving in $-\\nabla f(w)$ steps downhill."
+    },
+    {
+      "q": "Which loss function is generally non-convex as a function of weights?",
+      "options": ["Ordinary least squares linear regression", "L2-regularised logistic regression", "A multi-layer neural network with ReLU activations", "Ridge regression"],
+      "answer": 2,
+      "why": "Linear and logistic regression objectives are convex; multi-layer neural network loss surfaces have symmetries, plateaus, and saddle points and are non-convex."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Gradient** — vector of first partial derivatives.

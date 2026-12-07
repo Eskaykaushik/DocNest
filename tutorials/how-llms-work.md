@@ -121,6 +121,39 @@ final   "DocNest closed 42 support tickets on 2026-11-22."
 
 Nothing in that loop checks a database; "42" is just the most probable-looking continuation. RAG fixes it by putting the real count in the prompt before the first token is sampled.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why does an LLM count context limits in tokens rather than words or characters?",
+      "options": ["Every word always equals one token", "The tokenizer splits text into common subword fragments; rare words cost multiple tokens", "Tokens compress images into text", "Browsers enforce token limits"],
+      "answer": 1,
+      "why": "Subword tokenizers keep frequent words whole and split rare words into multiple fragments, directly affecting both context length and cost."
+    },
+    {
+      "q": "Why does a chatbot confidently invent a number like `42` when asked about private internal tickets?",
+      "options": ["Its database lookup timed out", "It generates statistically plausible continuations from weights without checking facts", "Its temperature was too low", "Tokenization corrupted the number"],
+      "answer": 1,
+      "why": "Without retrieval (RAG) or tool calls providing the facts in context, the model simply samples the most likely continuation from pretraining patterns."
+    },
+    {
+      "q": "For reproducible automated evaluations, what sampling setting should you use?",
+      "options": ["High temperature (e.g. `1.2`)", "Temperature `0` (or near-greedy sampling)", "No system prompt", "Always pick the lowest probability token"],
+      "answer": 1,
+      "why": "Raising temperature flattens the probability distribution and introduces run-to-run randomness; `temperature=0` makes evaluations repeatable."
+    },
+    {
+      "q": "How does a stateless LLM API remember turn 1 of a chat when answering turn 4?",
+      "options": ["It modifies its weights during the chat", "Your client sends the previous turns back inside the prompt every call", "It reads your browser cookies", "It saves tokens inside embeddings automatically"],
+      "answer": 1,
+      "why": "The model does not store memory inside weights between requests; your application re-sends the conversation transcript each turn."
+    }
+  ]
+}
+```
+
 ## Glossary (for quick reference)
 
 - **Token** — the text fragment the model actually processes; context is counted in tokens.

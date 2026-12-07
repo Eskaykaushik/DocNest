@@ -142,6 +142,33 @@ The encoder-only design that BERT popularized still powers embedding models and 
 - **Pre-train then fine-tune** with a tiny task head is the core pattern.
 - BERT is the **encoder half** of the Transformer — great for understanding, not for generation.
 
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why does BERT only corrupt 15% of tokens and split those into 80% `[MASK]`, 10% random token, and 10% unchanged?",
+      "options": ["To train a faster causal decoder", "Because `[MASK]` never appears during downstream fine-tuning; keeping 20% non-`[MASK]` stops the encoder from only computing representations when `[MASK]` is present", "To reduce vocabulary size by 20%", "For Next Sentence Prediction only"],
+      "answer": 1,
+      "why": "If selected tokens were always replaced with `[MASK]`, there would be a train/fine-tune mismatch since `[MASK]` never occurs at inference."
+    },
+    {
+      "q": "What makes BERT's self-attention fundamentally different from GPT-style decoder attention?",
+      "options": ["BERT uses no positional embeddings", "BERT removes the causal future mask so every token attends bidirectionally to tokens on both sides", "BERT computes cross-attention only", "BERT cannot classify text"],
+      "answer": 1,
+      "why": "Bidirectional attention allows context from both left and right surrounding words, ideal for classification, NER, QA spans, and dense embeddings."
+    },
+    {
+      "q": "Which three embeddings are summed to form each BERT token input vector?",
+      "options": ["Word + hidden + gradient", "Token + segment + position embeddings", "Query + key + value embeddings", "`[CLS]` + `[SEP]` + softmax"],
+      "answer": 1,
+      "why": "Every token position adds its WordPiece token embedding, sentence segment ID embedding (A vs B), and learned position embedding."
+    }
+  ]
+}
+```
+
 ## Read further
 
 - Our tutorial: [Transformers Explained](../tutorials/transformers.md)

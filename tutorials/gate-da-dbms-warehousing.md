@@ -117,6 +117,39 @@ The outer query returns the employee whose salary equals $75000$, which is Bob.
 A `LIMIT 1 OFFSET 1` sort would return Cy because the duplicate $90000$ occupies the second row. Filter by value, not by position.
 ````
 
+## Practice questions
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "In SQL, why can a `WHERE` clause never filter on `COUNT(*) &gt; 2` while `HAVING` can?",
+      "options": ["`WHERE` only works on primary keys", "SQL evaluates `WHERE` before `GROUP BY`, before aggregates exist", "`HAVING` runs before `FROM`", "`WHERE` removes duplicate rows first"],
+      "answer": 1,
+      "why": "Query evaluation order is `FROM` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `ORDER BY`, so row-level `WHERE` executes before groups and aggregates are formed."
+    },
+    {
+      "q": "What does `SELECT COUNT(*) FROM Employee WHERE manager_id = NULL;` return in standard SQL?",
+      "options": ["The count of employees without a manager", "`0`", "Total row count of `Employee`", "Syntax error"],
+      "answer": 1,
+      "why": "Comparing anything with `NULL` using `=` evaluates to `UNKNOWN` (falsy in `WHERE`), so zero rows match. Always write `manager_id IS NULL`."
+    },
+    {
+      "q": "When is a relation strictly in BCNF?",
+      "options": ["It has no repeating groups", "Every non-trivial functional dependency $X \\to Y$ has a candidate/superkey $X$", "Every non-prime attribute is fully dependent on a key", "No composite attributes exist"],
+      "answer": 1,
+      "why": "BCNF requires that for every non-trivial FD $X \\to Y$, the left-hand determinant $X$ must be a superkey."
+    },
+    {
+      "q": "A schema designed for historical, read-heavy analytics with a central numeric fact table linked directly to denormalised dimensions is called:",
+      "options": ["Normalized OLTP schema", "Star schema (OLAP)", "Snowflake 5NF store", "Weak entity diagram"],
+      "answer": 1,
+      "why": "OLAP analytical warehouses use a star schema: one central fact table surrounded by denormalised dimension tables to avoid multi-hop joins."
+    }
+  ]
+}
+```
+
 ## Glossary
 
 - **Tuple** — a row in a relation.
