@@ -1290,6 +1290,106 @@ body.sidebar-open .sidebar-backdrop {
   height: 18px;
 }
 
+.chat-avatar {
+  transition: transform 220ms var(--ease), box-shadow 220ms var(--ease), filter 220ms var(--ease);
+}
+
+.chat-owl .owl-pupil,
+.chat-owl .owl-eye,
+.chat-owl .owl-wing,
+.chat-owl .owl-brow {
+  transition: transform 220ms var(--ease);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* idle: gentle float on header owl */
+.chat-panel[data-owl="idle"] .chat-panel-heading .chat-owl {
+  animation: owl-float 3.2s ease-in-out infinite;
+}
+
+/* thinking: bob + look up */
+.chat-panel[data-owl="thinking"] .chat-panel-heading .chat-owl {
+  animation: owl-think-bob 0.9s ease-in-out infinite;
+}
+.chat-panel[data-owl="thinking"] .chat-owl .owl-pupil {
+  transform: translate(-0.6px, -1.1px);
+}
+.chat-panel[data-owl="thinking"] .chat-owl .owl-wing-l {
+  transform: rotate(10deg);
+  transform-origin: 80% 20%;
+}
+.chat-panel[data-owl="thinking"] .chat-owl .owl-wing-r {
+  transform: rotate(-10deg);
+  transform-origin: 20% 20%;
+}
+
+/* happy: hop + bright eyes */
+.chat-panel[data-owl="happy"] .chat-panel-heading .chat-avatar {
+  animation: owl-happy-hop 0.7s ease;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent), var(--shadow-sm);
+}
+.chat-panel[data-owl="happy"] .chat-owl .owl-pupil {
+  transform: translateY(-0.5px) scale(1.15);
+}
+.chat-panel[data-owl="happy"] .chat-owl .owl-eye {
+  transform: scaleY(0.9);
+  transform-origin: center;
+}
+.chat-panel[data-owl="happy"] .chat-owl .owl-wing-l {
+  transform: rotate(-14deg) translateY(-1px);
+  transform-origin: 80% 20%;
+}
+.chat-panel[data-owl="happy"] .chat-owl .owl-wing-r {
+  transform: rotate(14deg) translateY(-1px);
+  transform-origin: 20% 20%;
+}
+
+/* error: droop */
+.chat-panel[data-owl="error"] .chat-owl .owl-pupil {
+  transform: translateY(1px);
+}
+.chat-panel[data-owl="error"] .chat-owl .owl-brow-l {
+  transform: rotate(8deg);
+  transform-origin: right center;
+}
+.chat-panel[data-owl="error"] .chat-owl .owl-brow-r {
+  transform: rotate(-8deg);
+  transform-origin: left center;
+}
+
+@keyframes owl-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.5px); }
+}
+@keyframes owl-think-bob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-1px) rotate(-3deg); }
+  75% { transform: translateY(1px) rotate(3deg); }
+}
+@keyframes owl-happy-hop {
+  0% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-4px) scale(1.06); }
+  45% { transform: translateY(0) scale(0.98); }
+  65% { transform: translateY(-2px) scale(1.02); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-panel[data-owl="idle"] .chat-panel-heading .chat-owl,
+  .chat-panel[data-owl="thinking"] .chat-panel-heading .chat-owl,
+  .chat-panel[data-owl="happy"] .chat-panel-heading .chat-avatar {
+    animation: none;
+  }
+  .chat-owl .owl-pupil,
+  .chat-owl .owl-eye,
+  .chat-owl .owl-wing,
+  .chat-owl .owl-brow,
+  .chat-avatar {
+    transition: none;
+  }
+}
+
 .chat-title {
   font-size: var(--text-base);
   font-weight: 700;

@@ -309,12 +309,40 @@ const NEAR_BOTTOM_PX = 90;
 const mobileChatQuery = window.matchMedia("(max-width: 640px)");
 const coarsePointerQuery = window.matchMedia("(pointer: coarse)");
 let viewportSyncFrame = 0;
+let owlMoodTimer = null;
+
+function setOwlMood(mood, { holdMs = 0 } = {}) {
+  if (!el.panel) return;
+  if (owlMoodTimer) {
+    clearTimeout(owlMoodTimer);
+    owlMoodTimer = null;
+  }
+  el.panel.dataset.owl = mood;
+  if (holdMs > 0) {
+    owlMoodTimer = setTimeout(() => {
+      if (el.panel) el.panel.dataset.owl = "idle";
+      owlMoodTimer = null;
+    }, holdMs);
+  }
+}
+
+function syncOwlAvatar() {
+  const headerAvatar = el.panel?.querySelector(".chat-panel-heading .chat-avatar");
+  if (!headerAvatar) return;
+  const fresh = document.createElement("div");
+  fresh.innerHTML = avatarSvg().trim();
+  const next = fresh.firstElementChild;
+  if (next) headerAvatar.replaceWith(next);
+}
 
 if (el.launcher && el.panel) {
   init();
 }
 
 function init() {
+  setOwlMood("idle");
+  syncOwlAvatar();
+
   el.launcher.addEventListener("click", () => {
     const isOpen = el.panel.getAttribute("aria-hidden") === "false";
     isOpen ? closeChat() : openChat();
@@ -576,10 +604,20 @@ function hideBadge() {
 function avatarSvg() {
   return `
     <span class="chat-avatar" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M22 9L12 4 2 9l10 5 10-5z"/>
-        <path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5"/>
-        <path d="M22 9v5"/>
+      <svg class="chat-owl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path class="owl-body" d="M6.8 7.2C5.4 8.5 4.5 10.3 4.5 12.2c0 3.5 3.3 6.3 7.5 6.3s7.5-2.8 7.5-6.3c0-1.9-.8-3.7-2.3-5"/>
+        <path class="owl-ear owl-ear-l" d="M7.2 7.4 5.4 4.6 9 6.2"/>
+        <path class="owl-ear owl-ear-r" d="M16.8 7.4 18.6 4.6 15 6.2"/>
+        <path class="owl-brow owl-brow-l" d="M7.3 8.2c.7-.7 1.7-1 2.8-.8"/>
+        <path class="owl-brow owl-brow-r" d="M16.7 8.2c-.7-.7-1.7-1-2.8-.8"/>
+        <circle class="owl-eye owl-eye-l" cx="9.2" cy="10.5" r="2.2"/>
+        <circle class="owl-eye owl-eye-r" cx="14.8" cy="10.5" r="2.2"/>
+        <circle class="owl-pupil owl-pupil-l" cx="9.6" cy="10.8" r=".85" fill="currentColor" stroke="none"/>
+        <circle class="owl-pupil owl-pupil-r" cx="15.2" cy="10.8" r=".85" fill="currentColor" stroke="none"/>
+        <path class="owl-beak" d="M11.2 12.5 12 13.8l.8-1.3z" fill="currentColor" fill-opacity=".18"/>
+        <path class="owl-wing owl-wing-l" d="M5.2 13.2c-.9.9-1.1 2.2-.5 3.3"/>
+        <path class="owl-wing owl-wing-r" d="M18.8 13.2c.9.9 1.1 2.2.5 3.3"/>
+        <path class="owl-feet" d="M9.5 18.4v1.1M14.5 18.4v1.1"/>
       </svg>
     </span>`;
 }
@@ -932,6 +970,7 @@ async function sendMessage(preset, { forceLive = false, target = null } = {}) {
       sendMessage(message, { forceLive: true, target: bubble });
     });
     pushHistory({ role: "assistant", content: cached });
+    setOwlMood("happy", { holdMs: 1800 });
     requestAnimationFrame(() => scrollToMessage(bubble.wrap));
     return;
   }
@@ -957,6 +996,7 @@ async function sendMessage(preset, { forceLive = false, target = null } = {}) {
     bot.tag.textContent = "Fetching a fresh answer…";
     bot.refresh.disabled = true;
   }
+  setOwlMood("thinking");
   showSlowHint(bot);
 
   let firstDelta = false;
@@ -999,6 +1039,7 @@ async function sendMessage(preset, { forceLive = false, target = null } = {}) {
       bot.tag.textContent = "Live answer · cached";
       bot.refresh.disabled = false;
     }
+    setOwlMood("happy", { holdMs: 2200 });
     mark("done");
     logTiming();
   } catch (error) {
@@ -1007,6 +1048,7 @@ async function sendMessage(preset, { forceLive = false, target = null } = {}) {
         bot.tag.textContent = "Cached answer";
         bot.refresh.disabled = false;
       }
+      setOwlMood("idle");
       return;
     }
     console.error("Teacher chat error:", error);
@@ -1017,12 +1059,14 @@ async function sendMessage(preset, { forceLive = false, target = null } = {}) {
       bot.content.innerHTML = renderMarkdown(fallback);
       revealBotContent(bot.wrap);
       bot.tag.textContent = "Cached answer";
+      setOwlMood("happy", { holdMs: 1800 });
     } else {
       bot.wrap.classList.add("error");
       bot.content.textContent =
         `! Couldn't reach the teacher — ${error.message}. ` +
         "Check your connection and try again in a moment.";
       revealBotContent(bot.wrap);
+      setOwlMood("error", { holdMs: 2600 });
     }
     if (target) bot.refresh.disabled = false;
     scrollToBottom();
