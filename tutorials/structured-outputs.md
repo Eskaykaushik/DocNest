@@ -50,11 +50,12 @@ With OpenAI's implementation, strict mode supports a subset of JSON Schema and a
 
 The required-fields rule surprises people. It is also good discipline: a model that must always return `expires_at` has to decide whether it is `null`, instead of silently leaving it out.
 
-## Defining the shape in Python
+## Defining the shape across providers (Python tabs)
 
-The SDKs turn Pydantic models into schemas, which is less error-prone than hand-writing JSON.
+SDKs convert Pydantic models into JSON Schemas so the schema and your Python types stay in sync. Below are the two standard provider patterns side-by-side:
 
-```python
+```python tabs
+# OpenAI: Responses API strict schema parsing
 from pydantic import BaseModel
 from openai import OpenAI
 
@@ -74,7 +75,7 @@ class Invoice(BaseModel):
 client = OpenAI()
 
 response = client.responses.parse(
-    model="your-model",
+    model="gpt-4o",
     input=[
         {"role": "system", "content": "Extract the invoice fields exactly as printed."},
         {"role": "user", "content": invoice_text},
@@ -83,6 +84,33 @@ response = client.responses.parse(
 )
 
 invoice = response.output_parsed
+```
+
+```python tabs
+# Anthropic: force a single strict tool schema cleanly via tool_choice
+import anthropic
+from pydantic import BaseModel
+
+class Invoice(BaseModel):
+    vendor: str
+    invoice_number: str
+    currency: str
+    total: float
+    notes: str | None
+
+client = anthropic.Anthropic()
+msg = client.messages.create(
+    model="claude-sonnet-4-5",
+    max_tokens=1024,
+    tools=[{
+        "name": "record_invoice",
+        "description": "Emit extracted invoice fields.",
+        "input_schema": Invoice.model_json_schema(),
+    }],
+    tool_choice={"type": "tool", "name": "record_invoice"},
+    messages=[{"role": "user", "content": invoice_text}],
+)
+invoice = Invoice.model_validate(msg.content[0].input)
 ```
 
 `output_parsed` is already a `Invoice` instance, or `None` if the model refused. No regex, no `json.loads` in a `try` block.
@@ -199,11 +227,22 @@ The `method` literal tells the model which branch it is in and tells your code h
 
 ## Worked example
 
-A marketplace indexes product reviews into a typed object so its dashboard can group by sentiment — but the model's label can contradict the star rating.
+````worked
+title: Catching semantic contradiction inside valid JSON
 
-**Input:** "Aurora Headphones — 2 stars. Battery died after two days; please refund."
-**Output:** schema result `{"product":"Aurora Headphones","rating":2,"sentiment":"positive","refund_requested":true}` → after validation `sentiment="negative"`.
+### Problem
+A marketplace indexes product reviews into a typed object (`Review`) so its dashboard can group by sentiment. Schema decoding passes cleanly, yet the model returns `"rating": 2, "sentiment": "positive"`. How do you enforce semantic consistency?
 
+### Given
+Input review: `"Aurora Headphones — 2 stars. Battery died after two days; please refund."`
+
+### Find
+Validated `Review` object aligning `rating` and `sentiment`.
+
+### Step: Parse with strict schema first
+JSON Schema guarantees all 4 keys exist with valid types and enum `sentiment in ["positive", "neutral", "negative"]`.
+
+### Step: Assert business invariants in Python
 ```python
 from typing import Literal
 from pydantic import BaseModel
@@ -218,10 +257,28 @@ review = response.output_parsed
 expected = "negative" if review.rating <= 2 else "positive" if review.rating >= 4 else "neutral"
 if review.sentiment != expected and review.sentiment != "neutral":
     review = review.model_copy(update={"sentiment": expected})
-print(review)
 ```
 
-The schema guaranteed four typed keys and one of three allowed labels; it could not know that two stars means negative. That rule lives in the last three lines.
+### Answer
+Initial output `sentiment="positive"` is deterministically corrected to `sentiment="negative"` before database storage.
+
+### Takeaway
+Structured Outputs guarantee **shape**, never **semantic truth**—cross-field consistency always belongs in deterministic code checks or evals.
+````
+
+````challenge
+title: Why did moving a hard math eval into JSON drop accuracy 14%?
+kind: Spot the architecture bug
+
+### Prompt
+An eval harness had an LLM solve word problems freely in prose and hit `89%` accuracy. To automate parsing, the team added a strict schema `{"final_number": float}` with `text_format=MathAnswer` and zero other changes. Accuracy plummeted to `75%`—even though every answer parsed cleanly! Why, and what is the 2-line fix?
+
+### Hint
+Look at what tokens constrained decoding allows at token #1 when `{"final_number":` begins!
+
+### Solution
+With `{"final_number": float}` as the **entire** output, the constrained decoder masks out all explanation tokens so the model must emit the final floating-point digits *immediately at step 1*—destroying chain-of-thought space. Either (1) use a two-step solve-then-format pass (reason in free text first, then parse into schema), or (2) use a reasoning model (`reasoning.effort: "medium"`) which thinks in internal tokens before generating the constrained JSON object.
+````
 
 ## Check yourself
 

@@ -24,7 +24,17 @@ The design goal for the harness is narrow: make eval runs *repeatable, comparabl
 
 ## Harness layout
 
-A minimal but honest harness is three small pieces: a runner, a reporter, and a gate.
+A minimal but honest harness splits collection from grading and gating across three clean stages:
+
+```mermaid
+graph LR
+    D[(Golden<br/>Dataset)] --> R(Runner<br/>pinned model, temp=0)
+    R -->|raw traces + answers| RP(Reporter<br/>per-dimension scores)
+    B[(reports/latest.json<br/>Baseline)] --> G{Regression<br/>Gate}
+    RP --> G
+    G -->|pass| OK[/Merge Allowed/]
+    G -->|regression| FAIL[/Exit 1 + Diff Report/]
+```
 
 ```text
 evals/
@@ -242,11 +252,24 @@ That last classification is what makes a blocking gate tolerable: if the report 
 
 ## Worked example
 
-A GitHub Actions job on PR #418 compares a fresh fast-tier report against the repo's stored baseline and has to decide whether the merge is safe.
+````worked
+title: Blocking a 2% faithfulness regression before merge
 
-**Input:** `reports/latest.json` has `metrics = {accuracy: 0.86, faithfulness: 0.92, tool_fidelity: 0.90}`; PR #418 reports `{accuracy: 0.85, faithfulness: 0.90, tool_fidelity: 0.90}`.
-**Output:** accuracy 86% → 85% (within the 2-point allowance), faithfulness 92% → 90% (against a 0-point allowance) → gate FAILS with exit 1; after restoring `get_price` to the tool docstring, the rerun matches the baseline and passes.
+### Problem
+A GitHub Actions job on PR #418 compares a fresh fast-tier report against the repo's stored baseline (`reports/latest.json`). Overall accuracy moved slightly, and CI must decide whether merging is safe.
 
+### Given
+Baseline: `accuracy: 0.86, faithfulness: 0.92, tool_fidelity: 0.90`.
+PR #418: `accuracy: 0.85, faithfulness: 0.90, tool_fidelity: 0.90`.
+Thresholds: accuracy tolerance `-0.02`, **faithfulness tolerance `0.00`** (zero regression allowed).
+
+### Find
+CI gate outcome and root-cause diff.
+
+### Step: Evaluate per-dimension deltas instead of one global mean
+Accuracy dropped `-1%` (within `2%` variance budget), yet faithfulness slipped `-2%` against a `0%` hard guardrail.
+
+### Step: Fail CI with exit code 1 and point to changed tool descriptions
 ```python
 import json, sys
 from evals.reporter import is_regression, DEFAULT_THRESHOLD
@@ -258,11 +281,30 @@ if is_regression(report, "reports/latest.json", DEFAULT_THRESHOLD):
 print(f"Overall accuracy: {report['metrics']['accuracy']:.0%} (baseline ok)")
 ```
 
-Overall accuracy alone would have passed; the per-dimension threshold is what blocks a hallucination regression while tolerating wording noise.
+### Answer
+Gate **FAILS (exit 1)**. Developer inspects the 2 newly unfaithful traces, sees a truncated docstring caused `get_price` skips, restores it, and passes on rerun.
+
+### Takeaway
+A single blended score would have passed an `85%` average; **per-dimension gates** block silent hallucination regressions while tolerating minor phrasing jitter.
+````
+
+````challenge
+title: Adding safety & statistical gates to CI
+kind: Harness extension
+
+### Prompt
+A fast-tier PR suite of `35` cases drops from `86%` (`30/35`) to `80%` (`28/35`), while the team's red-team guard suite shows `1` newly unblocked indirect prompt injection. Why should CI treat those two regressions differently?
+
+### Hint
+Consider statistical variance on `N = 35` general cases vs. binary security/safety invariant failures!
+
+### Solution
+A `2`-case swing on `35` open-ended queries (`86% → 80%`) has wide binomial noise margins (check `eval-power` in [Advanced Evals](../tutorials/advanced-evals.md)), whereas **any** newly succeeding prompt injection or PII leak is a deterministic security breach that deserves a strict `0`-regression gate (covered in [Runtime Guardrails & Red-Teaming](../tutorials/llm-guardrails.md)).
+````
 
 ## Wrapping up
 
-A harness converts evaluation from a thing you do occasionally, by hand, into a repeating system with a single command, a stored baseline, per-dimension gates, and a readable report. Combined with the golden datasets from the second tutorial and the calibrated judge from the third, it closes the loop that "Agent Evaluation Techniques" opened: now a prompt tweak, a tool edit, or a model bump is provably better or worse, before it ships.
+A harness converts evaluation from a thing you do occasionally, by hand, into a repeating system with a single command, a stored baseline, per-dimension gates, and a readable report. Go further with statistical significance, pairwise A/B judging, and live production feedback loops in [Advanced Evals](../tutorials/advanced-evals.md), and add safety checks in [Runtime Guardrails & Red-Teaming](../tutorials/llm-guardrails.md).
 
 ## Glossary (for quick reference)
 

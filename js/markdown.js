@@ -196,6 +196,12 @@ function getRenderer() {
     if (tokens[0] === "worked") {
       return `<div class="worked-example" data-worked-src="${encodeURIComponent(source.trim())}"></div>\n`;
     }
+    if (tokens[0] === "challenge") {
+      return `<div class="challenge" data-challenge-src="${encodeURIComponent(source.trim())}"></div>\n`;
+    }
+    if (tokens[0] === "playground") {
+      return `<div class="playground" data-playground-src="${encodeURIComponent(source.trim())}"></div>\n`;
+    }
     const language = tokens[0] || "text";
     const isTabbed = tokens.includes("tabs");
     const langInfo = hljs.getLanguage(language);

@@ -159,6 +159,36 @@ def multi_head_attention(x, n_heads, d_k, d_v, Wq, Wk, Wv, Wo):
 
 Try changing one thing: divide the scores by `d_k` *instead of* `sqrt(d_k)` and watch softmax saturate into nearly one-hot distributions — that's the instability the scaling factor prevents.
 
+### Walkthrough: computing one step by hand
+
+````worked
+title: Computing 2-token scaled dot-product attention by hand
+
+### Problem
+Suppose `"cat"` ($x_1$) and `"sat"` ($x_2$) produce 2-dimensional queries/keys/values ($d_k = 4$, so $\sqrt{d_k} = 2$). Trace the attention weights and contextual output for token 1 (`"cat"`).
+
+### Given
+$q_1 = [2, 0]$, keys $k_1 = [1, 1], k_2 = [0, 3]$, values $v_1 = [10, 0], v_2 = [0, 10]$, scale $\sqrt{d_k} = 2$.
+
+### Find
+Normalized attention weights $\alpha_{11}, \alpha_{12}$ and updated vector $z_1$.
+
+### Step: Compute raw dot products and scale by $\sqrt{d_k} = 2$
+$$s_{11} = \frac{2(1) + 0(1)}{2} = 1.0, \qquad s_{12} = \frac{2(0) + 0(3)}{2} = 0.0.$$
+
+### Step: Normalize via softmax
+$$\alpha_{11} = \frac{e^{1.0}}{e^{1.0} + e^{0.0}} = \frac{2.718}{3.718} \approx 0.731, \qquad \alpha_{12} \approx 0.269.$$
+
+### Step: Blend Value vectors
+$$z_1 = 0.731 \,[10, 0] + 0.269 \,[0, 10] = [7.31, \, 2.69].$$
+
+### Answer
+`"cat"` pulls `73.1%` from $v_1$ and `26.9%` from $v_2$, updating to $[7.31, 2.69]$.
+
+### Takeaway
+Because $QK^\top$ builds an $n \times n$ matrix for $n$ tokens, compute and attention-matrix memory scale as $O(n^2)$—which later motivated IO-aware GPU kernels like **FlashAttention** and KV-cache compression like **GQA**.
+````
+
 ## Attention, but for language models
 
 The version you use every day differs in one important way: **decoder-only transformers with causal masking**. During next-token prediction, a token can only attend to itself and earlier tokens (otherwise you leak the future answer). That's the `mask` argument above — set everything above the diagonal to $-\infty$ and causal self-attention falls straight out of the same math. Our [How LLMs Actually Work](../tutorials/how-llms-work.md) tutorial walks through exactly this.

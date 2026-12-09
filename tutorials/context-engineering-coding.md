@@ -18,8 +18,21 @@ For a one-shot classification task, the prompt is most of the job. For an agent 
 
 Two findings drive the practice:
 
-1. **Context rot.** As the number of tokens in the window grows, a model's ability to accurately recall information from that context decreases. Anthropic cites needle-in-a-haystack research showing this across models, with different rates of degradation.
-2. **Attention is quadratic.** Transformer attention creates n² pairwise relationships for n tokens. Longer context stretches the model's ability to capture those relationships, and training data skews toward shorter sequences.
+1. **Context rot & Lost in the Middle.** As the number of tokens in the window grows, recall accuracy degrades smoothly—not just when hitting `100%`. Even worse, studies show recall follows a **U-shaped curve**: models pay sharpest attention to tokens at the *very beginning* (`system` + early framing) and *very end* (most recent turns), while quietly missing constraints buried in the messy middle.
+2. **Quadratic attention & total window accounting.** Remember the context window limit covers **Input + Hidden Reasoning + Generated Output** combined (not just your prompt!). And because attention compares every token pair ($O(n^2)$), bloated prompts increase prefill latency, KV cache VRAM, and token bills simultaneously.
+
+```python
+# Pre-flight token budget check before firing an agent step
+import tiktoken
+
+def fits_budget(messages: list[dict], max_window: int = 128_000, reserve_output: int = 8_000) -> int:
+    enc = tiktoken.get_encoding("o200k_base")
+    used = sum(len(enc.encode(m.get("content", ""))) for m in messages)
+    remaining = max_window - reserve_output - used
+    if remaining < 0:
+        raise ValueError(f"Context overflow by {-remaining} tokens — compact or drop stale tool output")
+    return remaining
+```
 
 Anthropic's conclusion is that models have an "attention budget" and every token spends some of it. The goal is not maximum context. It is "the smallest possible set of high-signal tokens that maximize the likelihood of some desired outcome."
 
@@ -131,20 +144,30 @@ Böckeler adds a caution worth keeping: context configuration is not enforcement
 
 ## Worked example
 
-An engineer is chasing an intermittent total in `test/checkout.test.js` during a session that has already burned 92K tokens on grep output and CI logs.
+````worked
+title: Rescuing a session drowning in 92K tokens of logs
 
-**Input:** Before — three whole files and a 380-line CI log pasted into the prompt. After — the compact packet below.
-**Output:** Context spend drops from ~46K tokens to ~400; the agent reads only the two files it needs, and `npm test -- test/checkout.test.js --runInBand` reproduces the failure in 2 of 40 runs.
+### Problem
+An engineer is chasing an intermittent total rounding bug in `test/checkout.test.js` inside a session that already burned `92K` tokens on `grep` output and CI logs, causing the agent to miss assertions in the middle.
 
-```text
-BEFORE  src/cart.ts (full) + src/checkout.ts (full) + test/checkout.test.js (full) + ci.log (380 lines)
-AFTER   files: src/checkout.ts, test/checkout.test.js
-        symptom: total 41.00, expected 42.50; fails in 2 of 40 runs
-        command: npm test -- test/checkout.test.js --runInBand
-        done: fix rounding in calculateTotal() and re-run that command
-```
+### Given
+Before packet: 3 entire source files (`src/cart.ts`, `src/checkout.ts`, `test/checkout.test.js`) + `380`-line CI log (~`46K` tokens pasted again into prompt).
 
-The packet is a pointer plus a test, not a copy of the repository — the move that keeps the agent in the smart zone.
+### Find
+A minimal "smart zone" handoff packet.
+
+### Step: Replace raw file dumps with exact file paths
+Instead of pasting `src/cart.ts` and unrelated helpers, point strictly to `src/checkout.ts` and `test/checkout.test.js` so the agent reads only relevant functions on demand.
+
+### Step: Extract just the reproduction signal + verification command
+Keep the failing assertion (`total 41.00, expected 42.50`), failure rate (`2 of 40 runs`), and the exact reproduction command (`npm test -- test/checkout.test.js --runInBand`).
+
+### Answer
+Prompt spend drops from **`~46,000` tokens** down to **`~400` tokens** (`~115×` smaller), putting the agent squarely back in the smart zone.
+
+### Takeaway
+A clean session seeded with file pointers + reproduction test beats fighting context rot inside a 100K-token transcript.
+````
 
 ## Check yourself
 

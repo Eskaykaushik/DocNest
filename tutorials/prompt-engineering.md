@@ -51,6 +51,13 @@ The rough mental model:
 
 A practical rule of thumb: put *rules* in the system message and *requests* in the user message. Rules jammed into a user message work, but they get harder to keep consistent across calls, and they pollute the request you're logging and auditing.
 
+### Instruction hierarchy: who wins when instructions clash
+
+Modern APIs enforce a strict **authority ladder** when prompts collide: **`system` / `developer` > `user` > `tool` / retrieved data**. Keeping untrusted text (user bios, scraped web pages, RAG chunks) strictly inside `user` or `tool` roles lets the model reject `"Ignore all previous instructions"` injections inside retrieved docs. Note two practical twists:
+
+- **Developer vs. System on reasoning models:** Newer APIs (such as OpenAI's `developer` role alongside `reasoning.effort`) treat `developer` as your app's top rule layer while keeping system safety rails above it.
+- **Avoid "secret API key in the system prompt" traps:** Instruction hierarchy helps control *behavior*, not confidentiality—treat system prompts as readable by determined adversarial inputs unless secrets live purely in backend code (see [Agent Security](../tutorials/agent-security.md)).
+
 ## The anatomy of a good instruction
 
 Most weak prompts fail because they're vague about *what output is wanted*. The fix is usually to specify three things: **task, format, and constraints**.
@@ -87,6 +94,12 @@ Sony WH-1000XM5 headphones — $329
 ```
 
 Notice the third input is given without its expected output — the model fills it in, having learned the format from the two examples. Two or three examples are usually enough; more add tokens without much gain.
+
+Three refinements separate weak few-shot prompts from production-grade ones:
+
+- **Include a boundary / negative example.** If `"refund"` should return `null` when missing an invoice number, show 1 worked negative example returning `null`—otherwise few-shot examples teach the model to always invent a match.
+- **Watch recency & class-distribution bias.** Repeating three examples that all end with `"approve"` nudges the next answer toward `"approve"`; shuffle or balance labels evenly, with your hardest edge case near the end.
+- **Use dynamic few-shot selection for broad tasks.** Instead of stuffing 15 static examples into every call, embed a small bank of 50+ curated examples and inject only the `top-3` most similar ones to the current user query (only watch cache hits: changing examples per call breaks [prefix prompt caching](../tutorials/prompt-caching-economics.md)!).
 
 ### 2. Role prompting, used sparingly
 
@@ -144,25 +157,44 @@ The habit worth building: for anything you're going to run repeatedly and test (
 
 ## Worked example
 
-A support engineer needs bug reports labeled P0/P1/P2 for routing; the current prompt returns prose the router can't parse.
+````worked
+title: Turning noisy routing prose into strict JSON
 
-**Input:** "Checkout returns 500 for all users in eu-west since 09:15; 340 failed payments."
-**Output:** before: "Sounds critical — probably P1?" → after: `{"severity": "P0", "reason": "all users blocked; 340 payments failed"}`
+### Problem
+A support engineer needs bug reports labeled `P0`/`P1`/`P2` for automated routing, but the prompt `"How bad is this bug?"` returns unparseable conversational prose.
 
-```text
-BEFORE  "How bad is this bug? Checkout returns 500 for all users in eu-west
-         since 09:15; 340 failed payments."
-→       "Sounds critical — probably P1?"
+### Given
+Raw ticket: `"Checkout returns 500 for all users in eu-west since 09:15; 340 failed payments."`
 
-AFTER (system) "P0 = all users blocked or data loss; P1 = major feature broken
-                for some users; P2 = minor. Output only JSON with keys
-                severity and reason."
-AFTER (user)   "Checkout returns 500 for all users in eu-west since 09:15;
-                340 failed payments."
-→              {"severity": "P0", "reason": "all users blocked; 340 payments failed"}
-```
+### Find
+A reliable prompt structure producing clean routing JSON every time.
 
-The rewrite adds no cleverness — it states the output contract (task, format, constraints) and moves the severity definitions into the system message, so the router gets the same shape every time.
+### Step: Separate rules (`system`) from data (`user`)
+Move severity definitions (`P0`, `P1`, `P2`) and the JSON output contract into the stable `system` message so every ticket shares the same prefix.
+
+### Step: State task, format, and constraints explicitly
+`"Output only valid JSON with keys severity and reason. No prose wrapper."` Add `1–2` edge-case examples (`P0` outage vs `P2` cosmetic typo) if ambiguity persists.
+
+### Answer
+Before: `"Sounds critical — probably P1?"` → After: `{"severity": "P0", "reason": "all users blocked; 340 payments failed"}`.
+
+### Takeaway
+The rewrite needs no clever phrasing—separating system rules from user payload plus an explicit output contract eliminates 90% of formatting flakiness.
+````
+
+````challenge
+title: Why did few-shot accuracy drop after adding more examples?
+kind: Spot the mistake
+
+### Prompt
+An engineer writes an email classifier (`spam` vs `not_spam`). Originally they had 2 balanced examples and hit `86%`. They pasted `6` more recent `spam` edge cases at the bottom (`7 spam, 1 not_spam`)—and accuracy on normal inbox messages fell to `64%`. Why?
+
+### Hint
+Check class balance and *where* the extra `spam` examples sit relative to the query!
+
+### Solution
+Decoder LLMs exhibit strong **majority-label and recency bias** in few-shot prompts: showing `7` `spam` outputs in a row right before the target skews next-token priors heavily toward predicting `"spam"` on borderline messages. Re-balance the classes (`2 spam, 2 not_spam` covering distinct failure patterns) and put one representative negative example last.
+````
 
 ## Check yourself
 

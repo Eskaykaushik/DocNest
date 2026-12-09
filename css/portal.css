@@ -1083,6 +1083,34 @@ body.sidebar-open .sidebar-backdrop {
   margin-bottom: 0;
 }
 
+.markdown-content .callout-warning,
+.markdown-content .callout-pitfall,
+.markdown-content .callout-exam-trap {
+  border-color: var(--color-warning-border);
+  border-left-color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+.markdown-content .callout-danger {
+  border-color: var(--color-danger-border);
+  border-left-color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.markdown-content .callout-tip,
+.markdown-content .callout-best-practice {
+  border-color: var(--color-success-border);
+  border-left-color: var(--color-success);
+  background: var(--color-success-soft);
+}
+
+.markdown-content .callout-note,
+.markdown-content .callout-info {
+  border-color: var(--color-border);
+  border-left-color: var(--chart-4);
+  background: var(--color-surface);
+}
+
 /* KaTeX math inside the article */
 
 .markdown-content .katex-display {

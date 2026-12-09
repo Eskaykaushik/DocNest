@@ -155,6 +155,7 @@ The `B = 0` initialization is what makes training stable — without it, the mod
 
 ## Read further
 
+- Our tutorial: [Adapting & Compressing Models: Fine-Tuning, LoRA, Quantization & Distillation](../tutorials/adapting-and-compressing-models.md)
 - Our tutorial: [How LLMs Actually Work](../tutorials/how-llms-work.md)
 - Our tutorial: [Serving LLM Applications in Production](../tutorials/serving-llm-apps.md)
 - Paper: [arXiv:2106.09685](https://arxiv.org/abs/2106.09685)

@@ -149,6 +149,36 @@ A single response may contain *multiple* `tool_calls`. When that happens, execut
 messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
 ```
 
+## Hardening tools in production: `strict`, `tool_choice`, and repair
+
+Three small upgrades turn fragile prototypes into dependable tool loops:
+
+- **Enable strict tool schemas (`strict: true`).** Just like [Structured Outputs](../tutorials/structured-outputs.md), strict mode constrains tool-argument generation to match your JSON Schema (with `additionalProperties: false` and all properties listed in `required`), eliminating `JSONDecodeError` crashes.
+- **Control invocation explicitly with `tool_choice`.** Use `"auto"` by default, `{"type": "function", "function": {"name": "search_docs"}}` when step 1 *must* hit a lookup tool before answering, or `"none"` to forbid further calls on the final synthesis turn—keeping definitions intact for [prompt caching](../tutorials/prompt-caching-economics.md)!
+- **Return errors to the model instead of throwing.** If arguments fail Pydantic validation, return `{"error": "Missing or invalid unit; expected celsius or fahrenheit"}` as the `tool` message so the model self-corrects on the next turn.
+
+```python tabs
+# Auto-generate strict OpenAI tool schemas with Pydantic
+import openai
+from pydantic import BaseModel, Field
+
+class WeatherArgs(BaseModel):
+    city: str = Field(description="City name, e.g. 'Bengaluru'")
+    unit: str = Field(default="celsius", description="celsius or fahrenheit")
+
+tool_def = openai.pydantic_function_tool(WeatherArgs, name="get_weather", description="Get current weather.")
+```
+
+```python tabs
+# Defensive execution + validation feedback loop
+def safe_run_tool(raw_args: str) -> str:
+    try:
+        parsed = WeatherArgs.model_validate_json(raw_args)
+    except Exception as exc:
+        return json.dumps({"error": f"Invalid arguments: {exc}. Fix and retry."})
+    return get_weather(parsed.city, parsed.unit)
+```
+
 ## Common pitfalls
 
 | Symptom | Likely cause | Fix |
@@ -162,11 +192,22 @@ messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
 
 ## Worked example
 
-An order-support assistant handles a customer asking about two orders at once; both lookups are requested in a single response.
+````worked
+title: Resolving two parallel `tool_call_id` lookups cleanly
 
-**Input:** "Where are orders DN-1042 and DN-1087?"
-**Output:** "DN-1042 shipped on 2026-11-21; DN-1087 is still packing." — after two parallel tool calls, `call_1a` and `call_2b`, fed back by id.
+### Problem
+A customer asks: *"Where are orders DN-1042 and DN-1087?"* The model returns two `tool_calls` in a single message (`call_1a` and `call_2b`). How do you execute both and return results without scrambling which order is which?
 
+### Given
+`response.choices[0].message.tool_calls` with `id="call_1a"` (`DN-1042`) and `id="call_2b"` (`DN-1087`).
+
+### Find
+Correct message trace appended before the second API turn.
+
+### Step: Append the assistant message containing `tool_calls` once
+Keep the assistant's `tool_calls` message directly in `messages` before emitting any `role: "tool"` messages.
+
+### Step: Echo each `call.id` in `tool_call_id`
 ```python
 def get_order_status(order_id):
     status = "shipped" if order_id == "DN-1042" else "packing"
@@ -174,12 +215,18 @@ def get_order_status(order_id):
 
 messages = [{"role": "user", "content": "Where are orders DN-1042 and DN-1087?"}]
 response = client.chat.completions.create(model="gpt-4o-mini", messages=messages, tools=tools)
+messages.append(response.choices[0].message)
 for call in response.choices[0].message.tool_calls:
     result = get_order_status(**json.loads(call.function.arguments))
     messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
 ```
 
-Each result is tied to its request by `call.id`, not by array order — echo the wrong id and the model can attach "shipped" to the wrong order.
+### Answer
+`"DN-1042 shipped on 2026-11-21; DN-1087 is still packing."` — `call_1a` matched `"shipped"` and `call_2b` matched `"packing"`.
+
+### Takeaway
+Parallel tool responses bind strictly by `tool_call_id`, never by array position—swapping two IDs silently swaps facts in the final reply.
+````
 
 ## Check yourself
 

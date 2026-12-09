@@ -61,6 +61,19 @@ That is roughly an 84% reduction in input cost for this example. At two requests
 
 The formula generalises: for a prefix of `P` tokens, `N` requests, write multiplier `w`, and read multiplier `r`, cached input cost is `P × (w + (N−1) × r)` versus `N × P` uncached. Plug in your own numbers before celebrating.
 
+### Output pricing asymmetry & routing math
+
+Input tokens tell only half the cost story. Across almost every frontier model, **output tokens cost `3×–10×` more per million than input tokens** (for instance, `$2 / 1M` input vs. `$8–$15 / 1M` output)—and with [Reasoning Models](../tutorials/reasoning-models.md), invisible thinking tokens count as *output* tokens!
+
+Once prompt caching trims your input cost by `80%`, output length quickly becomes `60–85%` of your total monthly bill. That changes what you optimize:
+
+- **Cap verbosity:** Asking for `"Be concise; reply with JSON only"` often saves more money than squeezing another 500 tokens out of the system prompt.
+- **Keep input+output routing separate:** Route easy 70% classification/extraction traffic to a fast-tier model (`$0.15–$0.30/1M`) and escalate only low-confidence or complex synthesis to a frontier model.
+
+```playground
+{"type": "pricing"}
+```
+
 ## Breakpoint placement is the job
 
 A breakpoint marks the end of the prefix you want to reuse. The first request writes up to that point; later requests read it. The rule is blunt: **place the breakpoint on the last block that is identical across the requests that should share the cache.**
@@ -111,6 +124,44 @@ The mechanism is shared; the controls are not. Check the current docs before you
 - **Gemini** — implicit caching is on by default for Gemini 2.5 and newer models, with no configuration required; minimum token thresholds vary by model. Explicit cache objects are available on supported models through the `generateContent` API, not the Interactions API.
 
 Do not design around one provider's dollar figures. Design around prefix stability, then read the pricing page when you calculate savings.
+
+### Provider caching in code (OpenAI vs. Anthropic tabs)
+
+```python tabs
+# OpenAI: keep stable system/tools prefix identical + pass prompt_cache_key for sticky routing
+from openai import OpenAI
+
+client = OpenAI()
+resp = client.responses.create(
+    model="gpt-4o",
+    prompt_cache_key="support-triage-v4",
+    input=[
+        {"role": "system", "content": LARGE_STATIC_POLICY_AND_EXAMPLES},  # >1,024 tokens
+        {"role": "user", "content": f"Ticket #4821: {ticket_text}"},       # dynamic tail
+    ],
+)
+print("Cached input tokens:", resp.usage.input_tokens_details.cached_tokens)
+```
+
+```python tabs
+# Anthropic: place explicit cache_control breakpoint on the last static block
+import anthropic
+
+client = anthropic.Anthropic()
+msg = client.messages.create(
+    model="claude-sonnet-4-5",
+    max_tokens=512,
+    system=[
+        {
+            "type": "text",
+            "text": LARGE_STATIC_POLICY_AND_EXAMPLES,
+            "cache_control": {"type": "ephemeral"},
+        }
+    ],
+    messages=[{"role": "user", "content": f"Ticket #4821: {ticket_text}"}],
+)
+print("Read:", msg.usage.cache_read_input_tokens, "Write:", msg.usage.cache_creation_input_tokens)
+```
 
 ## Measure the hit rate
 
@@ -192,23 +243,50 @@ There is a minimum-length trap: a prefix just below the cacheable threshold cann
 
 ## Worked example
 
-A support triage agent handles 12 turns on ticket #4821; the system prompt, tool schemas, and refund policy form a 5,200-token prefix, and each turn adds 180 tokens.
+````worked
+title: Moving a varying Ticket ID out of the cached prefix
 
-**Input:** 12 requests, 5,200-token prefix, 180 tokens per turn, $2 per million input tokens, 0.1× cache read, 1.25× cache write.
-**Output:** broken prefix (ticket ID inside) costs 80,160 weighted tokens ($0.160); fixed prefix costs 14,380 ($0.029), versus $0.129 uncached.
+### Problem
+A support triage agent handles 12 turns on ticket #4821; the system prompt, tool schemas, and refund policy form a `5,200`-token prefix, and each turn adds `180` tokens. Currently `"Ticket #4821"` sits inside the system prompt. What is the cost difference after moving it to the user turn?
 
-```text
-broken: "Ticket #4821" in system block → 12 writes, no reads
-  12 × 5,200 × 1.25 + 12 × 180 = 80,160 tokens → $0.160
+### Given
+$12$ turns, `5,200`-token prefix, `180` tokens/turn, `$2/1M` base input, `0.1×` cache read, `1.25×` cache write.
 
-fixed: ticket ID moved into the user turn → 1 write + 11 reads
-  5,200 × 1.25      =  6,500
-  11 × 5,200 × 0.1  =  5,720
-  12 × 180          =  2,160
-  total             = 14,380 tokens → $0.029
-```
+### Find
+Weighted input tokens and spend for broken prefix vs. uncached vs. fixed prefix.
 
-Moving the varying field after the breakpoint saves 78% against uncached input; leaving it inside costs 24% more than no caching at all.
+### Step: Broken prefix (ticket ID inside system prompt)
+Every turn looks new, causing `12` cache writes and `0` cache reads:
+$$12 \times 5{,}200 \times 1.25 + 12 \times 180 = 80{,}160\text{ weighted tokens } (\$0.160).$$
+
+### Step: Uncached baseline
+Without caching breakpoints at all:
+$$12 \times (5{,}200 + 180) = 64{,}560\text{ tokens } (\$0.129).$$
+
+### Step: Fixed prefix (ticket ID moved into the user turn)
+Turn 1 pays `1` cache write; turns `2–12` pay `11` discounted cache reads:
+$$5{,}200 \times 1.25 + 11 \times 5{,}200 \times 0.1 + 12 \times 180 = 14{,}380\text{ tokens } (\$0.029).$$
+
+### Answer
+Moving the varying field after the breakpoint cuts spend from **$0.160** (broken) / **$0.129** (uncached) down to **$0.029** — a **78% saving**.
+
+### Takeaway
+A mis-placed dynamic variable inside a cached block doesn't merely lose the discount — it costs **24% more** than disabling caching altogether.
+````
+
+````challenge
+title: Spot why cache hit rate dropped from 88% to 0%
+kind: Debug production telemetry
+
+### Prompt
+An agent team ships a tiny refactor on Monday: in order to "make the agent cleaner," when a user isn't allowed to delete records, the request builder **removes** `delete_record` from the `tools` array instead of keeping all 12 tools defined. Input bills jump `4×` overnight. Why?
+
+### Hint
+Look at the order in which OpenAI and Anthropic hash `tools`, `system`, and `messages`.
+
+### Solution
+Provider caches hash **tools before system and messages**. Removing or reordering even one entry in `tools` invalidates the entire tool prefix **and cascades misses through the system prompt and all conversation turns below it**. Keep `tools` identical and append-only, and enforce permissions via `tool_choice` or backend authorization checks inside the handler.
+````
 
 ## Glossary
 

@@ -168,11 +168,22 @@ The cost asymmetry is the deciding factor: substring checks are near-free and de
 
 ## Worked example
 
-A support-agent team calibrates its judge on 40 human-labeled answers before letting it gate a prompt change, with 12 of those answers containing an invented stock reason.
+````worked
+title: Rescuing a judge that praised 6 hallucinations
 
-**Input:** `labeled_pairs` = 40 (question, answer, label) tuples; the original rubric has no anchored faithfulness score and the judge is called once per answer.
-**Output:** Agreement is 32/40 (80%) with 6 hallucinated answers wrongly judged PASS; after anchoring faithfulness and voting 3 times, agreement is 38/40 (95%) with only 2 misses.
+### Problem
+A support-agent team calibrates its LLM judge on `40` human-labeled answers before letting it gate prompts; `12` of those answers contain an invented stock reason. Currently the rubric asks generically `"Rate answer quality 1–5"`, and the judge only inspects the question and final answer once.
 
+### Given
+`labeled_pairs` = `40` `(question, answer, label)` tuples. Raw agreement starts at `32 / 40` (`80%`) with `6` hallucinated answers falsely marked `PASS`.
+
+### Find
+How rubric anchoring + trace visibility + majority voting improve judge agreement.
+
+### Step: Give the judge the tool trace & anchor Faithfulness
+Adding the retrieved tool output and requiring `faithfulness >= 4` (`5 = all claims traceable to source`) directly exposes invented reasons instead of rewarding polite prose.
+
+### Step: Aggregate 3 votes on borderline verdicts
 ```python
 def calibrated_agreement(pairs, judge, n=3):
     votes = [majority_verdict(judge, q, a, n) for q, a, _ in pairs]
@@ -181,11 +192,30 @@ def calibrated_agreement(pairs, judge, n=3):
 print(f"Judge agreement: {calibrated_agreement(labeled_pairs, judge):.0%}")
 ```
 
-Calibration told the team which lever to pull: the rubric fixed the systematic bias, and majority voting cut the remaining noise.
+### Answer
+Agreement jumps from **`32 / 40` (`80%`)** to **`38 / 40` (`95%`)**, cutting hallucination misses from `6` down to `2`.
+
+### Takeaway
+Rubrics fix systematic **bias**; majority voting cuts single-call **noise**. Calibration tells you which lever you actually needed.
+````
+
+````challenge
+title: Spot the bias hiding in this calibration score
+kind: Judge audit
+
+### Prompt
+A judge achieves `92%` raw agreement with human reviewers on a regression set of `100` answers (`92` passing, `8` failing). Closer inspection reveals the judge outputted `PASS` on `99` out of `100` rows! Why is `92%` raw agreement dangerously misleading here?
+
+### Hint
+Compare what happens if a dummy function `lambda q, a: "PASS"` scores `92%` raw agreement!
+
+### Solution
+On skewed datasets where `92%` of examples pass, **raw `% agreement` hides zero failure-detection skill**. Measuring **Cohen's $\kappa$** ($\kappa \approx 0.19$ or $0.00$ here) and reporting **Failure Recall / True Negative Rate** (`1/8 = 12.5%`) exposes immediately that the judge barely catches broken outputs. See [Advanced Evals](../tutorials/advanced-evals.md) for Cohen's $\kappa$ and position-swapped pairwise grading.
+````
 
 ## Wrapping up
 
-LLM-as-judge is only as good as the judgment task you give it: anchored rubrics that make pass/fail a function of scores, calibration against human judgment before you trust it, and aggregation to cut noise. Used this way it handles exactly the part of evaluation that deterministic checks can't — deciding whether an open-ended answer is actually *good*. In the final tutorial of this series, we'll wire a golden dataset and a (calibrated) judge into a repeatable, CI-friendly harness that runs on every change.
+LLM-as-judge is only as good as the judgment task you give it: anchored rubrics that make pass/fail a function of scores, calibration against human judgment before you trust it, and aggregation to cut noise. Used this way it handles exactly the part of evaluation that deterministic checks can't — deciding whether an open-ended answer is actually *good*. Next, wire your harness into CI in [Building an Eval Harness and CI](../tutorials/eval-harness-ci.md), or dive into pairwise A/B de-biasing and statistical power in [Advanced Evals](../tutorials/advanced-evals.md).
 
 ## Glossary (for quick reference)
 

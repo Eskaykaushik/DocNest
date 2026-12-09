@@ -94,6 +94,32 @@ The original Transformer had two halves, and they became two model families:
 
 When you talk to ChatGPT or Claude, you're using a decoder-only model: it writes one token, adds it to what it has, and writes the next. Because each step commits left-to-right, prompt ordering and sampling temperature directly shape the whole continuation.
 
+## Modern LLM Transformers (2017 → today)
+
+The high-level block diagram above still holds, yet almost every modern open/frontier LLM (Llama, Qwen, Claude, GPT) swaps four parts of the 2017 design for better stability and speed at 100K+ context:
+
+| 2017 Transformer | Modern LLM Choice | Why it replaced the original |
+|---|---|---|
+| Sinusoidal absolute positional encoding | **RoPE (Rotary Position Embeddings)** | Encodes *relative* token distance directly inside $Q$ and $K$ dot products; extrapolates smoothly to long windows |
+| Post-LayerNorm (norm *after* `+` residual) | **Pre-RMSNorm** (norm *before* attention/FFN) | Prevents early gradient spikes in 80-layer stacks; cheaper to compute (`RMS` drops mean subtraction) |
+| ReLU 2-layer FFN | **SwiGLU gated FFN** | Smoother gating gives noticeably better perplexity per FLOP |
+| Standard Multi-Head Attention (MHA) | **Grouped-Query Attention (GQA)** | Lets 4–8 query heads share 1 KV head, cutting [KV cache VRAM](../tutorials/llm-inference-internals.md) by `4×–8×` |
+
+```python
+# Minimal causal self-attention in PyTorch (1 head) — what actually runs inside a decoder layer
+import math, torch, torch.nn.functional as F
+
+def causal_self_attention(x, Wq, Wk, Wv):
+    # x: (batch, seq_len, d_model)
+    Q, K, V = x @ Wq, x @ Wk, x @ Wv
+    d_k = Q.shape[-1]
+    scores = (Q @ K.transpose(-2, -1)) / math.sqrt(d_k)
+    seq = x.shape[1]
+    mask = torch.triu(torch.ones(seq, seq, device=x.device, dtype=torch.bool), diagonal=1)
+    scores = scores.masked_fill(mask, float("-inf"))  # prevent peeking at future tokens
+    return F.softmax(scores, dim=-1) @ V
+```
+
 ## Common pitfalls
 
 | Symptom / confusion | Likely cause | Fix |
@@ -106,17 +132,30 @@ When you talk to ChatGPT or Claude, you're using a decoder-only model: it writes
 
 ## Worked example
 
-A product team needs one model for two features: ranking support tickets by topic, and drafting a reply to each ticket.
+````worked
+title: Choosing between an Encoder and a Causal Decoder
 
-**Input:** Task A — label 5,000 existing tickets as billing / shipping / other. Task B — write a new reply one token at a time, starting from the ticket text.
-**Output:** Task A → encoder (BERT); Task B → decoder (GPT). The decoder is not used for A, even though it can read text.
+### Problem
+A product team needs to power two features: (A) classify 5,000 incoming tickets into `billing / shipping / other`, and (B) draft a reply token-by-token from the ticket text. Should both use a causal decoder?
 
-- If the task needs one label from the whole input → bidirectional encoder: every token attends to every other token.
-- If the task must produce new text → causal decoder: token 12 can only attend to tokens 1–11.
-- If a decoder were used for Task A, later tokens could not inform earlier ones, so the label would lose context.
-- If the reply must quote the ticket, keep the ticket tokens in the decoder's context so attention can reach them directly.
+### Given
+Task A reads an entire completed ticket to output 1 label; Task B generates new customer-facing sentences left-to-right.
 
-This is the encoder/decoder split from the tutorial: understanding uses the full input, generation stays left-to-right.
+### Find
+Optimal attention pattern (bidirectional vs. causal) for each task.
+
+### Step: Inspect Task A (classification / retrieval embeddings)
+Reading `"I was charged twice; please refund"` works best when token 1 (`"charged"`) can also attend forward to token 6 (`"refund"`). A **bidirectional encoder** lets every token see the entire sequence.
+
+### Step: Inspect Task B (drafting replies)
+Writing a new reply sequentially requires preventing token 5 from peeking at future token 6 during training—this is **causal self-attention**, where an upper-triangular $-\infty$ mask enforces left-to-right generation.
+
+### Answer
+Use a **bidirectional encoder** (e.g., BERT / dense embedder) for Task A, and a **causal decoder** (e.g., GPT / Claude / Llama) for Task B.
+
+### Takeaway
+Encoders excel at reading and embedding completed inputs; causal decoders own open-ended generation (and keep past KV cache vectors reusable across steps).
+````
 
 ## Check yourself
 

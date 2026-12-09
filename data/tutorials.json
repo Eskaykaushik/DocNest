@@ -97,6 +97,18 @@
     "file": "tutorials/how-llms-work.md"
   },
   {
+    "id": "llm-inference-internals",
+    "title": "Under the Hood of LLM Inference: Tokenization, Context Windows, Sampling & KV Cache",
+    "description": "BPE tokenization, context window physics, prefill vs. decode, KV cache VRAM math, and temperature vs. top-p sampling — complete with interactive explorers.",
+    "category": "LLM Engineering",
+    "subtopic": "Core Concepts",
+    "difficulty": "Intermediate",
+    "tags": ["LLMs", "Tokenization", "Context Window", "KV Cache", "Sampling"],
+    "featured": true,
+    "updated": "2026-12-09",
+    "file": "tutorials/llm-inference-internals.md"
+  },
+  {
     "id": "prompt-engineering",
     "title": "Prompt Engineering Basics",
     "description": "How models read prompts, system vs. user messages, and the few techniques — few-shot, chain-of-thought, delimiters — that carry most real-world value.",
@@ -345,8 +357,32 @@
     "difficulty": "Advanced",
     "tags": ["Evals", "CI", "MLOps"],
     "featured": false,
-    "updated": "2026-08-07",
+    "updated": "2026-12-09",
     "file": "tutorials/eval-harness-ci.md"
+  },
+  {
+    "id": "advanced-evals",
+    "title": "Advanced Evals: Error Analysis, Pairwise Judging & Production Loops",
+    "description": "Trace-first error analysis, position-swapped pairwise A/B judging, Cohen's kappa, pass@k vs. pass^k reliability, sample-size power, and production flywheels.",
+    "category": "Evaluation & Production",
+    "subtopic": "Evals",
+    "difficulty": "Advanced",
+    "tags": ["Evals", "Statistics", "Pairwise", "MLOps"],
+    "featured": true,
+    "updated": "2026-12-09",
+    "file": "tutorials/advanced-evals.md"
+  },
+  {
+    "id": "llm-guardrails",
+    "title": "Runtime Guardrails & Red-Teaming",
+    "description": "PII scrubbing and re-hydration, canary leak checks, serial vs. parallel guardrail latency, streaming buffers, and benign false-positive testing.",
+    "category": "Evaluation & Production",
+    "subtopic": "Security & Guardrails",
+    "difficulty": "Intermediate",
+    "tags": ["Guardrails", "Security", "PII", "Red-Teaming"],
+    "featured": true,
+    "updated": "2026-12-09",
+    "file": "tutorials/llm-guardrails.md"
   },
   {
     "id": "serving-llm-apps",
@@ -410,14 +446,14 @@
   },
   {
     "id": "design-coding-agent",
-    "title": "Case Study: A Personal Coding Agent",
-    "description": "Designing a terminal coding agent for one user: a minimal toolset, just-in-time context, permission gates, checkpoints, and tests as ground truth.",
+    "title": "Case Study: Build Your Own Personal Coding Agent (with Free & Open-Source Tools)",
+    "description": "Design and build a private terminal coding agent for $0 using Ollama, open coding models, ripgrep, Python checkpoints, and test-driven stop conditions.",
     "category": "AI System Design",
     "subtopic": "Case Studies",
     "difficulty": "Advanced",
-    "tags": ["System Design", "Coding Agents", "Developer Tools"],
+    "tags": ["System Design", "Coding Agents", "Open Source", "Ollama"],
     "featured": false,
-    "updated": "2026-11-15",
+    "updated": "2026-12-09",
     "file": "tutorials/design-coding-agent.md"
   },
   {
@@ -447,14 +483,50 @@
   {
     "id": "prompt-caching-economics",
     "title": "Prompt Caching and Token Economics",
-    "description": "What prefix caching actually stores, where to place breakpoints, what invalidates a cache, and how to do the cost arithmetic across providers.",
+    "description": "What prefix caching actually stores, where to place breakpoints, input vs. output pricing asymmetry, SDK cache headers, and interactive ROI modeling.",
     "category": "LLM Engineering",
     "subtopic": "Cost",
     "difficulty": "Intermediate",
-    "tags": ["Cost", "Caching", "LLMs"],
+    "tags": ["Cost", "Caching", "Pricing", "LLMs"],
     "featured": false,
-    "updated": "2026-11-23",
+    "updated": "2026-12-09",
     "file": "tutorials/prompt-caching-economics.md"
+  },
+  {
+    "id": "multimodal-llms",
+    "title": "Multimodal LLMs in Practice: Vision, Documents & Audio",
+    "description": "Image tile tokens, high-res PDF routing vs. OCR, audio pipelines, vision schemas, and visual prompt injection.",
+    "category": "LLM Engineering",
+    "subtopic": "Multimodal",
+    "difficulty": "Intermediate",
+    "tags": ["Multimodal", "Vision", "PDFs", "Audio"],
+    "featured": false,
+    "updated": "2026-12-09",
+    "file": "tutorials/multimodal-llms.md"
+  },
+  {
+    "id": "adapting-and-compressing-models",
+    "title": "Adapting & Compressing Models: Fine-Tuning, LoRA, Quantization & Distillation",
+    "description": "When to prompt, retrieve, or fine-tune — QLoRA layers, FP8/INT4/AWQ/GGUF quantization VRAM sizing, and verified teacher–student distillation.",
+    "category": "LLM Engineering",
+    "subtopic": "Model Adaptation",
+    "difficulty": "Intermediate",
+    "tags": ["Fine-Tuning", "LoRA", "Quantization", "Distillation"],
+    "featured": true,
+    "updated": "2026-12-09",
+    "file": "tutorials/adapting-and-compressing-models.md"
+  },
+  {
+    "id": "hallucinations-and-reliability",
+    "title": "Hallucinations & Reliability: Grounding, Abstention & Verification",
+    "description": "Intrinsic vs. extrinsic hallucinations, quote-first verification, calibrated abstention, and automated faithfulness gates.",
+    "category": "LLM Engineering",
+    "subtopic": "Reliability",
+    "difficulty": "Intermediate",
+    "tags": ["Hallucinations", "Grounding", "Reliability", "RAG"],
+    "featured": false,
+    "updated": "2026-12-09",
+    "file": "tutorials/hallucinations-and-reliability.md"
   },
   {
     "id": "gate-da-syllabus",

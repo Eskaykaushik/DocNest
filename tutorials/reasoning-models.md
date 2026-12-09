@@ -115,9 +115,10 @@ The right question is not "which model is smartest" but "which is the cheapest m
 
 ## A request with a budget
 
-```python
+```python tabs
+# OpenAI Responses API — reasoning effort + incomplete guard
 response = client.responses.create(
-    model="your-reasoning-model",
+    model="o3",
     reasoning={"effort": "medium"},
     max_output_tokens=8_000,
     input=[
@@ -132,6 +133,24 @@ if response.status == "incomplete":
 
 usage = response.usage
 print(usage.output_tokens_details.reasoning_tokens, "tokens spent thinking")
+```
+
+```python tabs
+# Anthropic Claude Extended Thinking — explicit thinking token budget
+import anthropic
+
+client = anthropic.Anthropic()
+msg = client.messages.create(
+    model="claude-sonnet-4-5",
+    max_tokens=16_000,
+    thinking={"type": "enabled", "budget_tokens": 6_000},
+    messages=[{"role": "user", "content": diff}],
+)
+for block in msg.content:
+    if block.type == "thinking":
+        print("Summary trace length:", len(block.thinking))
+    elif block.type == "text":
+        print(block.text)
 ```
 
 Log the reasoning-token count on every call. It is the cheapest observability you can add, and it turns "why is this slow" into a number you can trend.
@@ -161,18 +180,33 @@ Log the reasoning-token count on every call. It is the cheapest observability yo
 
 ## Worked example
 
-A team is choosing an effort level for a 200-case bug-fix triage eval; high effort looked great in a demo, so the eval has to decide.
+````worked
+title: Letting a 200-case eval pick the reasoning effort dial
 
-**Input:** 200 labeled diffs; `max_output_tokens=6_000`; ship gate ≥90% correct and <3 s median latency.
-**Output:** `low` 88% → rejected; `medium` 94% at 1,180 reasoning tokens → shipped; `high` 95% at 3,260 tokens → rejected on cost.
+### Problem
+A team is choosing an effort level for a 200-case bug-fix triage eval. `high` effort looked sharpest in a live demo, and stakeholders want to ship it everywhere. Should they?
 
-- condition: `low` accuracy 176/200 = 88% < 90% gate → reject
-- condition: `medium` 188/200 = 94%, 1,180 reasoning tokens, 2.7 s → passes both gates
-- condition: `high` 190/200 = 95%, 3,260 reasoning tokens, 6.4 s → +2 cases for 2.8× tokens
-- condition: high must beat medium by ≥5 cases to justify latency → false → reject
-- outcome: ship `medium`; log `output_tokens_details.reasoning_tokens` on every request
+### Given
+Ship gates: $\ge 90\%$ accuracy and $< 3\text{ s}$ median latency; `max_output_tokens = 6,000`.
 
-The extra thinking at `high` was real spend for two extra correct cases out of 200 — start one level below where you think you need to be and let the eval move you.
+### Find
+Optimal `reasoning.effort` tier balancing pass rate, latency, and token cost.
+
+### Step: Evaluate `low` effort
+`176 / 200` (`88%`) → fails the $\ge 90\%$ quality gate. Rejected.
+
+### Step: Evaluate `medium` effort
+`188 / 200` (`94%`), `1,180` avg reasoning tokens, `2.7 s` median latency → clears both gates cleanly.
+
+### Step: Compare `high` effort marginal lift vs. cost
+`190 / 200` (`95%`), `3,260` avg reasoning tokens, `6.4 s` latency → only `+2` extra solved cases (`+1%`) for **`2.8×` more reasoning tokens** and violating the `3 s` latency SLA. Rejected.
+
+### Answer
+Ship **`medium` effort** and log `output_tokens_details.reasoning_tokens` on every request.
+
+### Takeaway
+Never ship maximum reasoning effort off qualitative demos—start one notch lower and promote only when quantitative eval lift justifies the latency and output-token multiplier.
+````
 
 ## Check yourself
 

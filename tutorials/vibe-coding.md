@@ -73,16 +73,45 @@ The rest of this track is about the second case.
 
 ## Worked example
 
-Maya is generating a `POST /api/invoices/:id/send` handler in `src/api/invoices.ts` for a billing app that already has paying customers.
+````worked
+title: Drawing the boundary on a live billing endpoint
 
-**Input:** Prompt: "Add invoice emailing, get it working." The diff rewrites 240 lines across 6 files and adds no tests.
-**Output:** The same feature ships as a reviewed 38-line change with one new test file and a named owner — engineering, not vibe coding.
+### Problem
+Maya needs a `POST /api/invoices/:id/send` handler in `src/api/invoices.ts` for a SaaS app with paying customers. The first AI draft rewrites `240` lines across `6` files with zero tests and an unbounded retry loop. Should she click Accept All?
 
-- Condition: the code touches real payment data → outcome: reject Accept All and read every hunk before staging.
-- Condition: one route rewrites 6 files → outcome: re-prompt, scoped to `src/api/invoices.ts` and `src/mail/send.ts`.
-- Condition: the diff contains no test → outcome: require `npm test -- invoices` green before review.
-- Condition: the generated retry loop has no cap → outcome: add `maxAttempts: 3` and explain the choice in review.
-- Condition: Maya cannot explain the retry policy to a teammate → outcome: keep it in the throwaway sandbox, not this repo.
+### Given
+Touchpoints: billing API + mailer + `6` modified files; `0` tests added; unreviewable diff scope.
+
+### Find
+The engineering discipline separating AI-assisted work from unsafe vibe coding.
+
+### Step: Reject the unscoped 6-file rewrite
+Scope the prompt cleanly to `src/api/invoices.ts` and `src/mail/send.ts` so unrelated files stay untouched.
+
+### Step: Inspect edge cases & add ownership checks
+Add an explicit `maxAttempts: 3` retry cap, explain why in the PR description, and add a dedicated `invoices` unit test mocking failed mail delivery.
+
+### Answer
+Ships as a **reviewed `38`-line diff** plus a green test file (`npm test -- invoices`) with a clear human owner—not blind vibe coding.
+
+### Takeaway
+Use the litmus test before accepting: *"Can I explain every line and failure path in this diff to a teammate right now?"*
+````
+
+````challenge
+title: Safe vibe coding vs. metered surprise
+kind: Spot the risk
+
+### Prompt
+A beginner builds a weekend prototype that reads emails from a folder and calls an LLM vision API in a `while` loop until `"all receipts look valid"`. They didn't read the code, gave it their personal API key, and ran it against `500` files before going to sleep. Name the two violations of Willison's sandbox rule.
+
+### Hint
+Think about file/credential isolation AND metered spend caps.
+
+### Solution
+1. **Unbounded loop against a metered API:** An unreviewed retry condition `"until all receipts look valid"` can spin endlessly retrying transient errors overnight, burning real dollars.
+2. **Exposed real credentials & local files:** Safe prototype vibe coding requires **isolation + hard spend caps**—a sandboxed directory with test fixtures and a strict loop cap + provider billing limit before pressing run.
+````
 
 ## Check yourself
 

@@ -54,16 +54,19 @@ The paper observes the effect without fully settling the mechanism. The leading 
 
 The paper's most famous load-bearing result: the average accuracy gain from CoT is **near zero for models ≤ 100B parameters** and jumps sharply at the largest scales.
 
+```mermaid
+graph LR
+    S[Small <= 10B<br/>CoT ~ 0% or worse] --> M[Medium ~62B<br/>modest CoT lift]
+    M --> L[Large 100B–540B<br/>Phase transition: GSM8K jumps 18% -> 57%+]
 ```
-LLaMA-style scaling curve (illustrative):
-  accuracy
-   ↑
-   |                        ●  CoT elicits at scale
-   |          ●────────●
-   |    ●───●
-   |  ●
-   └───────────────────────────────→ model parameters (log)
-```
+
+### Benchmark numbers (PaLM 540B, GSM8K)
+
+| Method | GSM8K accuracy | What changed |
+|---|---:|---|
+| Standard few-shot prompting | `17.9%` | Direct answer pattern |
+| Chain-of-Thought prompting | `56.9%` | Step-by-step rationales (`3×` jump) |
+| CoT + calculator verification | `~58%+` | Eliminates occasional arithmetic slips inside steps |
 
 This "phase transition" is what made CoT a *scale* story: the reasoning is latent in the weights and pops out once (a) the model is big enough and (b) the prompt tells it to reason.
 
@@ -106,6 +109,31 @@ On a sufficiently large model, the same dollars-and-cents problem that the `eage
 - **Tree-of-Thoughts:** maintain a tree of partial solutions and search it (Yao et al., 2023) — the bridge from plain CoT to agentic reasoning.
 
 Two of these ideas resurface in our papers — [ReAct](../papers/react-synergizing-reasoning-and-acting.md) wraps reasoning around *acting*, and self-consistency shows up in [Designing Golden Datasets for Evals](../tutorials/eval-golden-datasets.md).
+
+````worked
+title: Tracing why Direct Prompting fails the bat-and-ball puzzle
+
+### Problem
+Show why a direct few-shot prompt fails `"A bat and ball cost $1.10 total; the bat costs $1.00 more than the ball"` (`answer = $0.10`, wrong) while CoT solves it (`$0.05`).
+
+### Given
+Puzzle equations: $\text{bat} + \text{ball} = 1.10$, $\text{bat} - \text{ball} = 1.00$.
+
+### Find
+Why `direct` emits `$0.10` and how CoT shifts token conditioning.
+
+### Step: Direct answer predicts reflexive association
+Seeing `"$1.10"` and `"$1.00"` triggers the strong surface subtraction pattern `1.10 - 1.00 = 0.10` in one forward pass—before algebraic substitution happens.
+
+### Step: CoT allocates intermediate computational tokens
+Emitting `"Let ball = x, bat = x + 1.00. So 2x + 1.00 = 1.10 -> 2x = 0.10 -> x = 0.05"` forces later tokens to attend directly to `2x = 0.10`.
+
+### Answer
+Direct: `$0.10` (wrong) → CoT: **`$0.05`** (ball = `$0.05`, bat = `$1.05`).
+
+### Takeaway
+Each emitted reasoning token serves as external scratchpad memory for self-attention layers on the next forward pass.
+````
 
 ## Key takeaways
 

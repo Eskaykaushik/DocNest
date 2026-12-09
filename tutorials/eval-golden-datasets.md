@@ -206,11 +206,19 @@ This keeps expectations in sync with reality automatically and dramatically redu
 
 ## Worked example
 
-A support-agent owner in October 2026 wants the 18 failed queries from `logs_2026_10` to stop recurring, using the traffic-seeding pipeline from this tutorial.
+````worked
+title: Converting real production bugs into permanent CI guards
 
-**Input:** 1,200 anonymized queries, 18 logged as `failed`; `export_traffic(logs_2026_10, sample=50)` yields 25 failure-bucket drafts.
-**Output:** Dataset grows from 30 to 42 cases with 12 promoted failures; offline pass rate drops from 78% to 74%, and those 12 bugs now have permanent guards.
+### Problem
+A support-agent owner sees `18` failed user queries in `logs_2026_10` and wants them permanently guarded against regressions before rewriting the retrieval prompt.
 
+### Given
+`1,200` anonymized production queries (`18` logged `failed`); existing golden set has `30` typical cases passing at `78%`.
+
+### Find
+Updated dataset size and pass-rate effect after traffic seeding.
+
+### Step: Oversample the failure bucket with `export_traffic()`
 ```python
 drafts = export_traffic(logs_2026_10, sample=50)
 failures = [d for d in drafts if d.notes == "From production log: failed"]
@@ -219,11 +227,33 @@ print(f"Dataset: {len(golden_dataset)} cases, "
       f"{sum(c.case_type == CaseType.TYPICAL for c in golden_dataset)} typical")
 ```
 
-A lower score is the point: yesterday's production failures are now regression cases instead of anecdotes in a chat thread.
+### Step: Audit the intentionally lower pass rate
+Adding `12` real failing queries expands the dataset from `30` to `42` cases and drops measured offline pass rate from `78%` to `74%` initially.
+
+### Answer
+`42` golden cases with **`12` real production regressions permanently guarded**; fixing those bugs now measurably lifts the score cleanly.
+
+### Takeaway
+A lower initial pass rate after adding real production bugs is good news—yesterday's invisible failures are now testable engineering specs.
+````
+
+````challenge
+title: Why did this 500-question synthetic golden set miss a prod outage?
+kind: Dataset review
+
+### Prompt
+A team asks GPT-4o to generate `500` Q&A test pairs from their Markdown help docs, reaches `97%` eval pass rate, and ships—then customers immediately hit failures asking shorthand product questions (`"price 4 x200??"`), asking two items in one turn, or hitting docs about deprecated plans. Why didn't `500` synthetic tests warn them?
+
+### Hint
+Compare LLM-generated questions from doc prose against real messy user traffic across the 5 coverage dimensions!
+
+### Solution
+Synthetic questions generated directly from clean source docs mirror the phrasing and headings of those docs—flattering lexical search and single-turn clarity while missing typos, multi-part queries, adversarial ambiguity, and negative out-of-scope questions. Always pair synthetic bootstrapping with **anonymized real traffic**, **negative cases**, and **trace-first error analysis** (covered in [Advanced Evals](../tutorials/advanced-evals.md)).
+````
 
 ## Wrapping up
 
-The golden dataset is the layer everything else in the eval stack depends on. Getting it right is less about writing more questions and more about coverage across task types, tool routing, information states, and failure behavior — and about treating the dataset as a maintained, living artifact. In the next tutorial we'll look at the open-ended dimension that golden datasets and substring checks can't fully cover, and how LLM-as-judge fills that gap.
+The golden dataset is the layer everything else in the eval stack depends on. Getting it right is less about writing more questions and more about coverage across task types, tool routing, information states, and failure behavior — and about treating the dataset as a maintained, living artifact. Next, inspect how judges grade open-ended dimensions in [LLM-as-Judge, Done Right](../tutorials/eval-llm-judge.md), or read real prod traces systematically in [Advanced Evals](../tutorials/advanced-evals.md).
 
 ## Glossary (for quick reference)
 

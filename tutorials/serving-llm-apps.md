@@ -21,20 +21,82 @@ A rule of thumb: measure your p50 and p95 first-token latency in the environment
 
 ## Streaming: to the user and to yourself
 
-Streaming sends tokens as they're generated. The two directions solve different problems:
+Streaming sends tokens as they're generated instead of making the browser stare at a blank spinner for 5 seconds.
 
-- **Stream to the user** (SSE, or WebSockets) so they see progress. Most LLM providers give you a streaming mode that yields chunks.
-- **Stream to yourself** means don't wait for the *final* answer to start your post-processing — but be careful: you can't do deterministic work (parsing JSON, calling tools) until the full chunk you need has arrived.
-
-```python
-# Pseudocode: SSE endpoint shape, provider-agnostic
-async def answer(request):
-    stream = llm.stream(request.prompt)   # yields tokens as they arrive
-    async for token in stream:
-        yield f"data: {token}\n\n"        # each token, flushed to the client
+```mermaid
+sequenceDiagram
+    participant U as Browser (fetch/SSE)
+    participant S as API Server (FastAPI)
+    participant L as LLM Provider
+    U->>S: POST /chat
+    S->>L: messages + stream=True
+    Note over L: Prefill ~350ms (TTFT)
+    L-->>S: chunk 1 ("The")
+    S-->>U: data: {"delta":"The"}\n\n
+    L-->>S: chunk 2 (" fix")
+    S-->>U: data: {"delta":" fix"}\n\n
+    L-->>S: finish_reason="stop" + usage
+    S-->>U: data: [DONE]\n\n
 ```
 
-The mistake to avoid: wrapping a streaming API call in code that collects the whole response first, then sending it — you've paid the latency cost and gotten none of the UX benefit.
+Two directions solve different problems:
+
+- **Stream to the user** via Server-Sent Events (`text/event-stream`, flushing `data: ...\n\n` frames) so perceived latency drops to **TTFT (~300ms–1s)**.
+- **Stream to yourself** means handling deltas on the server cleanly: e.g., flushing readable prose immediately while buffering partial JSON tool-call fragments until `finish_reason` arrives, and **propagating client disconnects** (`await request.is_disconnected()`) so closed tabs stop burning LLM tokens!
+
+```python tabs
+# Backend: FastAPI + OpenAI SSE StreamingResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import StreamingResponse
+from openai import AsyncOpenAI
+import json
+
+app = FastAPI()
+client = AsyncOpenAI()
+
+@app.post("/chat")
+async def chat(prompt: str, request: Request):
+    async def event_stream():
+        stream = await client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[{"role": "user", "content": prompt}],
+            stream=True,
+            stream_options={"include_usage": True},
+        )
+        async for chunk in stream:
+            if await request.is_disconnected():
+                await stream.close()  # stop paying when user closes tab
+                break
+            delta = chunk.choices[0].delta.content if chunk.choices else None
+            if delta:
+                yield f"data: {json.dumps({'delta': delta})}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+```
+
+```javascript tabs
+// Frontend: consume POST SSE stream via fetch ReadableStream (EventSource only supports GET)
+const res = await fetch("/chat?prompt=Explain+KV+cache", { method: "POST" });
+const reader = res.body.getReader();
+const decoder = new TextDecoder();
+let buffer = "";
+
+while (true) {
+  const { done, value } = await reader.read();
+  if (done) break;
+  buffer += decoder.decode(value, { stream: true });
+  for (const frame of buffer.split("\n\n").slice(0, -1)) {
+    const line = frame.replace(/^data:\s*/, "");
+    if (line !== "[DONE]") {
+      outputEl.textContent += JSON.parse(line).delta;
+    }
+  }
+  buffer = buffer.split("\n\n").pop() || "";
+}
+```
+
+The classic mistake: buffering chunks inside an `await llm.stream()` list on the backend and returning JSON—or forgetting `stream_options={"include_usage": True}` and wondering why token cost logs are `None`. For the GPU-level mechanics of why TTFT behaves differently from token-per-second throughput, see [LLM Inference Internals](../tutorials/llm-inference-internals.md).
 
 ## Rate limits: the resource you'll actually hit
 
@@ -145,10 +207,23 @@ The goal is a system where an LLM failure degrades the experience instead of bre
 
 ## Worked example
 
-A docs assistant gets 20 requests per second at the 9 a.m. peak, exceeding the provider's 900-calls-per-minute cap, so an engineer puts the prompt cache and token bucket in front of the paid call.
+````worked
+title: Fronting a 1,200-calls/min peak with cache + token bucket
 
-**Input:** 1,200 LLM calls/min at peak; 40% of prompts are exact repeats; `TokenBucket(capacity=15, refill_per_second=15)` caps bursts.
-**Output:** 720 provider calls/min after caching (down from 1,200), zero provider 429s, and cost per 1,000 requests falls from $6.00 to $3.60.
+### Problem
+A docs assistant gets `20` requests/sec (`1,200/min`) at 9 a.m. peak, exceeding the provider's `900`-calls/min cap. How do a prompt cache and token-bucket rate limiter work together?
+
+### Given
+`1,200` peak calls/min; `40%` exact repeat prompts; `TokenBucket(capacity=15, refill_per_second=15)`; `$0.006` average request cost.
+
+### Find
+Provider call volume, `429` risk, and cost per `1,000` requests.
+
+### Step: Serve the 40% cache hits BEFORE checking the limiter
+Because cached responses make `0` external calls, checking the cache first drops outbound calls from `1,200/min` to `720/min` — safely under the `900/min` cap.
+
+### Step: Let TokenBucket smooth remaining bursts cleanly
+If a sudden burst exceeds `15` outbound calls/sec, returning HTTP `429` immediately protects provider quota and keeps p95 latency healthy.
 
 ```python
 limiter = TokenBucket(capacity=15, refill_per_second=15)
@@ -164,7 +239,12 @@ def serve(messages):
     return cache[key]
 ```
 
-The cache removes the bill and the bucket removes the surprise; both act before the provider sees the request, which is why they belong in the request path.
+### Answer
+Provider calls drop **40%** (`1,200 -> 720/min`), provider `429`s fall to zero, and cost drops from **$6.00** to **$3.60 per 1,000 requests**.
+
+### Takeaway
+Always put free local checks (validation, auth, exact prompt cache) **before** external rate limiters and paid API calls.
+````
 
 ## Check yourself
 
