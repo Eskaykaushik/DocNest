@@ -49,17 +49,12 @@
   </header>
 
   <main id="main-content">
-    <section class="masthead papers-masthead">
-      <p class="eyebrow">Research papers</p>
-      <h1 class="masthead-title">Research papers,<br /><span class="accent">read like tutorials</span></h1>
-      <p class="tutorial-meta-row papers-stats" id="hero-stats" aria-hidden="true"></p>
-    </section>
+    <div class="browse-shell">
+      <h1 class="visually-hidden">Research Papers</h1>
+      <div class="browse-toolbar papers-toolbar">
+        <div class="browse-filters" id="path-filters"></div>
 
-    <div class="home-content">
-      <div class="papers-toolbar">
-        <div class="path-filters" id="path-filters" hidden></div>
-
-        <div class="papers-search" id="papers-search">
+        <label class="browse-search" id="papers-search">
           <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <circle cx="7" cy="7" r="5" />
             <path d="M11 11L14.5 14.5" stroke-linecap="round" />
@@ -67,17 +62,17 @@
           <input
             type="search"
             id="papers-search-input"
-            placeholder="Search papers by title or author…"
+            placeholder="Search papers by title, author, or venue…"
             aria-label="Search papers"
             autocomplete="off"
           />
           <span class="kbd-hint" aria-hidden="true">/</span>
-        </div>
+        </label>
       </div>
 
       <p class="browse-results" id="grid-results" aria-live="polite"></p>
 
-      <div class="tutorial-grid" id="tutorial-grid"></div>
+      <div class="editorial-index" id="tutorial-grid"></div>
     </div>
   </main>
 

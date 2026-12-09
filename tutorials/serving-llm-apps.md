@@ -63,14 +63,17 @@ async def chat(prompt: str, request: Request):
             stream=True,
             stream_options={"include_usage": True},
         )
-        async for chunk in stream:
-            if await request.is_disconnected():
-                await stream.close()  # stop paying when user closes tab
-                break
-            delta = chunk.choices[0].delta.content if chunk.choices else None
-            if delta:
-                yield f"data: {json.dumps({'delta': delta})}\n\n"
-        yield "data: [DONE]\n\n"
+        try:
+            async for chunk in stream:
+                if await request.is_disconnected():
+                    break
+                delta = chunk.choices[0].delta.content if chunk.choices else None
+                if delta:
+                    yield f"data: {json.dumps({'delta': delta})}\n\n"
+            else:
+                yield "data: [DONE]\n\n"
+        finally:
+            await stream.aclose()  # release connection & stop paying on disconnect
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 ```

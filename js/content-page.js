@@ -197,15 +197,17 @@ export class ContentPageController {
     section.hidden = false;
     section.innerHTML = `
       <h2 class="related-title">${this.options.relatedTitle(entry)}</h2>
-      <div class="related-grid">
+      <div class="related-list">
         ${related
           .map(
-            (item) => `
-              <a class="related-card" href="${item.href}">
-                <span class="related-card-title">${escapeHtml(item.title)}</span>
-                <span class="related-card-desc">${escapeHtml(item.description)}</span>
-                <span class="related-card-meta">
-                  ${(item.meta || []).map((value) => `<span>${escapeHtml(value)}</span>`).join("")}
+            (item, idx) => `
+              <a class="related-row" href="${item.href}">
+                <span class="related-row-num">${String(idx + 1).padStart(2, "0")}</span>
+                <span class="related-row-title">${escapeHtml(item.title)}</span>
+                <span class="index-leader" aria-hidden="true"></span>
+                <span class="index-end">
+                  ${item.meta?.[0] ? `<span class="related-row-meta">${escapeHtml(item.meta[0])}</span>` : ""}
+                  <span class="related-row-arrow" aria-hidden="true">→</span>
                 </span>
               </a>
             `

@@ -196,14 +196,13 @@
   box-shadow: 3px 3px 0 var(--color-border);
 }
 
-[data-skin="doodle"] .tutorial-card,
-[data-skin="doodle"] .related-card {
-  rotate: -0.4deg;
+[data-skin="doodle"] .index-chapter-head {
+  border-bottom: 2px dashed var(--color-text);
 }
 
-[data-skin="doodle"] .tutorial-card:nth-child(2n),
-[data-skin="doodle"] .related-card:nth-child(2n) {
-  rotate: 0.5deg;
+[data-skin="doodle"] .index-row,
+[data-skin="doodle"] .related-row {
+  border-bottom-style: dashed;
 }
 
 [data-skin="doodle"] .mermaid-diagram g.node .label-container,
@@ -224,9 +223,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-skin="doodle"] .markdown-content .callout,
-  [data-skin="doodle"] .tutorial-card,
-  [data-skin="doodle"] .related-card {
+  [data-skin="doodle"] .markdown-content .callout {
     rotate: 0deg;
   }
 }

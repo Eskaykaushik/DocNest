@@ -61,10 +61,14 @@ searchInput.addEventListener(
 /* --------------------------------------------------------------------- */
 
 function showSkeletons(count) {
-  gridEl.innerHTML = Array.from({ length: count }, () => '<div class="skeleton-card"></div>').join("");
+  gridEl.innerHTML = `<div class="index-list">${Array.from(
+    { length: count },
+    () => '<div class="skeleton-row"></div>'
+  ).join("")}</div>`;
 }
 
 function renderHeroStats(list) {
+  if (!heroStatsEl) return;
   const venues = new Set(list.map((p) => p.venue)).size;
   heroStatsEl.innerHTML = `
     <span class="meta-chip">${list.length} papers</span>
@@ -88,8 +92,11 @@ function renderFilters(list) {
   filtersEl.querySelectorAll(".chip-tag").forEach((chip) => {
     chip.addEventListener("click", () => {
       const value = chip.dataset.tag;
-      value ? activeTags.add(value) : activeTags.clear();
-      if (value) activeTags = new Set([value]);
+      if (!value || activeTags.has(value)) {
+        activeTags.clear();
+      } else {
+        activeTags = new Set([value]);
+      }
       syncChips();
       applyFilters();
     });
@@ -110,7 +117,16 @@ function applyFilters() {
   const filtered = papers.filter((paper) => {
     if (activeTags.size && !(paper.tags || []).some((tag) => activeTags.has(tag))) return false;
     if (query) {
-      const haystack = `${paper.title} ${paper.authors.join(" ")} ${paper.venue}`.toLowerCase();
+      const haystack = [
+        paper.title,
+        ...(paper.authors || []),
+        paper.venue,
+        paper.year,
+        ...(paper.tags || []),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
       if (!haystack.includes(query)) return false;
     }
     return true;
@@ -136,31 +152,31 @@ function applyFilters() {
     return;
   }
 
-  gridEl.innerHTML = filtered.map(renderCard).join("");
+  gridEl.innerHTML = `<div class="index-list paper-index-list">${filtered.map((p, i) => renderRow(p, i + 1)).join("")}</div>`;
 }
 
-function renderCard(paper) {
-  const tagBadge = paper.tags?.[0] ? escapeHtml(paper.tags[0]) : "Research";
+function formatAuthors(authors = []) {
+  if (!authors.length) return "";
+  if (authors.length <= 2) return authors.join(", ");
+  return `${authors[0]} et al.`;
+}
+
+function renderRow(paper, num = 1) {
+  const idx = String(num).padStart(2, "0");
+  const venue = escapeHtml(paper.venue || "Paper");
+  const readDone = isRead(paper.id);
+  const authors = formatAuthors(paper.authors || []);
 
   return `
-    <article class="tutorial-card paper-card">
-      <a href="paper.html?id=${encodeURIComponent(paper.id)}">
-        <div class="card-top">
-          <span class="card-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3L17.5 4 15 3 12.5 4 10 3 7.5 4 5 3v14H4a2.5 2.5 0 0 0 0 5h15.5v-2.5H6.5a2.5 2.5 0 0 1 0-5"/>
-              <path d="M5 12h13M9 8.5h5"/><path d="M9 11.5h5"/><path d="M9 14.5h3.5"/>
-            </svg>
-          </span>
-          <span class="card-category">${tagBadge}</span>
-          <span class="card-year">${paper.year}</span>
-        </div>
-        <h3 class="card-title">${escapeHtml(paper.title)}${
-          isRead(paper.id)
-            ? '<span class="card-read" aria-label="Completed" title="Completed">✓</span>'
-            : ""
-        }</h3>
-      </a>
-    </article>
+    <a class="index-row paper-row${readDone ? " is-done" : ""}" href="paper.html?id=${encodeURIComponent(paper.id)}">
+      <span class="index-num">${idx}</span>
+      <span class="index-title">${escapeHtml(paper.title)}${authors ? ` <span class="paper-row-authors">— ${escapeHtml(authors)}</span>` : ""}</span>
+      <span class="index-leader" aria-hidden="true"></span>
+      <span class="index-end">
+        ${readDone ? '<span class="index-done" title="Completed">✓</span>' : ""}
+        <span class="paper-cite-col">${venue} · ${escapeHtml(String(paper.year))}</span>
+        <span class="index-arrow" aria-hidden="true">→</span>
+      </span>
+    </a>
   `;
 }

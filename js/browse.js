@@ -8,7 +8,7 @@ import { fetchJson, escapeHtml, getQueryParam, debounce } from "./utils.js";
 import { createSearch } from "./search.js";
 import { isRead, syncBadges } from "./progress.js";
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 100;
 
 const state = {
   tutorials: [],
@@ -172,7 +172,7 @@ function render() {
 
   renderFiltersState();
   renderResults(filtered.length, start, pageItems.length);
-  renderGrid(pageItems);
+  renderGrid(pageItems, start);
   renderPagination(totalPages);
   writeUrlState();
 }
@@ -227,7 +227,7 @@ function renderResults(total, start, count) {
       : `${first}–${last} of ${total} tutorials`;
 }
 
-function renderGrid(tutorials) {
+function renderGrid(tutorials, start = 0) {
   if (!gridEl) return;
 
   if (tutorials.length === 0) {
@@ -242,38 +242,79 @@ function renderGrid(tutorials) {
     return;
   }
 
-  gridEl.innerHTML = tutorials.map(renderCard).join("");
+  // Group into track chapters in curated track order when showing multiple tracks.
+  const groups = [];
+  const trackOrder = state.tracks.map((t) => t.name);
+  const byTrack = new Map();
+  for (const item of tutorials) {
+    const key = item.category || "Guides";
+    if (!byTrack.has(key)) byTrack.set(key, []);
+    byTrack.get(key).push(item);
+  }
+
+  for (const name of trackOrder) {
+    if (byTrack.has(name)) {
+      const meta = state.tracks.find((t) => t.name === name);
+      groups.push({ name, description: meta?.description || "", items: byTrack.get(name) });
+      byTrack.delete(name);
+    }
+  }
+  for (const [name, items] of byTrack.entries()) {
+    groups.push({ name, description: "", items });
+  }
+
+  let running = start;
+  gridEl.innerHTML = groups
+    .map((group, gIdx) => {
+      const chapNum = String(
+        state.track === "all"
+          ? gIdx + 1
+          : Math.max(1, state.tracks.findIndex((t) => t.name === group.name) + 1)
+      ).padStart(2, "0");
+      const readCount = group.items.filter((t) => isRead(t.id)).length;
+      const countText =
+        readCount > 0
+          ? `${readCount}/${group.items.length} read`
+          : `${group.items.length} ${group.items.length === 1 ? "guide" : "guides"}`;
+      const rowsHtml = group.items
+        .map((item) => {
+          running += 1;
+          return renderRow(item, running);
+        })
+        .join("");
+
+      return `
+        <section class="index-chapter" aria-label="${escapeHtml(group.name)}">
+          <header class="index-chapter-head">
+            <div class="index-chapter-left">
+              <span class="index-chapter-num">${chapNum}</span>
+              <h2 class="index-chapter-title">${escapeHtml(group.name)}</h2>
+            </div>
+            <span class="index-chapter-count${readCount > 0 ? " has-progress" : ""}">${escapeHtml(countText)}</span>
+          </header>
+          <div class="index-list">${rowsHtml}</div>
+        </section>
+      `;
+    })
+    .join("");
 }
 
-function renderCard(tutorial) {
+function renderRow(tutorial, num = 1) {
+  const idx = String(num).padStart(2, "0");
+  const readDone = isRead(tutorial.id);
   const level = (tutorial.difficulty || "").toLowerCase();
-  const levelClass = ["beginner", "intermediate", "advanced"].includes(level)
-    ? ` badge-${level}`
-    : "";
-  const levelChip = tutorial.difficulty
-    ? `<span class="card-difficulty${levelClass}">${escapeHtml(tutorial.difficulty)}</span>`
-    : "";
-  const subtopicMeta = tutorial.subtopic
-    ? `<span class="card-subtopic">${escapeHtml(tutorial.subtopic)}</span>`
-    : "";
 
   return `
-    <article class="tutorial-card">
-      <a href="tutorial.html?id=${encodeURIComponent(tutorial.id)}">
-        <span class="card-category">${escapeHtml(tutorial.category)}</span>
-        <h3 class="card-title">${escapeHtml(tutorial.title)}${
-          isRead(tutorial.id)
-            ? '<span class="card-read" aria-label="Completed" title="Completed">✓</span>'
-            : ""
-        }</h3>
-        <p class="card-desc">${escapeHtml(tutorial.description)}</p>
-        <div class="card-meta">
-          ${levelChip}
-          ${subtopicMeta}
-          <span class="card-arrow" aria-hidden="true">→</span>
-        </div>
-      </a>
-    </article>
+    <a class="index-row${readDone ? " is-done" : ""}" href="tutorial.html?id=${encodeURIComponent(tutorial.id)}">
+      <span class="index-num">${idx}</span>
+      <span class="index-title">${escapeHtml(tutorial.title)}</span>
+      <span class="index-leader" aria-hidden="true"></span>
+      <span class="index-end">
+        ${readDone ? '<span class="index-done" title="Completed">✓</span>' : ""}
+        ${tutorial.difficulty ? `<span class="index-level level-${level}">${escapeHtml(tutorial.difficulty)}</span>` : ""}
+        <span class="index-arrow" aria-hidden="true">→</span>
+      </span>
+    </a>
   `;
 }
 

@@ -209,7 +209,6 @@ def solve(task: str, max_turns: int = 12) -> str:
     for _ in range(max_turns):
         resp = client.chat.completions.create(
             model=MODEL, temperature=0, messages=messages, tools=TOOLS,
-            extra_body={"options": {"num_ctx": 32768}} if "11434" in str(client.base_url) else None,
         )
         msg = resp.choices[0].message
         messages.append(msg)
@@ -230,7 +229,7 @@ def solve(task: str, max_turns: int = 12) -> str:
 
 Open `7B–32B` models follow the exact same harness, yet three practical quirks decide whether they succeed or stall:
 
-1. **Always set `num_ctx` explicitly in Ollama.** By default, Ollama often boots models at a `2K–4K` context window! Your tool schemas + 2 files silently push past 4K and Ollama truncates the *system prompt* first—so set `num_ctx: 32768` (while watching KV cache VRAM in [LLM Inference Internals](../tutorials/llm-inference-internals.md)).
+1. **Raise Ollama's `num_ctx` at the model or server level (not in `/v1` JSON).** By default, Ollama often boots models at a `2K–4K` context window—and **its OpenAI-compatible `/v1/chat/completions` endpoint silently ignores per-request `options.num_ctx`!** Your tool schemas + 2 files silently push past 4K and truncate the system prompt first. Instead, start Ollama with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` or bake it into a `Modelfile` (`FROM qwen2.5-coder:14b` + `PARAMETER num_ctx 32768`, then `ollama create qwen2.5-coder-32k -f Modelfile`) while watching KV cache VRAM in [LLM Inference Internals](../tutorials/llm-inference-internals.md).
 2. **Use unique search-and-replace instead of raw unified line-number diffs.** Smaller models frequently miscount unified diff headers (`@@ -42,7 +42,9 @@`). Requiring exact unique `old_text` → `new_text` matching turns fuzzy line errors into safe retries (`matched 0 times; re-read line 30–60`).
 3. **Keep `temperature=0` and generate a compact repo outline up front.** Running a 20-line Python `ast` / `rg --files` map in the initial user turn saves an `8B–14B` model 3–4 wasted search turns.
 
@@ -454,7 +453,7 @@ A builder points `agent.py` at `ollama` (`qwen2.5-coder:14b`) with default Ollam
 Check Ollama's default context length (`2048` or `4096`) and which end of the message buffer gets evicted when the window overflows!
 
 ### Solution
-Ollama's default `num_ctx` (`2048` / `4096` tokens) is smaller than `system + tools + 2 files` (`~4,600` tokens). When context overflows silently in sliding-window local runners, **the oldest messages—including your system instructions and tool definitions—get pushed out first**, leaving the model seeing only raw code and replying in plain markdown! Passing `options: {"num_ctx": 32768}` (and checking token counts locally with a pre-flight budget) fixes it immediately.
+Ollama's default `num_ctx` (`2048` / `4096` tokens) is smaller than `system + tools + 2 files` (`~4,600` tokens). When context overflows silently in sliding-window local runners, **the oldest messages—including your system instructions and tool definitions—get pushed out first**, leaving the model seeing only raw code and replying in plain markdown! Note also that Ollama's OpenAI `/v1/chat/completions` route drops per-request `options.num_ctx`—so set `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` or create a `Modelfile` with `PARAMETER num_ctx 32768` (and enforce a client-side token budget).
 ````
 
 ## Check yourself

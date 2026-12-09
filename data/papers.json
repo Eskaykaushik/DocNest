@@ -311,5 +311,167 @@
     "updated": "2026-10-15",
     "file": "papers/tree-of-thoughts.md",
     "description": "Grow a tree of intermediate thoughts, self-evaluate which branches look promising, and search it — deliberation instead of a single chain."
+  },
+  {
+    "id": "flash-attention",
+    "title": "FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness",
+    "authors": [
+      "Tri Dao",
+      "Daniel Y. Fu",
+      "Stefano Ermon",
+      "Atri Rudra",
+      "Christopher Ré"
+    ],
+    "year": 2022,
+    "venue": "NeurIPS",
+    "links": {
+      "arxiv": "https://arxiv.org/abs/2205.14135",
+      "code": "https://github.com/Dao-AILab/flash-attention"
+    },
+    "tags": [
+      "Efficiency",
+      "Transformers"
+    ],
+    "difficulty": "Advanced",
+    "featured": true,
+    "updated": "2026-12-10",
+    "file": "papers/flash-attention.md",
+    "description": "Tile Q, K, and V inside fast on-chip SRAM with online softmax so exact attention runs 2–4x faster in O(N) memory instead of O(N^2)."
+  },
+  {
+    "id": "qlora-quantized-finetuning",
+    "title": "QLoRA: Efficient Finetuning of Quantized LLMs",
+    "authors": [
+      "Tim Dettmers",
+      "Artidoro Pagnoni",
+      "Ari Holtzman",
+      "Luke Zettlemoyer"
+    ],
+    "year": 2023,
+    "venue": "NeurIPS",
+    "links": {
+      "arxiv": "https://arxiv.org/abs/2305.14314",
+      "code": "https://github.com/artidoro/qlora"
+    },
+    "tags": [
+      "Efficiency",
+      "Alignment"
+    ],
+    "difficulty": "Intermediate",
+    "featured": false,
+    "updated": "2026-12-10",
+    "file": "papers/qlora-quantized-finetuning.md",
+    "description": "Freeze weights in 4-bit NormalFloat (NF4), attach BF16 LoRA adapters, and page optimizer spikes — finetuning 65B models on one 48 GB GPU."
+  },
+  {
+    "id": "direct-preference-optimization",
+    "title": "Direct Preference Optimization (DPO)",
+    "authors": [
+      "Rafael Rafailov",
+      "Archit Sharma",
+      "Eric Mitchell",
+      "Stefano Ermon",
+      "Christopher D. Manning",
+      "Chelsea Finn"
+    ],
+    "year": 2023,
+    "venue": "NeurIPS",
+    "links": {
+      "arxiv": "https://arxiv.org/abs/2305.18290",
+      "code": "https://github.com/eric-mitchell/direct-preference-optimization"
+    },
+    "tags": [
+      "Alignment"
+    ],
+    "difficulty": "Intermediate",
+    "featured": true,
+    "updated": "2026-12-10",
+    "file": "papers/direct-preference-optimization.md",
+    "description": "Reparameterize RLHF analytically so the language model itself acts as the reward model, replacing PPO with one stable classification loss."
+  },
+  {
+    "id": "judging-llm-as-a-judge",
+    "title": "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena",
+    "authors": [
+      "Lianmin Zheng",
+      "Wei-Lin Chiang",
+      "Ying Sheng",
+      "Siyuan Zhuang",
+      "Zhanghao Wu",
+      "Yonghao Zhuang",
+      "Zi Lin",
+      "Zhuohan Li",
+      "Dacheng Li",
+      "Eric P. Xing",
+      "Hao Zhang",
+      "Joseph E. Gonzalez",
+      "Ion Stoica"
+    ],
+    "year": 2023,
+    "venue": "NeurIPS",
+    "links": {
+      "arxiv": "https://arxiv.org/abs/2306.05685",
+      "code": "https://github.com/lm-sys/FastChat"
+    },
+    "tags": [
+      "Evaluation"
+    ],
+    "difficulty": "Beginner",
+    "featured": false,
+    "updated": "2026-12-10",
+    "file": "papers/judging-llm-as-a-judge.md",
+    "description": "Strong LLM judges match >80% human agreement once you mitigate position, verbosity, and self-enhancement biases via swaps and references."
+  },
+  {
+    "id": "paged-attention-vllm",
+    "title": "Efficient Memory Management for LLM Serving with PagedAttention (vLLM)",
+    "authors": [
+      "Woosuk Kwon",
+      "Zhuohan Li",
+      "Siyuan Zhuang",
+      "Ying Sheng",
+      "Lianmin Zheng",
+      "Cody Hao Yu",
+      "Joseph E. Gonzalez",
+      "Hao Zhang",
+      "Ion Stoica"
+    ],
+    "year": 2023,
+    "venue": "SOSP",
+    "links": {
+      "arxiv": "https://arxiv.org/abs/2309.06180",
+      "code": "https://github.com/vllm-project/vllm"
+    },
+    "tags": [
+      "Efficiency",
+      "Systems"
+    ],
+    "difficulty": "Intermediate",
+    "featured": true,
+    "updated": "2026-12-10",
+    "file": "papers/paged-attention-vllm.md",
+    "description": "Apply virtual memory paging to KV cache blocks, slashing memory waste from 60–80% down to under 4% and lifting throughput 2–4x."
+  },
+  {
+    "id": "deepseek-r1",
+    "title": "DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning",
+    "authors": [
+      "DeepSeek-AI"
+    ],
+    "year": 2025,
+    "venue": "arXiv",
+    "links": {
+      "arxiv": "https://arxiv.org/abs/2501.12948",
+      "code": "https://github.com/deepseek-ai/DeepSeek-R1"
+    },
+    "tags": [
+      "Reasoning",
+      "Alignment"
+    ],
+    "difficulty": "Intermediate",
+    "featured": true,
+    "updated": "2026-12-10",
+    "file": "papers/deepseek-r1.md",
+    "description": "Pure outcome RL (GRPO) triggers emergent self-verification and reflection, and verified R1 traces distill cleanly into 7B–32B models."
   }
 ]
