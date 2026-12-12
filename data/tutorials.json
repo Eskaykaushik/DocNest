@@ -121,6 +121,18 @@
     "file": "tutorials/prompt-engineering.md"
   },
   {
+    "id": "asd-ste100",
+    "title": "ASD-STE100: Simplified Technical English for AI & Specs",
+    "description": "Controlled natural language for prompts, RAG manuals, and specs: 1 word = 1 meaning, max 3-noun clusters, active steps, and 20-word rules.",
+    "category": "LLM Engineering",
+    "subtopic": "Prompting",
+    "difficulty": "Intermediate",
+    "tags": ["Prompting", "Specifications", "RAG", "Standards"],
+    "featured": false,
+    "updated": "2026-12-12",
+    "file": "tutorials/asd-ste100.md"
+  },
+  {
     "id": "rag",
     "title": "Building RAG Pipelines with Embeddings",
     "description": "Chunk, embed, store, retrieve — a complete minimal RAG pipeline that lets an LLM answer from your documents instead of hallucinating.",
@@ -419,6 +431,18 @@
     "featured": false,
     "updated": "2026-11-15",
     "file": "tutorials/system-design-method.md"
+  },
+  {
+    "id": "ontology-driven-architecture",
+    "title": "Ontology & Ontology-Driven Architecture",
+    "description": "Formal domain semantics before pipelines: Gruber & Stanford 101, W3C OWL 2 vs. SHACL vs. SKOS, objects/links/actions, and GraphRAG guardrails.",
+    "category": "AI System Design",
+    "subtopic": "Architecture",
+    "difficulty": "Intermediate",
+    "tags": ["System Design", "Architecture", "Ontology", "GraphRAG"],
+    "featured": false,
+    "updated": "2026-12-12",
+    "file": "tutorials/ontology-driven-architecture.md"
   },
   {
     "id": "design-support-agent",

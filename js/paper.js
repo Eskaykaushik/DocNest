@@ -4,9 +4,10 @@
  * related-paper ranking to the shared ContentPageController.
  */
 
-import { formatDate, escapeHtml } from "./utils.js";
+import { formatDate, escapeHtml, calculateReadingTime } from "./utils.js";
 import { ContentPageController, metaChip } from "./content-page.js";
 import { initMath } from "./markdown.js";
+import { isRead } from "./progress.js";
 import { createSearch, toPaperIndex } from "./search.js";
 
 const elements = {
@@ -92,15 +93,23 @@ const page = new ContentPageController({
     / <a href="papers.html">Papers</a>
     / <span class="accent">${escapeHtml(paper.title)}</span>
   `,
-  metaChips: (paper) => [
-    metaChip(`${escapeHtml(paper.venue)} · ${paper.year}`),
-    metaChip(escapeHtml(paper.difficulty)),
-    ...(Array.isArray(paper.tags)
-      ? paper.tags.map((tag) => metaChip(escapeHtml(tag), "subtopic-chip"))
-      : []),
-    paper.updated ? metaChip(`Updated ${formatDate(paper.updated)}`) : "",
-    paper.featured ? metaChip("Featured", "subtopic-chip paper-featured-chip") : "",
-  ],
+  metaChips: (paper, markdownText) => {
+    const minutes = calculateReadingTime(markdownText);
+    const items = [
+      metaChip(`${escapeHtml(paper.venue)} · ${paper.year}`),
+      metaChip(escapeHtml(paper.difficulty)),
+      metaChip(`${minutes} min read`),
+      ...(Array.isArray(paper.tags)
+        ? paper.tags.map((tag) => metaChip(escapeHtml(tag), "subtopic-chip"))
+        : []),
+      paper.updated ? metaChip(`Updated ${formatDate(paper.updated)}`) : "",
+      paper.featured ? metaChip("Featured", "paper-featured-chip") : "",
+    ];
+    if (isRead(paper.id)) {
+      items.push(metaChip("✓ Read", "meta-status"));
+    }
+    return items;
+  },
   headerExtras: (paper) => {
     elements.authors.textContent = paper.authors.map((name) => escapeHtml(name)).join(", ");
     renderLinks(paper);

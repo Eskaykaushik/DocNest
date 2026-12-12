@@ -48,10 +48,76 @@ body.reader .markdown-content > h1:first-child + h2 {
 }
 
 .markdown-content h2 {
-  font-size: var(--text-3xl);
+  font-family: var(--heading-font);
+  font-size: clamp(22px, 2.5vw, 28px);
+  font-weight: 500;
   margin: var(--space-14) 0 var(--space-8);
   border-top: 1px solid var(--color-border);
   padding-top: 32px;
+}
+
+.markdown-content h2 .heading-anchor,
+.markdown-content h3 .heading-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: 8px;
+  vertical-align: middle;
+  color: var(--color-muted);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease),
+    background var(--duration-fast) var(--ease);
+}
+
+.markdown-content h2 .heading-anchor svg,
+.markdown-content h3 .heading-anchor svg {
+  width: 14px;
+  height: 14px;
+}
+
+.markdown-content h2:hover .heading-anchor,
+.markdown-content h3:hover .heading-anchor,
+.markdown-content h2 .heading-anchor:focus-visible,
+.markdown-content h3 .heading-anchor:focus-visible,
+.markdown-content h2 .heading-anchor.copied,
+.markdown-content h3 .heading-anchor.copied {
+  opacity: 1;
+}
+
+.markdown-content .heading-anchor:hover {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.markdown-content .heading-anchor.copied {
+  color: var(--color-success);
+}
+
+.markdown-content .heading-anchor.copied::after {
+  content: "Copied";
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-success);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .markdown-content h2:first-of-type {

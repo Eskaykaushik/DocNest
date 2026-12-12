@@ -7,11 +7,13 @@
 import {
   formatDate,
   escapeHtml,
+  calculateReadingTime,
 } from "./utils.js";
 import { ContentPageController, metaChip } from "./content-page.js";
 import { initDeckButton } from "./deck.js";
 import { initMath } from "./markdown.js";
 import { buildSidebar, initSidebarDrawer } from "./sidebar.js";
+import { getState, isRead } from "./progress.js";
 import { createSearch } from "./search.js";
 
 const deckButton = document.getElementById("deck-btn");
@@ -45,13 +47,22 @@ const page = new ContentPageController({
     / <span class="accent">${escapeHtml(tutorial.title)}</span>
   `,
   metaChips: (tutorial, markdownText) => {
-    const wordCount = markdownText.trim().split(/\s+/).filter(Boolean).length;
-    return [
+    const minutes = calculateReadingTime(markdownText);
+    const state = getState();
+    const quizPassed = Boolean(state.perfect?.[tutorial.id]);
+    const completed = isRead(tutorial.id);
+    const items = [
       metaChip(escapeHtml(tutorial.difficulty)),
-      metaChip(`${wordCount.toLocaleString()} words`),
+      metaChip(`${minutes} min read`),
       tutorial.subtopic ? metaChip(escapeHtml(tutorial.subtopic), "subtopic-chip") : "",
       tutorial.updated ? metaChip(`Updated ${formatDate(tutorial.updated)}`) : "",
     ];
+    if (quizPassed) {
+      items.push(metaChip("✓ Quiz passed", "meta-status"));
+    } else if (completed) {
+      items.push(metaChip("✓ Read", "meta-status"));
+    }
+    return items;
   },
   headerExtras: (tutorial, markdownText) => {
     if (!deckButton || deckButton.dataset.bound === "true") return;

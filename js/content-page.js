@@ -33,6 +33,9 @@ export class ContentPageController {
     this.index = [];
     this.entry = null;
     this.currentIndex = -1;
+    this.totalMinutes = 0;
+    this.updateReadingProgress = null;
+    this.backToTopBtn = null;
   }
 
   get contentEl() {
@@ -43,6 +46,7 @@ export class ContentPageController {
     const id = getQueryParam(this.options.param || "id");
 
     this.initReadingProgress();
+    this.initBackToTop();
     this.options.prepare?.();
 
     if (!id) {
@@ -74,12 +78,14 @@ export class ContentPageController {
       const markdownText = await fetchText(entry.file);
       this.renderHeader(entry, markdownText);
       this.renderArticle(markdownText);
-      this.renderTableOfContents();
+      this.renderTableOfContents(markdownText);
+      this.addHeadingAnchors();
       this.enhanceArticle(entry);
       this.renderRelated(index, entry);
       this.renderFeedback(entry.id);
       this.renderPagination(index, currentIndex);
       this.observeActiveSection();
+      this.updateReadingProgress?.();
       this.attachCompletion(entry, markdownText);
     } catch (err) {
       this.renderMissing(err.message);
@@ -89,14 +95,25 @@ export class ContentPageController {
 
   initReadingProgress() {
     const bar = this.elements.progressBar;
-    if (!bar) return;
 
     const update = () => {
       const scrollable = document.documentElement;
       const max = scrollable.scrollHeight - window.innerHeight;
       const ratio = max > 0 ? Math.min(1, window.scrollY / max) : 0;
-      bar.style.width = `${ratio * 100}%`;
+      if (bar) bar.style.width = `${ratio * 100}%`;
+
+      if (this.backToTopBtn) {
+        this.backToTopBtn.classList.toggle("visible", window.scrollY > 480);
+      }
+
+      const remainingEl = this.elements.toc?.querySelector("#toc-remaining");
+      if (remainingEl && this.totalMinutes > 0) {
+        const minsLeft = Math.max(1, Math.ceil(this.totalMinutes * (1 - ratio)));
+        remainingEl.textContent = ratio >= 0.96 ? "Done" : `~${minsLeft} min left`;
+      }
     };
+
+    this.updateReadingProgress = update;
 
     let ticking = false;
     window.addEventListener(
@@ -115,8 +132,31 @@ export class ContentPageController {
     update();
   }
 
+  initBackToTop() {
+    if (this.backToTopBtn || document.querySelector(".back-to-top")) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "back-to-top";
+    btn.setAttribute("aria-label", "Back to top");
+    btn.innerHTML = `
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" />
+      </svg>
+      <span>Top</span>
+    `;
+    btn.addEventListener("click", () => {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+    });
+
+    document.body.appendChild(btn);
+    this.backToTopBtn = btn;
+  }
+
   renderHeader(entry, markdownText) {
-    const { breadcrumb, metaChips, headerExtras, feedback } = this.options;
+    const { breadcrumb, metaChips, headerExtras } = this.options;
+    const feedback = this.elements.feedback || this.options.feedback;
     this.elements.breadcrumb.innerHTML = breadcrumb(entry);
     this.elements.title.textContent = entry.title;
     this.elements.metaRow.innerHTML = (metaChips?.(entry, markdownText) || []).join("");
@@ -128,11 +168,13 @@ export class ContentPageController {
     this.contentEl.innerHTML = renderMarkdown(markdownText);
   }
 
-  renderTableOfContents() {
+  renderTableOfContents(markdownText = "") {
+    const tocEl = this.elements.toc;
     const headings = this.contentEl.querySelectorAll("h2, h3");
+    this.totalMinutes = markdownText ? calculateReadingTime(markdownText) : 0;
 
     if (headings.length === 0) {
-      this.elements.toc.innerHTML = "";
+      tocEl.innerHTML = "";
       return;
     }
 
@@ -145,10 +187,67 @@ export class ContentPageController {
       })
       .join("");
 
-    this.elements.toc.innerHTML = `
-      <p class="toc-label">On this page</p>
-      <ul class="toc-list">${items}</ul>
+    const remainingHtml =
+      this.totalMinutes > 0
+        ? `<span class="toc-remaining" id="toc-remaining">~${this.totalMinutes} min left</span>`
+        : "";
+
+    tocEl.innerHTML = `
+      <div class="toc-header">
+        <button type="button" class="toc-toggle" aria-expanded="false" aria-controls="toc-list">
+          <span class="toc-label">On this page</span>
+          <span class="toc-toggle-meta">
+            ${remainingHtml}
+            <svg class="toc-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        </button>
+      </div>
+      <ul class="toc-list" id="toc-list">${items}</ul>
     `;
+
+    const toggle = tocEl.querySelector(".toc-toggle");
+    const list = tocEl.querySelector(".toc-list");
+    if (toggle && list) {
+      toggle.addEventListener("click", () => {
+        if (!window.matchMedia("(max-width: 900px)").matches) return;
+        const isOpen = tocEl.classList.toggle("is-open");
+        toggle.setAttribute("aria-expanded", String(isOpen));
+      });
+      list.addEventListener("click", (event) => {
+        if (event.target.closest("a") && window.matchMedia("(max-width: 900px)").matches) {
+          tocEl.classList.remove("is-open");
+          toggle.setAttribute("aria-expanded", "false");
+        }
+      });
+    }
+  }
+
+  addHeadingAnchors() {
+    const headings = this.contentEl.querySelectorAll("h2[id], h3[id]");
+    headings.forEach((heading) => {
+      if (heading.closest(".worked-example, .challenge-card, .quiz-card, .playground-card")) {
+        return;
+      }
+      if (heading.querySelector(".heading-anchor")) return;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "heading-anchor";
+      btn.setAttribute("aria-label", `Copy link to ${heading.textContent?.trim() || "section"}`);
+      btn.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3L4.5 13M11.5 3L10 13M2.5 6h11M2 10h11" stroke-linecap="round"/></svg>`;
+      btn.addEventListener("click", (event) => {
+        event.preventDefault();
+        const url = `${window.location.href.split("#")[0]}#${heading.id}`;
+        history.replaceState(null, "", `#${heading.id}`);
+        navigator.clipboard?.writeText(url).catch(() => {});
+        btn.classList.add("copied");
+        clearTimeout(btn._copyTimer);
+        btn._copyTimer = setTimeout(() => btn.classList.remove("copied"), 1400);
+      });
+      heading.appendChild(btn);
+    });
   }
 
   enhanceArticle(entry) {
@@ -236,7 +335,7 @@ export class ContentPageController {
   }
 
   renderFeedback(id) {
-    const widget = this.options.feedback;
+    const widget = this.elements.feedback || this.options.feedback;
     if (!widget) return;
 
     const storageKey = `docnest.feedback.${id}`;
@@ -270,10 +369,12 @@ export class ContentPageController {
 
   renderMissing(message) {
     const missing = this.options.missing;
+    const feedback = this.elements.feedback || this.options.feedback;
     this.elements.title.textContent = missing.title;
     this.elements.breadcrumb.textContent = missing.breadcrumb;
     this.elements.metaRow.innerHTML = "";
     this.elements.toc.innerHTML = "";
+    if (feedback) feedback.hidden = true;
     missing.reset?.(this);
     this.contentEl.innerHTML = `
       <div class="empty-state">
