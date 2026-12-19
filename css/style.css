@@ -497,28 +497,30 @@ button {
 .brand-wordmark {
   display: flex;
   align-items: center;
-  gap: var(--space-5);
+  gap: var(--space-4);
   font-weight: 600;
   font-size: var(--text-xl);
   letter-spacing: -0.01em;
 }
 
 .brand-mark {
-  width: 30px;
-  height: 30px;
-  padding: 3px;
-  border: none;
-  border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-strong));
+  width: 36px;
+  height: 36px;
+  padding: 1px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-mono);
   font-size: var(--text-md);
   font-weight: 700;
-  color: var(--color-bg);
+  color: var(--color-accent);
+  filter: drop-shadow(0 0 8px var(--color-accent-soft));
   transition: transform var(--duration-fast) var(--ease),
-    box-shadow var(--duration-fast) var(--ease),
+    filter var(--duration-fast) var(--ease),
+    border-color var(--duration-fast) var(--ease),
     background var(--duration-fast) var(--ease),
     color var(--duration-fast) var(--ease);
 }
@@ -529,8 +531,10 @@ button {
 }
 
 .brand-mark:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-glow);
+  transform: translateY(-1px) scale(1.04);
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-border);
+  filter: drop-shadow(0 0 10px var(--color-accent-glow));
 }
 
 .brand-mark:focus-visible {
@@ -539,10 +543,10 @@ button {
 }
 
 .brand-mark[aria-expanded="true"] {
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-md);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  border-color: var(--color-accent-border-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .nav-actions {

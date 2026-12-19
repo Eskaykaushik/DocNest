@@ -3298,6 +3298,160 @@ body.home .masthead {
   padding: var(--page-pad-top) var(--space-10) var(--space-6);
 }
 
+.masthead-kicker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-5);
+  margin: 0 0 var(--space-4);
+}
+
+.masthead-kicker .masthead-eyebrow {
+  margin: 0;
+  transition: opacity var(--duration-fast) var(--ease);
+}
+
+.masthead-kicker.is-thinking .masthead-eyebrow {
+  opacity: 0.14;
+}
+
+.hero-owl-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 42px;
+  color: var(--color-accent);
+  cursor: pointer;
+  border-radius: var(--radius-pill);
+  filter: drop-shadow(0 0 12px var(--color-accent-soft));
+  transition: transform var(--duration-fast) var(--ease),
+    filter var(--duration-fast) var(--ease);
+}
+
+.hero-owl-wrap:hover,
+.hero-owl-wrap:focus-visible {
+  transform: scale(1.06);
+  filter: drop-shadow(0 0 14px var(--color-accent-glow));
+}
+
+.hero-owl {
+  width: 44px;
+  height: 42px;
+  animation: owl-float 4s ease-in-out infinite;
+}
+
+.hero-owl-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: owl-blink 5.2s ease-in-out infinite;
+}
+
+.hero-thought {
+  position: absolute;
+  left: 64px;
+  top: 50%;
+  z-index: 25;
+  width: max-content;
+  max-width: min(410px, calc(100vw - 112px));
+  padding: 10px 15px;
+  border-radius: 18px 18px 18px 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-accent-border);
+  box-shadow: var(--shadow-md);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(calc(-50% + 4px)) scale(0.95);
+  transform-origin: left center;
+  transition: opacity 200ms var(--ease-out-smooth),
+    transform 220ms var(--ease-out-smooth);
+}
+
+/* Ascending cloud puff dots connecting the owl to the thought bubble */
+.hero-thought::before,
+.hero-thought::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  border-radius: 50%;
+  background: var(--color-surface);
+  border: 1px solid var(--color-accent-border);
+  box-shadow: var(--shadow-sm);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 180ms var(--ease), transform 220ms var(--ease-out-smooth);
+}
+
+.hero-thought::before {
+  left: -18px;
+  width: 6px;
+  height: 6px;
+  margin-top: -1px;
+}
+
+.hero-thought::after {
+  left: -10px;
+  width: 10px;
+  height: 10px;
+  margin-top: -6px;
+  transition-delay: 50ms;
+}
+
+.masthead-kicker.is-thinking .hero-thought {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(-50%) scale(1);
+}
+
+.masthead-kicker.is-thinking .hero-thought::before,
+.masthead-kicker.is-thinking .hero-thought::after {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.hero-thought-quote {
+  display: block;
+  font-family: var(--heading-font);
+  font-style: italic;
+  font-size: var(--text-base);
+  color: var(--color-text);
+}
+
+.masthead-kicker.is-annoyed .hero-owl-wrap {
+  color: var(--color-warning);
+  animation: hero-owl-irked 320ms var(--ease);
+}
+
+.masthead-kicker.is-annoyed .hero-thought,
+.masthead-kicker.is-annoyed .hero-thought::before,
+.masthead-kicker.is-annoyed .hero-thought::after {
+  border-color: var(--color-warning-border);
+}
+
+.masthead-kicker.is-annoyed .hero-thought-quote {
+  font-style: normal;
+  font-weight: 500;
+}
+
+@keyframes hero-owl-irked {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-9deg) scale(1.06);
+  }
+  55% {
+    transform: rotate(8deg) scale(1.06);
+  }
+  80% {
+    transform: rotate(-4deg);
+  }
+}
+
 .masthead-eyebrow {
   margin: 0 0 var(--space-5);
 }
@@ -3871,7 +4025,9 @@ body.home .masthead {
 .brand-mark svg circle[stroke="none"],
 .chat-launcher-open circle[stroke="none"],
 .chat-owl .owl-pupil-l,
-.chat-owl .owl-pupil-r {
+.chat-owl .owl-pupil-r,
+.hero-owl .owl-pupil-l,
+.hero-owl .owl-pupil-r {
   transition: translate 95ms linear;
 }
 
@@ -3881,7 +4037,9 @@ body.home .masthead {
   .module-row,
   .module-leader,
   .topic-chip,
-  .index-row {
+  .index-row,
+  .hero-owl,
+  .hero-owl-eye {
     animation: none;
     opacity: 1;
     transform: none;

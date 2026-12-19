@@ -24,6 +24,25 @@ const SEARCH_HINTS = [
   "Search tutorials…",
 ];
 
+const OWL_WISDOM = [
+  "All models are wrong, but some are useful.",
+  "Computers are useless. They can only give you answers.",
+  "Prediction is very difficult, especially about the future.",
+  "Experience is simply the name we give our mistakes.",
+  "Judge a man by his questions rather than his answers.",
+  "The best way to predict the future is to invent it.",
+  "I never let my schooling interfere with my education.",
+  "It's easier to ask forgiveness than it is to get permission.",
+];
+
+const OWL_SNARK = [
+  "Stop poking me. Read something.",
+  "Five clicks. Wrong bird. Back off.",
+  "Not a doorbell. Go study.",
+  "My patience has a smaller context window than you.",
+  "Quit tapping. Open a tutorial.",
+];
+
 const state = {
   tutorials: [],
   tracks: [],
@@ -34,6 +53,7 @@ const search = createSearch();
 
 init();
 initHeroTextEffects();
+initHeroOwlThought();
 
 async function init() {
   try {
@@ -148,6 +168,83 @@ function moduleRow({ href, name, count = "", hasProgress = false, index = 0 }) {
       <span class="module-arrow" aria-hidden="true">→</span>
     </a>
   `;
+}
+
+function initHeroOwlThought() {
+  const trigger = document.querySelector(".hero-owl-wrap");
+  const kicker = document.querySelector(".masthead-kicker");
+  const thought = document.getElementById("hero-owl-thought");
+  if (!trigger || !kicker || !thought) return;
+
+  const quoteEl = thought.querySelector(".hero-thought-quote");
+  let lastIndex = -1;
+  let snarkIndex = -1;
+  let consecutiveClicks = 0;
+  let hideTimer = null;
+  let resetTimer = null;
+
+  const pickWisdom = () => {
+    let idx = Math.floor(Math.random() * OWL_WISDOM.length);
+    if (idx === lastIndex) idx = (idx + 1) % OWL_WISDOM.length;
+    lastIndex = idx;
+    kicker.classList.remove("is-annoyed");
+    if (quoteEl) quoteEl.textContent = `“${OWL_WISDOM[idx]}”`;
+  };
+
+  const pickSnark = () => {
+    let idx = Math.floor(Math.random() * OWL_SNARK.length);
+    if (idx === snarkIndex) idx = (idx + 1) % OWL_SNARK.length;
+    snarkIndex = idx;
+    kicker.classList.remove("is-annoyed");
+    void kicker.offsetWidth;
+    kicker.classList.add("is-annoyed");
+    if (quoteEl) quoteEl.textContent = OWL_SNARK[idx];
+  };
+
+  const show = (refresh = true) => {
+    clearTimeout(hideTimer);
+    if (refresh || !kicker.classList.contains("is-thinking")) pickWisdom();
+    kicker.classList.add("is-thinking");
+  };
+
+  const hideSoon = () => {
+    clearTimeout(hideTimer);
+    clearTimeout(resetTimer);
+    hideTimer = setTimeout(() => {
+      kicker.classList.remove("is-thinking", "is-annoyed");
+      consecutiveClicks = 0;
+    }, 160);
+  };
+
+  const handlePoke = () => {
+    clearTimeout(hideTimer);
+    clearTimeout(resetTimer);
+    consecutiveClicks += 1;
+    resetTimer = setTimeout(() => {
+      consecutiveClicks = 0;
+    }, 4500);
+
+    kicker.classList.add("is-thinking");
+    if (consecutiveClicks >= 5) {
+      pickSnark();
+    } else {
+      pickWisdom();
+    }
+  };
+
+  trigger.addEventListener("pointerenter", () => show(true));
+  trigger.addEventListener("pointerleave", hideSoon);
+  thought.addEventListener("pointerenter", () => clearTimeout(hideTimer));
+  thought.addEventListener("pointerleave", hideSoon);
+  trigger.addEventListener("focus", () => show(true));
+  trigger.addEventListener("blur", hideSoon);
+  trigger.addEventListener("click", handlePoke);
+  trigger.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      handlePoke();
+    }
+  });
 }
 
 function initHeroTextEffects() {

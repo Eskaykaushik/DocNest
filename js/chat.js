@@ -740,31 +740,33 @@ function hideBadge() {
 function owlSvgMarkup(extraClass = "") {
   const classes = extraClass ? `chat-owl ${extraClass}` : "chat-owl";
   return `
-      <svg class="${classes}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path class="owl-body" d="M5.6 7.1C3.3 9 2.7 11.4 2.9 13.7c.4 4.3 4.2 7 9.1 7s8.7-2.7 9.1-7c.2-2.3-.4-4.7-2.7-6.6l2.1-4.4-5.7 2.7a10.4 10.4 0 0 0-5.6 0L3.5 2.7z" fill="currentColor" fill-opacity=".14"/>
-        <path class="owl-brow owl-brow-l" d="M5.5 7.9c1.5-1.1 3.3-1.1 4.8-.1"/>
-        <path class="owl-brow owl-brow-r" d="M18.5 7.9c-1.5-1.1-3.3-1.1-4.8-.1"/>
+      <svg class="${classes}" viewBox="2 1.5 20 21" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path class="owl-body" d="M7.2 4.7C6.1 3.2 5.4 3.6 5.8 5.8 5.0 7.5 4.7 9.9 4.9 12.6 5.2 17.0 8.0 19.7 12 19.7c4.0 0 6.8-2.7 7.1-7.1.2-2.7-.1-5.1-.9-6.8.4-2.2-.3-2.6-1.4-1.1-1.4-.7-3-.9-4.8-.9-1.8 0-3.4.2-4.8.9Z" fill="currentColor" fill-opacity=".14"/>
+        <path class="owl-wing owl-wing-l" d="M5.1 11.4c-1.3 1.7-1.1 4.7 1.2 6.2"/>
+        <path class="owl-wing owl-wing-r" d="M18.9 11.4c1.3 1.7 1.1 4.7-1.2 6.2"/>
+        <path d="M9.6 16.4c1.5.9 3.3.9 4.8 0" opacity=".7"/>
+        <path d="M8.8 21.1 9.6 19.7l.8 1.4M13.6 21.1l.8-1.4.8 1.4"/>
+        <path class="owl-brow owl-brow-l" d="M6.7 6.9c1.5-.8 3.1-.5 4.3.5"/>
+        <path class="owl-brow owl-brow-r" d="M17.3 6.9c-1.5-.8-3.1-.5-4.3.5"/>
         <g class="owl-eye owl-eye-l">
-          <circle cx="8.1" cy="11.6" r="3.1"/>
+          <circle cx="9.1" cy="9.6" r="2.6"/>
           <g class="owl-pupil owl-pupil-l">
-            <circle cx="8.4" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
-            <circle cx="8.9" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+            <circle cx="9.3" cy="9.7" r="1.2" fill="currentColor" stroke="none"/>
+            <circle cx="9.8" cy="9.1" r=".42" fill="#fff" fill-opacity=".9" stroke="none"/>
           </g>
-          <path class="owl-lid owl-lid-l" d="M5.3 11.1c1.7 1.3 3.9 1.3 5.6 0"/>
+          <path class="owl-lid owl-lid-l" d="M6.7 9.4c1.5 1.1 3.3 1.1 4.8 0"/>
         </g>
         <g class="owl-eye owl-eye-r">
-          <circle cx="15.9" cy="11.6" r="3.1"/>
+          <circle cx="14.9" cy="9.6" r="2.6"/>
           <g class="owl-pupil owl-pupil-r">
-            <circle cx="16.2" cy="11.8" r="1.4" fill="currentColor" stroke="none"/>
-            <circle cx="16.7" cy="11.2" r=".45" fill="#fff" fill-opacity=".85" stroke="none"/>
+            <circle cx="15.1" cy="9.7" r="1.2" fill="currentColor" stroke="none"/>
+            <circle cx="15.6" cy="9.1" r=".42" fill="#fff" fill-opacity=".9" stroke="none"/>
           </g>
-          <path class="owl-lid owl-lid-r" d="M13.1 11.1c1.7 1.3 3.9 1.3 5.6 0"/>
+          <path class="owl-lid owl-lid-r" d="M12.5 9.4c1.5 1.1 3.3 1.1 4.8 0"/>
         </g>
-        <path class="owl-beak" d="M10.7 14.2 12 16.5l1.3-2.3z" fill="currentColor"/>
-        <path class="owl-wing owl-wing-l" d="M3.4 14.4c-1.3 1.2-1.3 3.1-.1 4.4"/>
-        <path class="owl-wing owl-wing-r" d="M20.6 14.4c1.3 1.2 1.3 3.1.1 4.4"/>
+        <path class="owl-beak" d="M11.1 11.4 12 13.1l.9-1.7a1.5 1.5 0 0 0-1.8 0Z" fill="currentColor"/>
         <g class="owl-sparkles">
-          <path d="M2 5.4v2M1 6.4h2M22 5.4v2M21 6.4h2M12 1.2v1.8M11.1 2.1h1.8"/>
+          <path d="M2.8 5.2v1.8M1.9 6.1h1.8M21.2 5.2v1.8M20.3 6.1h1.8M12 1.8v1.4M11.3 2.5h1.4"/>
         </g>
       </svg>`;
 }

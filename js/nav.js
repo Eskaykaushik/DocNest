@@ -119,7 +119,7 @@ function initOwlGaze() {
 
   const update = () => {
     rafId = 0;
-    const svgs = document.querySelectorAll(".brand-mark svg, .chat-launcher-open, .chat-owl");
+    const svgs = document.querySelectorAll(".brand-mark svg, .chat-launcher-open, .chat-owl, .hero-owl");
     svgs.forEach((svg) => {
       const rect = svg.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -133,8 +133,8 @@ function initOwlGaze() {
         const vy = targetY - cy;
         const dist = Math.hypot(vx, vy) || 1;
         const pull = Math.min(1, dist / 240);
-        dx = (vx / dist) * 1.45 * pull;
-        dy = (vy / dist) * 1.05 * pull;
+        dx = (vx / dist) * 1.1 * pull;
+        dy = (vy / dist) * 0.9 * pull;
       }
 
       const grouped = svg.querySelectorAll(".owl-pupil-l, .owl-pupil-r");
