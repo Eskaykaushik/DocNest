@@ -506,6 +506,7 @@ button {
 .brand-mark {
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
   padding: 1px;
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
@@ -1565,6 +1566,21 @@ button {
   .navbar-inner {
     gap: var(--space-5);
     padding: 0 var(--space-8);
+  }
+
+  .navbar-brand-group {
+    gap: var(--space-4);
+  }
+
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+  }
+
+  .brand,
+  .brand-wordmark {
+    font-size: var(--text-lg);
+    gap: var(--space-3);
   }
 
   .nav-actions {

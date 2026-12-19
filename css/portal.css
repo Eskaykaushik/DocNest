@@ -3341,6 +3341,87 @@ body.home .masthead {
   animation: owl-float 4s ease-in-out infinite;
 }
 
+.hero-owl .owl-head,
+.hero-owl .owl-head-face,
+.hero-owl .owl-head-back {
+  transform-box: fill-box;
+  transform-origin: center 58%;
+}
+
+.hero-owl .owl-head-back {
+  opacity: 0;
+}
+
+.masthead-kicker.is-turning-270 .hero-owl .owl-head {
+  animation: owl-head-270-sweep 1350ms cubic-bezier(0.45, 0.05, 0.55, 0.95) 1;
+}
+
+.masthead-kicker.is-turning-270 .hero-owl .owl-head-face {
+  animation: owl-face-hide 1350ms linear 1;
+}
+
+.masthead-kicker.is-turning-270 .hero-owl .owl-head-back {
+  animation: owl-back-show 1350ms linear 1;
+}
+
+@keyframes owl-head-270-sweep {
+  0% {
+    transform: translateX(0) scaleX(1) rotate(0deg);
+  }
+  15% {
+    transform: translateX(1.1px) scaleX(0.62) rotate(11deg);
+  }
+  24% {
+    transform: translateX(1.3px) scaleX(0.08) rotate(15deg);
+  }
+  40% {
+    transform: translateX(0) scaleX(-0.96) rotate(4deg);
+  }
+  56% {
+    transform: translateX(-1.3px) scaleX(-0.66) rotate(-18deg);
+  }
+  66% {
+    transform: translateX(-1.2px) scaleX(0.08) rotate(-15deg);
+  }
+  78%,
+  88% {
+    transform: translateX(-0.5px) scaleX(0.94) rotate(-12deg);
+  }
+  100% {
+    transform: translateX(0) scaleX(1) rotate(0deg);
+  }
+}
+
+@keyframes owl-face-hide {
+  0%,
+  22% {
+    opacity: 1;
+  }
+  25%,
+  64% {
+    opacity: 0;
+  }
+  67%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes owl-back-show {
+  0%,
+  22% {
+    opacity: 0;
+  }
+  25%,
+  64% {
+    opacity: 1;
+  }
+  67%,
+  100% {
+    opacity: 0;
+  }
+}
+
 .hero-owl-eye {
   transform-box: fill-box;
   transform-origin: center;
@@ -3961,6 +4042,17 @@ body.home .masthead {
     padding: var(--space-14) var(--space-9) 0;
   }
 
+  .hero-owl-wrap,
+  .hero-owl {
+    width: 36px;
+    height: 34px;
+  }
+
+  .hero-thought {
+    left: 48px;
+    max-width: min(280px, calc(100vw - 88px));
+  }
+
   .masthead-title {
     font-size: var(--text-4xl);
   }
@@ -4039,11 +4131,23 @@ body.home .masthead {
   .topic-chip,
   .index-row,
   .hero-owl,
-  .hero-owl-eye {
+  .hero-owl-eye,
+  .masthead-kicker.is-annoyed .hero-owl-wrap {
     animation: none;
     opacity: 1;
     transform: none;
     stroke-dashoffset: 0;
+  }
+
+  .masthead-kicker.is-turning-270 .owl-head,
+  .masthead-kicker.is-turning-270 .owl-head-face,
+  .masthead-kicker.is-turning-270 .owl-head-back {
+    animation: none;
+    transform: none;
+  }
+
+  .hero-owl .owl-head-back {
+    opacity: 0;
   }
 
   .module-leader {

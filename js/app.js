@@ -182,6 +182,37 @@ function initHeroOwlThought() {
   let consecutiveClicks = 0;
   let hideTimer = null;
   let resetTimer = null;
+  let idleSweepTimer = null;
+
+  const trigger270Sweep = () => {
+    if (REDUCED_MOTION.matches) return;
+    kicker.classList.remove("is-turning-270");
+    void kicker.offsetWidth;
+    kicker.classList.add("is-turning-270");
+  };
+
+  const headEl = kicker.querySelector(".owl-head");
+  headEl?.addEventListener("animationend", (event) => {
+    if (event.animationName === "owl-head-270-sweep") {
+      kicker.classList.remove("is-turning-270");
+    }
+  });
+
+  const scheduleIdleSweep = () => {
+    clearTimeout(idleSweepTimer);
+    if (REDUCED_MOTION.matches || document.hidden) return;
+    idleSweepTimer = setTimeout(() => {
+      if (!document.hidden && !kicker.classList.contains("is-thinking")) {
+        trigger270Sweep();
+      }
+      scheduleIdleSweep();
+    }, 24000 + Math.random() * 28000);
+  };
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearTimeout(idleSweepTimer);
+    else scheduleIdleSweep();
+  });
 
   const pickWisdom = () => {
     let idx = Math.floor(Math.random() * OWL_WISDOM.length);
@@ -198,8 +229,11 @@ function initHeroOwlThought() {
     kicker.classList.remove("is-annoyed");
     void kicker.offsetWidth;
     kicker.classList.add("is-annoyed");
+    trigger270Sweep();
     if (quoteEl) quoteEl.textContent = OWL_SNARK[idx];
   };
+
+  scheduleIdleSweep();
 
   const show = (refresh = true) => {
     clearTimeout(hideTimer);
