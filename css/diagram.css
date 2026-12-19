@@ -58,8 +58,16 @@
 }
 
 .mermaid-diagram g.node .label-container {
+  fill: var(--color-surface) !important;
+  stroke: var(--color-border) !important;
   stroke-width: var(--diagram-node-stroke) !important;
   transition: stroke var(--diagram-fade) var(--ease), fill var(--diagram-fade) var(--ease);
+}
+
+.mermaid-diagram g.node .nodeLabel,
+.mermaid-diagram g.node text {
+  color: var(--color-text) !important;
+  fill: var(--color-text) !important;
 }
 
 .mermaid-diagram g.node:hover .label-container {
@@ -67,8 +75,21 @@
 }
 
 .mermaid-diagram path.flowchart-link {
+  stroke: var(--color-accent-border-strong) !important;
   stroke-width: var(--diagram-edge-stroke) !important;
   stroke-linecap: round;
+}
+
+.mermaid-diagram marker path {
+  fill: var(--color-accent) !important;
+  stroke: var(--color-accent) !important;
+}
+
+.mermaid-diagram .edgeLabel,
+.mermaid-diagram .edgeLabel p,
+.mermaid-diagram .edgeLabel span {
+  background-color: var(--color-bg) !important;
+  color: var(--color-text) !important;
 }
 
 .mermaid-diagram g.node:focus {

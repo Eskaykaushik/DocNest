@@ -188,6 +188,71 @@ async function render(figures, container) {
   }
 
   initDiagramInteractions(container);
+  initDiagramDraw(container);
+}
+
+function initDiagramDraw(container = document) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const figures = Array.from(container.querySelectorAll(SELECTOR));
+  if (!figures.length || !("IntersectionObserver" in window)) return;
+
+  const animateFigure = (figure) => {
+    const svg = figure.querySelector("svg");
+    if (!svg || svg.dataset.drawn === "true") return;
+    svg.dataset.drawn = "true";
+
+    const paths = Array.from(svg.querySelectorAll("path.flowchart-link"));
+    const prepared = [];
+    paths.forEach((path, idx) => {
+      const dash = getComputedStyle(path).strokeDasharray;
+      if (dash && dash !== "none") return;
+      let length = 0;
+      try {
+        length = path.getTotalLength();
+      } catch {
+        return;
+      }
+      if (!length || !Number.isFinite(length)) return;
+      path.style.strokeDasharray = `${length}`;
+      path.style.strokeDashoffset = `${length}`;
+      path.style.transition = `stroke-dashoffset 520ms cubic-bezier(0.22, 1, 0.36, 1) ${Math.min(idx * 35, 280)}ms`;
+      prepared.push(path);
+    });
+
+    if (!prepared.length) return;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        prepared.forEach((path) => {
+          path.style.strokeDashoffset = "0";
+        });
+      });
+    });
+
+    setTimeout(() => {
+      prepared.forEach((path) => {
+        path.style.strokeDasharray = "";
+        path.style.strokeDashoffset = "";
+        path.style.transition = "";
+      });
+    }, 950);
+  };
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        observer.unobserve(entry.target);
+        animateFigure(entry.target);
+      });
+    },
+    { threshold: 0.12 },
+  );
+
+  figures.forEach((figure) => {
+    if (figure.querySelector("svg:not([data-drawn='true'])")) {
+      observer.observe(figure);
+    }
+  });
 }
 
 function roomForLabels(svg) {

@@ -166,9 +166,10 @@ function renderRow(paper, num = 1) {
   const venue = escapeHtml(paper.venue || "Paper");
   const readDone = isRead(paper.id);
   const authors = formatAuthors(paper.authors || []);
+  const stagger = Math.min(Math.max(0, num - 1), 12);
 
   return `
-    <a class="index-row paper-row${readDone ? " is-done" : ""}" href="paper.html?id=${encodeURIComponent(paper.id)}">
+    <a class="index-row paper-row${readDone ? " is-done" : ""}" href="paper.html?id=${encodeURIComponent(paper.id)}" style="--row-i:${stagger}">
       <span class="index-num">${idx}</span>
       <span class="index-title">${escapeHtml(paper.title)}${authors ? ` <span class="paper-row-authors">— ${escapeHtml(authors)}</span>` : ""}</span>
       <span class="index-leader" aria-hidden="true"></span>

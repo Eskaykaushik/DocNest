@@ -17,6 +17,14 @@ export function toPaperIndex(papers) {
 }
 
 export function createSearch({ onQueryChange = () => {} } = {}) {
+  const pulseHint = (targetInput) => {
+    const hint = targetInput?.parentElement?.querySelector(".kbd-hint");
+    if (!hint) return;
+    hint.classList.add("is-pressed");
+    clearTimeout(hint._pressTimer);
+    hint._pressTimer = setTimeout(() => hint.classList.remove("is-pressed"), 180);
+  };
+
   const input = document.getElementById("search-input");
   const wrap = document.getElementById("search-wrap");
   const dropdown = document.getElementById("search-dropdown");
@@ -35,6 +43,7 @@ export function createSearch({ onQueryChange = () => {} } = {}) {
           ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k")
         ) {
           event.preventDefault();
+          pulseHint(fallbackInput);
           fallbackInput.focus();
           fallbackInput.select();
         }
@@ -172,9 +181,11 @@ export function createSearch({ onQueryChange = () => {} } = {}) {
 
     if (event.key === "/") {
       event.preventDefault();
+      pulseHint(input);
       input.focus();
     } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
+      pulseHint(input);
       input.focus();
       input.select();
     }

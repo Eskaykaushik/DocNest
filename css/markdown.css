@@ -135,6 +135,22 @@ body.reader .markdown-content > h1:first-child + h2 {
   margin: var(--space-10) 0 var(--space-5);
 }
 
+.markdown-content h2:target,
+.markdown-content h3:target {
+  animation: target-heading-pulse 1100ms var(--ease-out-smooth);
+}
+
+@keyframes target-heading-pulse {
+  0% {
+    background: var(--color-accent-soft);
+    box-shadow: -8px 0 0 var(--color-accent);
+  }
+  100% {
+    background: transparent;
+    box-shadow: -8px 0 0 transparent;
+  }
+}
+
 /* Paragraphs & inline text ------------------------------------------------- */
 
 .markdown-content p {

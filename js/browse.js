@@ -278,8 +278,9 @@ function renderGrid(tutorials, start = 0) {
           : `${group.items.length} ${group.items.length === 1 ? "guide" : "guides"}`;
       const rowsHtml = group.items
         .map((item) => {
+          const rowIndex = running;
           running += 1;
-          return renderRow(item, running);
+          return renderRow(item, running, rowIndex);
         })
         .join("");
 
@@ -299,13 +300,14 @@ function renderGrid(tutorials, start = 0) {
     .join("");
 }
 
-function renderRow(tutorial, num = 1) {
+function renderRow(tutorial, num = 1, rowIndex = 0) {
   const idx = String(num).padStart(2, "0");
   const readDone = isRead(tutorial.id);
   const level = (tutorial.difficulty || "").toLowerCase();
+  const stagger = Math.min(rowIndex, 12);
 
   return `
-    <a class="index-row${readDone ? " is-done" : ""}" href="tutorial.html?id=${encodeURIComponent(tutorial.id)}">
+    <a class="index-row${readDone ? " is-done" : ""}" href="tutorial.html?id=${encodeURIComponent(tutorial.id)}" style="--row-i:${stagger}">
       <span class="index-num">${idx}</span>
       <span class="index-title">${escapeHtml(tutorial.title)}</span>
       <span class="index-leader" aria-hidden="true"></span>

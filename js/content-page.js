@@ -21,6 +21,19 @@ import { initQuizzes } from "./quiz.js";
 import { initWorkedExamples } from "./worked-example.js";
 import { initChallenges } from "./challenge.js";
 import { initPlaygrounds } from "./playground.js";
+import { registerWidget, initWidgets } from "./widget-kit.js";
+
+registerWidget({ name: "worked-examples", mount: ({ container }) => initWorkedExamples(container) });
+registerWidget({ name: "challenges", mount: ({ container }) => initChallenges(container) });
+registerWidget({ name: "playgrounds", mount: ({ container }) => initPlaygrounds(container) });
+registerWidget({ name: "diagrams", mount: ({ container }) => initDiagrams(container) });
+registerWidget({ name: "code-tabs", mount: ({ container }) => initCodeTabs(container) });
+registerWidget({ name: "copy-buttons", mount: ({ container }) => initCopyButtons(container) });
+registerWidget({ name: "code-flows", mount: ({ container }) => initCodeFlows(container) });
+registerWidget({
+  name: "quizzes",
+  mount: ({ container, onPerfect }) => initQuizzes(container, { onPerfect }),
+});
 
 export function metaChip(content, className = "") {
   return `<span class="meta-chip${className ? ` ${className}` : ""}">${content}</span>`;
@@ -251,14 +264,10 @@ export class ContentPageController {
   }
 
   enhanceArticle(entry) {
-    initWorkedExamples(this.contentEl);
-    initChallenges(this.contentEl);
-    initPlaygrounds(this.contentEl);
-    initDiagrams(this.contentEl);
-    initCodeTabs(this.contentEl);
-    initCopyButtons(this.contentEl);
-    initCodeFlows(this.contentEl);
-    initQuizzes(this.contentEl, { onPerfect: () => recordQuizPerfect(entry.id) });
+    initWidgets(this.contentEl, {
+      entry,
+      onPerfect: () => recordQuizPerfect(entry.id),
+    });
     this.options.enhance?.(this.contentEl, entry);
   }
 

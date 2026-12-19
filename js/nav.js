@@ -110,8 +110,81 @@ function initNavMenu() {
   });
 }
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initNavMenu);
-} else {
+function initOwlGaze() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  let targetX = null;
+  let targetY = null;
+  let rafId = 0;
+
+  const update = () => {
+    rafId = 0;
+    const svgs = document.querySelectorAll(".brand-mark svg, .chat-launcher-open, .chat-owl");
+    svgs.forEach((svg) => {
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+
+      let dx = 0;
+      let dy = 0;
+      if (targetX !== null && targetY !== null) {
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const vx = targetX - cx;
+        const vy = targetY - cy;
+        const dist = Math.hypot(vx, vy) || 1;
+        const pull = Math.min(1, dist / 240);
+        dx = (vx / dist) * 1.45 * pull;
+        dy = (vy / dist) * 1.05 * pull;
+      }
+
+      const grouped = svg.querySelectorAll(".owl-pupil-l, .owl-pupil-r");
+      const pupils = grouped.length
+        ? grouped
+        : svg.querySelectorAll('circle[stroke="none"]');
+      pupils.forEach((node) => {
+        node.style.translate = `${dx.toFixed(2)}px ${dy.toFixed(2)}px`;
+      });
+    });
+  };
+
+  const schedule = () => {
+    if (!rafId) rafId = requestAnimationFrame(update);
+  };
+
+  window.addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.pointerType && event.pointerType !== "mouse") return;
+      targetX = event.clientX;
+      targetY = event.clientY;
+      schedule();
+    },
+    { passive: true },
+  );
+
+  document.addEventListener("focusin", (event) => {
+    const searchEl = event.target.closest("#search-input, #browse-search-input, #papers-search-input");
+    if (!searchEl) return;
+    const rect = searchEl.getBoundingClientRect();
+    targetX = rect.left + Math.min(rect.width * 0.25, 90);
+    targetY = rect.top + rect.height / 2;
+    schedule();
+  });
+
+  document.addEventListener("mouseleave", () => {
+    targetX = null;
+    targetY = null;
+    schedule();
+  });
+}
+
+function initNav() {
   initNavMenu();
+  initOwlGaze();
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initNav);
+} else {
+  initNav();
 }

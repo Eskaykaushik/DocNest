@@ -13,6 +13,16 @@ const paperTopicsEl = document.getElementById("paper-topics");
 const continueModule = document.getElementById("continue-module");
 const continueListEl = document.getElementById("continue-list");
 const browseAllCount = document.getElementById("browse-all-count");
+const searchInputEl = document.getElementById("search-input");
+const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+const SEARCH_HINTS = [
+  "Search KV cache math…",
+  "Search Attention Is All You Need…",
+  "Search ontology & SHACL…",
+  "Search ASD-STE100 rules…",
+  "Search tutorials…",
+];
 
 const state = {
   tutorials: [],
@@ -23,6 +33,7 @@ const state = {
 const search = createSearch();
 
 init();
+initHeroTextEffects();
 
 async function init() {
   try {
@@ -52,7 +63,7 @@ function renderTracks(tracks, tutorials) {
 
   const readMap = getState().read || {};
   trackIndexEl.innerHTML = tracks
-    .map((track) => {
+    .map((track, index) => {
       const items = tutorials.filter((t) => t.category === track.name);
       const readCount = items.filter((t) => Boolean(readMap[t.id])).length;
       const countLabel =
@@ -62,6 +73,7 @@ function renderTracks(tracks, tutorials) {
         name: track.name,
         count: countLabel,
         hasProgress: readCount > 0,
+        index,
       });
     })
     .join("");
@@ -80,8 +92,8 @@ function renderPaperTopics(papers) {
   paperTopicsEl.innerHTML = [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(
-      ([tag, count]) => `
-        <a class="topic-chip" href="papers.html?tag=${encodeURIComponent(tag)}">
+      ([tag, count], idx) => `
+        <a class="topic-chip" href="papers.html?tag=${encodeURIComponent(tag)}" style="--chip-i:${idx}">
           ${escapeHtml(tag)}<span>${count}</span>
         </a>
       `
@@ -127,15 +139,126 @@ function renderContinue(tutorials, papers) {
   continueModule.hidden = false;
 }
 
-function moduleRow({ href, name, count = "", hasProgress = false }) {
+function moduleRow({ href, name, count = "", hasProgress = false, index = 0 }) {
   return `
-    <a class="module-row${hasProgress ? " has-progress" : ""}" href="${href}">
+    <a class="module-row${hasProgress ? " has-progress" : ""}" href="${href}" style="--row-i:${index}">
       <span class="module-name">${escapeHtml(name)}</span>
       <span class="module-leader" aria-hidden="true"></span>
       <span class="module-count">${escapeHtml(String(count))}</span>
       <span class="module-arrow" aria-hidden="true">→</span>
     </a>
   `;
+}
+
+function initHeroTextEffects() {
+  if (REDUCED_MOTION.matches) return;
+
+  const eyebrow = document.querySelector(".masthead-eyebrow");
+  if (eyebrow) decodeText(eyebrow, 280);
+
+  document.querySelectorAll(".module-title").forEach((heading, idx) => {
+    setTimeout(() => decodeText(heading, 220), 90 + idx * 60);
+  });
+
+  if (searchInputEl) initSearchHintCycle(searchInputEl);
+}
+
+function decodeText(el, duration = 260) {
+  const target = el.dataset.decodeTarget || el.textContent || "";
+  if (!target.trim()) return;
+  el.dataset.decodeTarget = target;
+
+  const glyphs = "01#/<>_+*:%";
+  const start = performance.now();
+
+  const tick = (now) => {
+    const progress = Math.min(1, (now - start) / duration);
+    const locked = Math.floor(progress * target.length);
+    let out = "";
+    for (let i = 0; i < target.length; i++) {
+      const ch = target[i];
+      if (i < locked || /\s|·/.test(ch)) {
+        out += ch;
+      } else {
+        out += glyphs[(i * 7 + Math.floor(now / 28)) % glyphs.length];
+      }
+    }
+    el.textContent = out;
+    if (progress < 1) {
+      requestAnimationFrame(tick);
+    } else {
+      el.textContent = target;
+    }
+  };
+
+  requestAnimationFrame(tick);
+}
+
+function initSearchHintCycle(input) {
+  const defaultPlaceholder = input.getAttribute("placeholder") || "Search tutorials…";
+  let hintIdx = 0;
+  let charIdx = defaultPlaceholder.length;
+  let erasing = true;
+  let timer = null;
+
+  const schedule = (delay) => {
+    clearTimeout(timer);
+    timer = setTimeout(step, delay);
+  };
+
+  const step = () => {
+    if (
+      REDUCED_MOTION.matches ||
+      document.hidden ||
+      document.activeElement === input ||
+      input.value
+    ) {
+      return;
+    }
+
+    const target = SEARCH_HINTS[hintIdx];
+    if (erasing) {
+      charIdx = Math.max(0, charIdx - 1);
+      input.placeholder = target.slice(0, charIdx);
+      if (charIdx === 0) {
+        erasing = false;
+        hintIdx = (hintIdx + 1) % SEARCH_HINTS.length;
+        schedule(240);
+      } else {
+        schedule(20);
+      }
+    } else {
+      charIdx = Math.min(target.length, charIdx + 1);
+      input.placeholder = target.slice(0, charIdx);
+      if (charIdx === target.length) {
+        erasing = true;
+        schedule(1900);
+      } else {
+        schedule(40);
+      }
+    }
+  };
+
+  input.addEventListener("focus", () => {
+    clearTimeout(timer);
+    input.placeholder = defaultPlaceholder;
+  });
+
+  input.addEventListener("blur", () => {
+    if (input.value) return;
+    hintIdx = 0;
+    charIdx = 0;
+    erasing = false;
+    schedule(700);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && document.activeElement !== input && !input.value) {
+      schedule(600);
+    }
+  });
+
+  schedule(1500);
 }
 
 function renderBrowseAll(count) {

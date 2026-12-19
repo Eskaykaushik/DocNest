@@ -1,8 +1,8 @@
-/* Appearance control — one popover for both axes: skin × theme.
-   js/theme.js sets the pre-paint attributes; this module owns the UI,
-   persistence, the diagram wobble filter, and reconciles the attributes with
-   the saved choice if the boot script was stale or blocked. Adding a skin or
-   theme = one entry below. */
+/* Appearance control + autonomous Shapeshifter.
+   The user picks only Dark or Light mode via a crisp toggle button.
+   Meanwhile the Shapeshifter smoothly drifts colors, subtle background tints,
+   surface motif opacity, and corner geometry over random short/average/long
+   intervals so transitions happen imperceptibly. */
 
 const SKIN_KEY = "docnest.skin";
 const THEME_KEY = "docnest.theme";
@@ -21,11 +21,20 @@ export const THEMES = [
   { id: "dark", label: "Dark" },
 ];
 
-let controlEl = null;
-let triggerBtn = null;
-let triggerLabelEl = null;
-let popoverEl = null;
+const MOODS = [
+  { name: "mint",   hue: 152, chroma: 0.125, bgHue: 162, bgChroma: 0.010, glowX: 44, radius: 1.0,  grid: 0.0   },
+  { name: "ash",    hue: 215, chroma: 0.016, bgHue: 225, bgChroma: 0.002, glowX: 56, radius: 0.65, grid: 0.025 },
+  { name: "cobalt", hue: 254, chroma: 0.120, bgHue: 262, bgChroma: 0.011, glowX: 60, radius: 1.05, grid: 0.0   },
+  { name: "rose",   hue: 345, chroma: 0.110, bgHue: 315, bgChroma: 0.008, glowX: 48, radius: 1.25, grid: 0.0   },
+  { name: "coral",  hue: 35,  chroma: 0.130, bgHue: 258, bgChroma: 0.009, glowX: 42, radius: 1.0,  grid: 0.0   },
+  { name: "moss",   hue: 92,  chroma: 0.105, bgHue: 185, bgChroma: 0.009, glowX: 52, radius: 0.8,  grid: 0.028 },
+  { name: "teal",   hue: 188, chroma: 0.112, bgHue: 202, bgChroma: 0.010, glowX: 58, radius: 1.15, grid: 0.018 },
+  { name: "plum",   hue: 295, chroma: 0.100, bgHue: 290, bgChroma: 0.009, glowX: 46, radius: 1.35, grid: 0.0   },
+];
+
+let toggleBtn = null;
 let observer = null;
+let shapeshiftStarted = false;
 
 export function getAppearance() {
   return { skin: resolveSkin(), theme: resolveTheme() };
@@ -55,32 +64,66 @@ function resolveTheme() {
   return DEFAULT_THEME;
 }
 
-export function setAppearance({ skin, theme } = {}, { persist = true } = {}) {
+export function setAppearance({ skin, theme } = {}, { persist = true, origin = null } = {}) {
   const current = getAppearance();
   const nextSkin = SKINS.some((item) => item.id === skin) ? skin : current.skin;
   const nextTheme = THEMES.some((item) => item.id === theme) ? theme : current.theme;
   const root = document.documentElement;
+  const changed = nextSkin !== current.skin || nextTheme !== current.theme;
 
-  root.dataset.skin = nextSkin;
-  root.dataset.theme = nextTheme;
+  const applyChanges = () => {
+    root.dataset.skin = nextSkin;
+    root.dataset.theme = nextTheme;
 
-  if (nextSkin === "doodle") ensureFilter();
+    if (nextSkin === "doodle") ensureFilter();
 
-  if (persist) {
-    try {
-      localStorage.setItem(SKIN_KEY, nextSkin);
-      localStorage.setItem(THEME_KEY, nextTheme);
-    } catch {
-      /* storage unavailable — the choice still applies for this session */
+    if (persist) {
+      try {
+        localStorage.setItem(SKIN_KEY, nextSkin);
+        localStorage.setItem(THEME_KEY, nextTheme);
+      } catch {
+        /* storage unavailable — the choice still applies for this session */
+      }
     }
+
+    syncControl();
+    document.dispatchEvent(
+      new CustomEvent("docnest:appearancechange", {
+        detail: { skin: nextSkin, theme: nextTheme },
+      }),
+    );
+  };
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (changed && origin && !reducedMotion && typeof document.startViewTransition === "function") {
+    root.classList.add("is-theme-transitioning");
+    const transition = document.startViewTransition(applyChanges);
+    transition.ready
+      .then(() => {
+        const endRadius = Math.hypot(
+          Math.max(origin.x, window.innerWidth - origin.x),
+          Math.max(origin.y, window.innerHeight - origin.y),
+        );
+        root.animate(
+          {
+            clipPath: [
+              `circle(0px at ${origin.x}px ${origin.y}px)`,
+              `circle(${endRadius}px at ${origin.x}px ${origin.y}px)`,
+            ],
+          },
+          {
+            duration: 440,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          },
+        );
+      })
+      .catch(() => {});
+    transition.finished.finally(() => root.classList.remove("is-theme-transitioning"));
+  } else {
+    applyChanges();
   }
 
-  syncControl();
-  document.dispatchEvent(
-    new CustomEvent("docnest:appearancechange", {
-      detail: { skin: nextSkin, theme: nextTheme },
-    }),
-  );
   return { skin: nextSkin, theme: nextTheme };
 }
 
@@ -96,115 +139,42 @@ function ensureFilter() {
   document.body.appendChild(svg);
 }
 
-function setOpen(open) {
-  if (!triggerBtn || !popoverEl) return;
-  triggerBtn.setAttribute("aria-expanded", String(open));
-  popoverEl.hidden = !open;
-}
-
-function buildControl() {
-  const control = document.createElement("span");
-  control.className = "appearance-control";
-
-  const trigger = document.createElement("button");
-  trigger.type = "button";
-  trigger.className = "appearance-trigger";
-  trigger.setAttribute("aria-label", "Appearance");
-  trigger.setAttribute("aria-haspopup", "true");
-  trigger.setAttribute("aria-expanded", "false");
-  trigger.innerHTML = `
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none" />
+function buildToggle() {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "theme-toggle";
+  button.setAttribute("aria-label", "Switch theme");
+  button.innerHTML = `
+    <svg data-theme-icon="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <g class="sun-path">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+      </g>
     </svg>
-    <span class="appearance-trigger-label"></span>
-    <span class="appearance-trigger-caret" aria-hidden="true"></span>
+    <svg data-theme-icon="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path class="moon-path" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+    </svg>
   `;
 
-  const popover = document.createElement("div");
-  popover.className = "appearance-popover";
-  popover.setAttribute("role", "dialog");
-  popover.setAttribute("aria-label", "Theme and skin settings");
-  popover.hidden = true;
-
-  const themeButtons = THEMES.map(
-    (t) => `
-      <button type="button" class="appearance-opt" data-set-theme="${t.id}" aria-pressed="false">
-        ${t.id === "light"
-          ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
-          : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'}
-        <span>${t.label}</span>
-      </button>
-    `
-  ).join("");
-
-  const skinButtons = SKINS.map(
-    (s) => `
-      <button type="button" class="appearance-opt" data-set-skin="${s.id}" aria-pressed="false">
-        <span class="appearance-swatch" data-skin="${s.id}" aria-hidden="true"></span>
-        <span>${s.label}</span>
-      </button>
-    `
-  ).join("");
-
-  popover.innerHTML = `
-    <div class="appearance-section">
-      <span class="appearance-section-label">Theme</span>
-      <div class="appearance-segmented">${themeButtons}</div>
-    </div>
-    <div class="appearance-section">
-      <span class="appearance-section-label">Skin</span>
-      <div class="appearance-segmented">${skinButtons}</div>
-    </div>
-  `;
-
-  trigger.addEventListener("click", (event) => {
-    event.stopPropagation();
-    setOpen(popover.hidden);
+  button.addEventListener("click", (event) => {
+    const next = getAppearance().theme === "dark" ? "light" : "dark";
+    const rect = button.getBoundingClientRect();
+    const origin = {
+      x: event.clientX || rect.left + rect.width / 2,
+      y: event.clientY || rect.top + rect.height / 2,
+    };
+    setAppearance({ theme: next }, { origin });
   });
 
-  popover.addEventListener("click", (event) => {
-    const themeBtn = event.target.closest("[data-set-theme]");
-    if (themeBtn) {
-      setAppearance({ theme: themeBtn.dataset.setTheme });
-      return;
-    }
-    const skinBtn = event.target.closest("[data-set-skin]");
-    if (skinBtn) {
-      setAppearance({ skin: skinBtn.dataset.setSkin });
-    }
-  });
-
-  document.addEventListener("click", (event) => {
-    if (!popover.hidden && !control.contains(event.target)) {
-      setOpen(false);
-    }
-  });
-
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !popover.hidden) {
-      setOpen(false);
-      trigger.focus();
-    }
-  });
-
-  control.append(trigger, popover);
-  return control;
+  return button;
 }
 
 function syncControl() {
-  if (!controlEl) return;
-  const { skin, theme } = getAppearance();
-  const skinLabel = SKINS.find((s) => s.id === skin)?.label || skin;
-  const themeLabel = THEMES.find((t) => t.id === theme)?.label || theme;
-  if (triggerLabelEl) triggerLabelEl.textContent = `${skinLabel} · ${themeLabel}`;
-
-  popoverEl?.querySelectorAll("[data-set-theme]").forEach((btn) => {
-    btn.setAttribute("aria-pressed", String(btn.dataset.setTheme === theme));
-  });
-  popoverEl?.querySelectorAll("[data-set-skin]").forEach((btn) => {
-    btn.setAttribute("aria-pressed", String(btn.dataset.setSkin === skin));
-  });
+  if (!toggleBtn) return;
+  const { theme } = getAppearance();
+  const isDark = theme === "dark";
+  toggleBtn.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+  toggleBtn.setAttribute("aria-pressed", String(isDark));
 }
 
 function watchRoot() {
@@ -216,8 +186,112 @@ function watchRoot() {
   });
 }
 
+function randomBetween(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+function shortestAngleDelta(from, to) {
+  return ((to - from + 540) % 360) - 180;
+}
+
+function pickRandomHoldDelay() {
+  const roll = Math.random();
+  if (roll < 0.22) return randomBetween(4500, 11000);   // quick unexpected shift
+  if (roll < 0.75) return randomBetween(18000, 42000);  // average calm drift
+  return randomBetween(60000, 110000);                  // long quiet settle
+}
+
+function initShapeshifter() {
+  if (shapeshiftStarted) return;
+  shapeshiftStarted = true;
+
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  if (reduced.matches) return;
+
+  const root = document.documentElement;
+  let currentIndex = 0; // Always starts on Black + Light Green ("mint")
+  const live = { ...MOODS[0] };
+  let holdTimer = null;
+  let morphRaf = 0;
+
+  const applyVars = (s) => {
+    root.style.setProperty("--dn-accent-hue", s.hue.toFixed(2));
+    root.style.setProperty("--dn-accent-chroma", s.chroma.toFixed(4));
+    root.style.setProperty("--dn-bg-hue", s.bgHue.toFixed(2));
+    root.style.setProperty("--dn-bg-chroma", s.bgChroma.toFixed(4));
+    root.style.setProperty("--dn-glow-x", `${s.glowX.toFixed(2)}%`);
+    root.style.setProperty("--dn-radius-scale", s.radius.toFixed(3));
+    root.style.setProperty("--dn-grid-alpha", s.grid.toFixed(4));
+  };
+
+  applyVars(live);
+
+  const scheduleNext = (delay = pickRandomHoldDelay()) => {
+    clearTimeout(holdTimer);
+    if (document.hidden || reduced.matches) return;
+    holdTimer = setTimeout(morphToRandomMood, delay);
+  };
+
+  const morphToRandomMood = () => {
+    if (document.hidden || reduced.matches) return;
+
+    let nextIndex = Math.floor(Math.random() * MOODS.length);
+    if (nextIndex === currentIndex) {
+      nextIndex = (nextIndex + 1 + Math.floor(Math.random() * (MOODS.length - 1))) % MOODS.length;
+    }
+    currentIndex = nextIndex;
+    const target = MOODS[nextIndex];
+
+    const start = { ...live };
+    const dHue = shortestAngleDelta(start.hue, target.hue);
+    const dBgHue = shortestAngleDelta(start.bgHue, target.bgHue);
+    const duration = randomBetween(2800, 5600);
+    const t0 = performance.now();
+
+    cancelAnimationFrame(morphRaf);
+
+    const frame = (now) => {
+      if (reduced.matches) return;
+      const linear = Math.min(1, (now - t0) / duration);
+      // Smooth sine ease-in-out so color changes never show an edge
+      const ease = 0.5 - 0.5 * Math.cos(Math.PI * linear);
+
+      live.hue = (start.hue + dHue * ease + 360) % 360;
+      live.bgHue = (start.bgHue + dBgHue * ease + 360) % 360;
+      live.chroma = start.chroma + (target.chroma - start.chroma) * ease;
+      live.bgChroma = start.bgChroma + (target.bgChroma - start.bgChroma) * ease;
+      live.glowX = start.glowX + (target.glowX - start.glowX) * ease;
+      live.radius = start.radius + (target.radius - start.radius) * ease;
+      live.grid = start.grid + (target.grid - start.grid) * ease;
+
+      applyVars(live);
+
+      if (linear < 1) {
+        morphRaf = requestAnimationFrame(frame);
+      } else {
+        Object.assign(live, target);
+        applyVars(live);
+        scheduleNext();
+      }
+    };
+
+    morphRaf = requestAnimationFrame(frame);
+  };
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      clearTimeout(holdTimer);
+      cancelAnimationFrame(morphRaf);
+    } else {
+      scheduleNext(randomBetween(3500, 12000));
+    }
+  });
+
+  scheduleNext(randomBetween(5000, 14000));
+}
+
 export function initAppearance() {
-  if (controlEl) return getAppearance();
+  if (toggleBtn) return getAppearance();
 
   const nav = document.querySelector(".nav-actions");
   if (!nav) return getAppearance();
@@ -228,19 +302,17 @@ export function initAppearance() {
   if (root.dataset.theme !== appearance.theme) root.dataset.theme = appearance.theme;
   if (appearance.skin === "doodle") ensureFilter();
 
-  controlEl = buildControl();
-  triggerBtn = controlEl.querySelector(".appearance-trigger");
-  triggerLabelEl = controlEl.querySelector(".appearance-trigger-label");
-  popoverEl = controlEl.querySelector(".appearance-popover");
+  toggleBtn = buildToggle();
 
   const search = nav.querySelector(".search-wrap");
   const ring = nav.querySelector(".level-ring");
-  if (search) search.after(controlEl);
-  else if (ring) ring.before(controlEl);
-  else nav.appendChild(controlEl);
+  if (search) search.after(toggleBtn);
+  else if (ring) ring.before(toggleBtn);
+  else nav.appendChild(toggleBtn);
 
   syncControl();
   watchRoot();
+  initShapeshifter();
   return getAppearance();
 }
 
