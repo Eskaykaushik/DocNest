@@ -42,8 +42,8 @@ get a fast, searchable docs site — no build step, no framework, no backend.
   level ring that opens a Nest panel. Stored locally, no account needed.
 - **Inline quizzes** — a fenced `quiz` block renders a self-scoring
   "check yourself" quiz; acing one on the first try earns bonus XP and a badge.
-- **k-mentor personas** — switch the chat assistant's voice (default, ELI5,
-  Engineer, Pirate, Haiku) from the chat header.
+- **Mr. Owl voices** — switch the chat assistant's voice (Balanced, ELI5,
+  Engineer, Pirate) from the composer menu.
 - **Dark + light themes** — developer palette (near-black `#0d1117` + `#58a6ff`
   in dark, `#fff` + `#0969da` in light), all-Inter typography, JetBrains Mono for
   code; the navbar appearance dropdown picks the pair and the default is

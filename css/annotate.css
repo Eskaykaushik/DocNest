@@ -71,7 +71,7 @@ body.annotate {
   align-items: stretch;
   gap: var(--space-4);
   width: 100%;
-  margin-top: var(--space-5);
+  margin-top: 0;
 }
 
 .annot-dropzone {

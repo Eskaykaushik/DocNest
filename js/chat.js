@@ -1,8 +1,8 @@
 /**
  * chat.js
- * Floating AI-teacher chat widget (k-mentor), used on every page. Streams
+ * Floating AI-teacher chat widget (Mr. Owl), used on every page. Streams
  * answers from the /api/teacher endpoint on Kaushix API and keeps a short
- * conversation history so the teacher stays context-aware between turns.
+ * conversation history so Mr. Owl stays context-aware between turns.
  */
 
 import { renderMarkdown, initCopyButtons } from "./markdown.js";
@@ -16,15 +16,32 @@ const REQUEST_TIMEOUT_MS = 15000;
 const SLOW_HINT_MS = 2000;
 const MAX_HISTORY_MESSAGES = 8;
 const ANSWER_CACHE_KEY = "docnest.chat.answers.v1";
+const EXPANDED_KEY = "docnest.chat.expanded";
 const MAX_CACHED_ANSWERS = 24;
 const MAX_CACHED_LENGTH = 6000;
 
-const TEACHER_NAME = "k-mentor";
+const TEACHER_NAME = "Mr. Owl";
 const USER_NAME = "you";
 
 const WELCOME =
-  "Hi, I'm k-mentor — your AI teacher. Ask me anything about AI: how a " +
-  "transformer works, what RAG actually is, or where to start learning.";
+  "I'm **Mr. Owl** — ask me anything about AI, from attention math to building agents.";
+
+const OWL_STATUS = {
+  idle: "perched · ready",
+  curious: "all ears…",
+  thinking: "connecting the dots…",
+  sleepy: "dozing on the branch",
+  happy: "sharp question",
+  celebrate: "hooting with clarity",
+  error: "ruffled feathers",
+};
+
+const OWL_BOOPS = [
+  "feathers preened",
+  "yes, I turn 270° too",
+  "still sharper than autocomplete",
+  "owl eyes on the math",
+];
 
 const SUGGESTIONS = [
   "Explain attention like I'm new to ML",
@@ -37,12 +54,14 @@ const PERSONA_KEY = "docnest.persona";
 
 const PERSONAS = {
   default: {
-    label: "k-mentor",
+    label: "Balanced",
+    desc: "Clear, crisp explanations",
     prefix: "",
     suggestions: SUGGESTIONS,
   },
   eli5: {
     label: "ELI5",
+    desc: "Simple everyday analogies",
     prefix: "Explain your answer as if I'm five, with a simple everyday analogy.",
     suggestions: [
       "What is a neural network, simply?",
@@ -52,6 +71,7 @@ const PERSONAS = {
   },
   engineer: {
     label: "Engineer",
+    desc: "Tradeoffs & system internals",
     prefix: "Answer with precise technical detail, including tradeoffs and concrete examples.",
     suggestions: [
       "Compare RAG vs fine-tuning tradeoffs",
@@ -61,20 +81,12 @@ const PERSONAS = {
   },
   pirate: {
     label: "Pirate",
+    desc: "Nautical banter, real facts",
     prefix: "Answer in the voice of a friendly pirate, but keep the technical facts accurate.",
     suggestions: [
       "Explain transformers, matey",
       "What be retrieval-augmented generation?",
       "Why do LLMs make things up?",
-    ],
-  },
-  haiku: {
-    label: "Haiku",
-    prefix: "Answer with a haiku followed by one short, plain-language explanation.",
-    suggestions: [
-      "What is attention?",
-      "What is fine-tuning?",
-      "What is an embedding?",
     ],
   },
 };
@@ -190,23 +202,6 @@ const BUILTIN_ANSWERS = {
       "flag, since smooth-sailin' words score well in trainin'.<br>\n" +
       "So trust but verify, Cap'n. Demand citations and keep a lantern handy.",
   ],
-  haiku: [
-    "Words glance at words,<br>\n" +
-      "weights glow where the meaning sits —<br>\n" +
-      "context finds its shape.\n\n" +
-      "**In plain words:** attention lets each word look at the other words " +
-      "and decide which ones matter for understanding it.",
-    "A skilled hand reshapes<br>\n" +
-      "the vessel for a new task —<br>\n" +
-      "same hull, sharper course.\n\n" +
-      "**In plain words:** fine-tuning trains an existing model a little more " +
-      "on your own data, so it gets better at your particular job.",
-    "A word becomes a point,<br>\n" +
-      "meaning measured in distance —<br>\n" +
-      "near things cluster close.\n\n" +
-      "**In plain words:** an embedding turns text into numbers so that " +
-      "similar ideas end up near each other in a big space.",
-  ],
 };
 
 const TYPING_HTML =
@@ -235,7 +230,37 @@ function writePersona(id) {
 
 let persona = readPersona();
 
+function getPageContext() {
+  const path = window.location.pathname;
+  if (path.endsWith("/tutorial.html") || path.endsWith("tutorial.html")) {
+    const title = document.querySelector(".tutorial-header h1, main h1")?.textContent?.trim();
+    return title ? { kind: "tutorial", title } : { kind: "tutorial", title: "" };
+  }
+  if (path.endsWith("/paper.html") || path.endsWith("paper.html")) {
+    const title = document.querySelector(".paper-hero h1, .paper-title, main h1")?.textContent?.trim();
+    return title ? { kind: "paper", title } : { kind: "paper", title: "" };
+  }
+  return null;
+}
+
 function emptySuggestions() {
+  if (persona === "default") {
+    const ctx = getPageContext();
+    if (ctx?.kind === "tutorial") {
+      return [
+        "Summarize this tutorial",
+        "Quiz me on the key ideas",
+        ...SUGGESTIONS.slice(0, 2),
+      ];
+    }
+    if (ctx?.kind === "paper") {
+      return [
+        "Summarize this paper",
+        "Explain the key architecture here",
+        ...SUGGESTIONS.slice(0, 2),
+      ];
+    }
+  }
   return PERSONAS[persona].suggestions;
 }
 
@@ -304,6 +329,7 @@ let warmupSent = false;
 let slowHintTimer = null;
 let activeAbort = null;
 let requestCancelled = false;
+let isGenerating = false;
 
 const NEAR_BOTTOM_PX = 90;
 const OWL_IDLE_SLEEP_MS = 20000;
@@ -318,11 +344,43 @@ const OWL_PRIORITY = {
 };
 const mobileChatQuery = window.matchMedia("(max-width: 640px)");
 const coarsePointerQuery = window.matchMedia("(pointer: coarse)");
+const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 let viewportSyncFrame = 0;
 let owlMood = "idle";
 let owlMoodTimer = null;
 let owlSleepTimer = null;
+let boopTimer = null;
+let boopIndex = 0;
+let clearTimer = null;
 let suppressFocusCurious = false;
+let personaWrap = null;
+let personaBtn = null;
+let personaMenu = null;
+
+function syncSubtitle(overrideText = null) {
+  const subtitle = el.panel?.querySelector(".chat-subtitle");
+  if (!subtitle) return;
+  subtitle.textContent = overrideText || OWL_STATUS[owlMood] || OWL_STATUS.idle;
+}
+
+function clearBoopTimer() {
+  if (boopTimer) {
+    clearTimeout(boopTimer);
+    boopTimer = null;
+  }
+}
+
+function boopOwl() {
+  clearBoopTimer();
+  const quip = OWL_BOOPS[boopIndex % OWL_BOOPS.length];
+  boopIndex += 1;
+  setOwlMood("celebrate", { holdMs: 1100, force: true });
+  syncSubtitle(quip);
+  boopTimer = setTimeout(() => {
+    boopTimer = null;
+    syncSubtitle();
+  }, 1600);
+}
 
 function clearOwlHoldTimer() {
   if (owlMoodTimer) {
@@ -377,6 +435,12 @@ function setOwlMood(nextMood, { holdMs = 0, force = false } = {}) {
     owlMood = mood;
     el.panel.dataset.owl = mood;
     document.body.dataset.owl = mood;
+    if (!boopTimer) syncSubtitle();
+  }
+
+  if (mood === "thinking" || mood === "error") {
+    clearBoopTimer();
+    syncSubtitle();
   }
 
   if (holdMs > 0) {
@@ -404,7 +468,7 @@ function parseSvgElement(markup) {
 function syncOwlAvatar() {
   const headerAvatar = el.panel?.querySelector(".chat-panel-heading .chat-avatar");
   if (headerAvatar) {
-    const next = parseSvgElement(avatarSvg());
+    const next = parseSvgElement(avatarSvg({ interactive: true }));
     if (next) headerAvatar.replaceWith(next);
   }
 
@@ -420,12 +484,145 @@ function syncOwlAvatar() {
   }
 }
 
-if (el.launcher && el.panel) {
-  init();
+/* --------------------------------------------------------------------- */
+/* Helpers                                                                */
+/* --------------------------------------------------------------------- */
+
+function resizeChatInput() {
+  if (!el.input) return;
+  el.input.style.height = "auto";
+  const nextHeight = Math.min(112, Math.max(24, el.input.scrollHeight));
+  el.input.style.height = `${nextHeight}px`;
+}
+
+function initComposerCard() {
+  const row = el.panel.querySelector(".chat-input-row");
+  if (!row || row.querySelector(".chat-composer-bar")) return null;
+
+  row.classList.add("chat-composer");
+
+  const bar = document.createElement("div");
+  bar.className = "chat-composer-bar";
+
+  const left = document.createElement("div");
+  left.className = "chat-composer-tools";
+
+  const right = document.createElement("div");
+  right.className = "chat-composer-submit";
+
+  const hint = document.createElement("span");
+  hint.className = "chat-composer-hint";
+  hint.textContent = "⏎ send";
+
+  right.append(hint);
+  if (el.send) right.appendChild(el.send);
+
+  bar.append(left, right);
+  row.appendChild(bar);
+  return left;
+}
+
+function setGeneratingState(active) {
+  isGenerating = active;
+  if (!el.send) return;
+  el.send.classList.toggle("is-stop", active);
+  el.send.setAttribute("aria-label", active ? "Stop generating" : "Send message");
+  el.send.title = active ? "Stop generating" : "Send message";
+}
+
+function initMobileBackdrop() {
+  const widget = document.getElementById("chat-widget");
+  if (!widget || widget.querySelector(".chat-backdrop")) return;
+  const backdrop = document.createElement("div");
+  backdrop.className = "chat-backdrop";
+  backdrop.id = "chat-backdrop";
+  backdrop.setAttribute("aria-hidden", "true");
+  backdrop.addEventListener("click", closeChat);
+  widget.insertBefore(backdrop, el.panel);
+}
+
+function initExpandButton() {
+  const actions = el.panel.querySelector(".chat-header-actions");
+  if (!actions || actions.querySelector(".chat-expand")) return;
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "chat-expand";
+  btn.id = "chat-expand";
+  btn.setAttribute("aria-label", "Toggle wide reading view");
+  btn.setAttribute("aria-pressed", "false");
+  btn.title = "Toggle wide reading view";
+  btn.innerHTML =
+    '<svg class="chat-expand-grow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>' +
+    "</svg>" +
+    '<svg class="chat-expand-shrink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/>' +
+    "</svg>";
+
+  const applyExpanded = (expanded) => {
+    el.panel.classList.toggle("is-expanded", expanded);
+    btn.setAttribute("aria-pressed", expanded ? "true" : "false");
+  };
+
+  try {
+    if (localStorage.getItem(EXPANDED_KEY) === "1") applyExpanded(true);
+  } catch {
+    /* storage unavailable */
+  }
+
+  btn.addEventListener("click", () => {
+    const next = !el.panel.classList.contains("is-expanded");
+    applyExpanded(next);
+    try {
+      localStorage.setItem(EXPANDED_KEY, next ? "1" : "0");
+    } catch {
+      /* storage unavailable */
+    }
+  });
+
+  if (el.clear && el.clear.parentNode === actions) {
+    actions.insertBefore(btn, el.clear);
+  } else {
+    actions.prepend(btn);
+  }
+}
+
+function initJumpButton() {
+  if (el.panel.querySelector(".chat-jump")) return;
+  const jump = document.createElement("button");
+  jump.type = "button";
+  jump.className = "chat-jump";
+  jump.id = "chat-jump";
+  jump.hidden = true;
+  jump.setAttribute("aria-label", "Scroll to latest message");
+  jump.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>' +
+    "<span>Latest</span>";
+
+  jump.addEventListener("click", () => {
+    scrollToBottom({ force: true });
+    jump.hidden = true;
+  });
+
+  const inputRow = el.panel.querySelector(".chat-input-row");
+  if (inputRow) el.panel.insertBefore(jump, inputRow);
+  else el.panel.appendChild(jump);
+  el.jump = jump;
+
+  el.body.addEventListener("scroll", updateJumpVisibility, { passive: true });
+}
+
+function updateJumpVisibility() {
+  if (!el.jump) return;
+  const distFromBottom =
+    el.body.scrollHeight - el.body.scrollTop - el.body.clientHeight;
+  el.jump.hidden = distFromBottom <= 120;
 }
 
 function init() {
   setOwlMood("idle");
+  syncSubtitle();
   syncOwlAvatar();
 
   try {
@@ -435,6 +632,12 @@ function init() {
   } catch {
     /* storage unavailable */
   }
+
+  initMobileBackdrop();
+  initComposerCard();
+  initExpandButton();
+  initPersonaSelect();
+  initJumpButton();
 
   el.launcher.addEventListener("click", () => {
     const isOpen = el.panel.getAttribute("aria-hidden") === "false";
@@ -448,9 +651,19 @@ function init() {
 
   el.clear.addEventListener("click", resetConversation);
 
-  initPersonaSelect();
+  el.panel.querySelector(".chat-panel-heading")?.addEventListener("click", (event) => {
+    if (event.target.closest(".chat-avatar")) {
+      boopOwl();
+    }
+  });
 
-  el.send.addEventListener("click", () => sendMessage());
+  el.send.addEventListener("click", () => {
+    if (isGenerating) {
+      abortActiveRequest();
+      return;
+    }
+    sendMessage();
+  });
 
   el.input.addEventListener("focus", () => {
     if (suppressFocusCurious) return;
@@ -458,6 +671,7 @@ function init() {
   });
 
   el.input.addEventListener("input", () => {
+    resizeChatInput();
     setOwlMood("curious", { force: owlMood === "sleepy" });
   });
 
@@ -477,20 +691,27 @@ function init() {
   });
 
   el.input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
-      sendMessage();
+      if (!isGenerating) sendMessage();
     }
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && el.panel.getAttribute("aria-hidden") === "false") {
-      closeChat();
-      el.launcher.focus();
+    if (event.key === "Escape") {
+      const personaWrap = el.panel.querySelector(".chat-persona-wrap.is-open");
+      if (personaWrap) {
+        closePersonaMenu();
+        return;
+      }
+      if (el.panel.getAttribute("aria-hidden") === "false") {
+        closeChat();
+        el.launcher.focus();
+      }
     }
   });
 
-  // "Ask k-mentor" calls-to-action elsewhere on the page open the widget.
+  // "Ask Mr. Owl" calls-to-action elsewhere on the page open the widget.
   document.querySelectorAll("[data-chat-scroll]").forEach((trigger) => {
     trigger.addEventListener("click", (event) => {
       event.preventDefault();
@@ -578,7 +799,7 @@ function logTiming() {
       performance.getEntriesByName(`docnest.chat.${name}`).pop()
     );
     if (!marks[0] || !marks[2]) return;
-    console.debug("k-mentor timing", {
+    console.debug("Mr. Owl timing", {
       firstChunkMs: marks[1]
         ? Math.round(marks[1].startTime - marks[0].startTime)
         : null,
@@ -594,8 +815,7 @@ function showSlowHint(bot) {
   slowHintTimer = setTimeout(() => {
     if (bot.wrap.classList.contains("streaming")) {
       const hint = bot.content.querySelector(".typing-text");
-      if (hint) hint.textContent = "waking up k-mentor…";
-      else bot.content.textContent = "waking up k-mentor…";
+      if (hint) hint.textContent = "waking up Mr. Owl…";
     }
   }, SLOW_HINT_MS);
 }
@@ -646,30 +866,112 @@ async function withRetry(task, reset) {
 /* Persona                                                                */
 /* --------------------------------------------------------------------- */
 
+function closePersonaMenu() {
+  if (!personaWrap || !personaBtn || !personaMenu) return;
+  personaWrap.classList.remove("is-open");
+  personaBtn.setAttribute("aria-expanded", "false");
+  personaMenu.hidden = true;
+}
+
 function initPersonaSelect() {
+  const composerTools = el.panel.querySelector(".chat-composer-tools");
   const header = el.panel.querySelector(".chat-panel-header");
-  if (!header || header.querySelector(".chat-persona")) return;
+  const mount = composerTools || header;
+  if (!mount || el.panel.querySelector(".chat-persona-wrap")) return;
 
-  const select = document.createElement("select");
-  select.className = "chat-persona";
-  select.setAttribute("aria-label", "k-mentor persona");
+  const wrap = document.createElement("div");
+  wrap.className = "chat-persona-wrap";
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "chat-persona-btn";
+  btn.setAttribute("aria-haspopup", "listbox");
+  btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-label", "Choose Mr. Owl voice");
+
+  const dot = document.createElement("span");
+  dot.className = "chat-persona-dot";
+  dot.setAttribute("aria-hidden", "true");
+
+  const labelSpan = document.createElement("span");
+  labelSpan.className = "chat-persona-btn-label";
+  labelSpan.textContent = PERSONAS[persona].label;
+
+  const chevron = parseSvgElement(
+    '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg>'
+  );
+  btn.append(dot, labelSpan, chevron);
+
+  const menu = document.createElement("div");
+  menu.className = "chat-persona-menu";
+  menu.setAttribute("role", "listbox");
+  menu.setAttribute("aria-label", "Mr. Owl voices");
+  menu.hidden = true;
+
+  const updateSelected = () => {
+    labelSpan.textContent = PERSONAS[persona].label;
+    menu.querySelectorAll(".chat-persona-option").forEach((item) => {
+      const active = item.dataset.persona === persona;
+      item.setAttribute("aria-selected", active ? "true" : "false");
+      item.classList.toggle("is-active", active);
+    });
+  };
+
   Object.entries(PERSONAS).forEach(([id, p]) => {
-    const option = document.createElement("option");
-    option.value = id;
-    option.textContent = p.label;
-    select.appendChild(option);
-  });
-  select.value = persona;
-  select.addEventListener("change", () => {
-    persona = PERSONAS[select.value] ? select.value : "default";
-    writePersona(persona);
-    renderChips();
-    showToast(`k-mentor persona — ${PERSONAS[persona].label}`);
+    const opt = document.createElement("button");
+    opt.type = "button";
+    opt.className = "chat-persona-option";
+    opt.setAttribute("role", "option");
+    opt.dataset.persona = id;
+
+    const title = document.createElement("span");
+    title.className = "chat-persona-option-title";
+    title.textContent = p.label;
+
+    const desc = document.createElement("span");
+    desc.className = "chat-persona-option-desc";
+    desc.textContent = p.desc || "";
+
+    opt.append(title, desc);
+    opt.addEventListener("click", () => {
+      persona = PERSONAS[id] ? id : "default";
+      writePersona(persona);
+      updateSelected();
+      closePersonaMenu();
+      renderChips();
+      showToast(`Mr. Owl voice — ${PERSONAS[persona].label}`);
+    });
+    menu.appendChild(opt);
   });
 
-  const actions = header.querySelector(".chat-header-actions");
-  if (actions) header.insertBefore(select, actions);
-  else header.appendChild(select);
+  updateSelected();
+
+  btn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const nextOpen = menu.hidden;
+    wrap.classList.toggle("is-open", nextOpen);
+    btn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+    menu.hidden = !nextOpen;
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!menu.hidden && !wrap.contains(event.target)) {
+      closePersonaMenu();
+    }
+  });
+
+  wrap.append(btn, menu);
+  personaWrap = wrap;
+  personaBtn = btn;
+  personaMenu = menu;
+
+  if (composerTools) {
+    composerTools.prepend(wrap);
+  } else {
+    const actions = header.querySelector(".chat-header-actions");
+    if (actions) header.insertBefore(wrap, actions);
+    else header.appendChild(wrap);
+  }
 }
 
 /* --------------------------------------------------------------------- */
@@ -681,12 +983,13 @@ function openChat() {
   el.panel.setAttribute("aria-hidden", "false");
   el.launcher.setAttribute("aria-expanded", "true");
   el.launcher.classList.add("active");
+  document.getElementById("chat-backdrop")?.classList.add("is-open");
   syncChatViewport();
 
   if (firstOpen) {
     firstOpen = false;
     hideBadge();
-    addMessage(TEACHER_NAME, WELCOME, "bot");
+    addMessage(TEACHER_NAME, WELCOME, "bot", { allowFollowups: false });
     renderChips();
   }
 
@@ -696,31 +999,55 @@ function openChat() {
     armOwlSleepTimer();
   }
 
+  resizeChatInput();
   focusChatInput({ triggerCurious: false });
   scheduleViewportSync();
+  updateJumpVisibility();
 }
 
 function closeChat() {
   clearOwlSleepTimer();
+  closePersonaMenu();
   if (owlMood === "curious" || owlMood === "sleepy") {
     setOwlMood("idle", { force: true });
   }
   el.panel.setAttribute("aria-hidden", "true");
   el.launcher.setAttribute("aria-expanded", "false");
   el.launcher.classList.remove("active");
+  document.getElementById("chat-backdrop")?.classList.remove("is-open");
   el.input.blur();
   syncChatViewport();
 }
 
 function resetConversation() {
+  if (clearTimer) {
+    clearTimeout(clearTimer);
+    clearTimer = null;
+  }
   abortActiveRequest();
-  history = [];
-  el.body.innerHTML = "";
-  addMessage(TEACHER_NAME, WELCOME, "bot");
-  renderChips();
-  el.send.disabled = false;
-  setOwlMood("idle", { force: true });
-  focusChatInput({ triggerCurious: false });
+  setGeneratingState(false);
+
+  const performReset = () => {
+    clearTimer = null;
+    history = [];
+    el.body.classList.remove("is-clearing");
+    el.body.innerHTML = "";
+    addMessage(TEACHER_NAME, WELCOME, "bot", { allowFollowups: false });
+    renderChips();
+    el.input.value = "";
+    resizeChatInput();
+    updateJumpVisibility();
+    setOwlMood("idle", { force: true });
+    focusChatInput({ triggerCurious: false });
+  };
+
+  if (reducedMotionQuery.matches || !el.body.children.length) {
+    performReset();
+    return;
+  }
+
+  el.body.classList.add("is-clearing");
+  clearTimer = setTimeout(performReset, 170);
 }
 
 function hideBadge() {
@@ -771,7 +1098,13 @@ function owlSvgMarkup(extraClass = "") {
       </svg>`;
 }
 
-function avatarSvg() {
+function avatarSvg({ interactive = false } = {}) {
+  if (interactive) {
+    return `
+    <button type="button" class="chat-avatar" aria-label="Boop Mr. Owl" title="Mr. Owl">
+      ${owlSvgMarkup()}
+    </button>`;
+  }
   return `
     <span class="chat-avatar" aria-hidden="true">
       ${owlSvgMarkup()}
@@ -869,17 +1202,79 @@ function scrollToMessage(wrap) {
   });
 }
 
-function addMessage(author, text, type, { scroll = true } = {}) {
+function attachMessageActions(wrap, rawText, { allowFollowups = true } = {}) {
+  const stack = wrap.querySelector(".chat-msg-stack");
+  if (!stack) return;
+  stack.querySelector(".chat-msg-actions")?.remove();
+
+  const bar = document.createElement("div");
+  bar.className = "chat-msg-actions";
+
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "chat-msg-action";
+  copyBtn.textContent = "Copy";
+  copyBtn.addEventListener("click", async () => {
+    const text = rawText || wrap.querySelector(".chat-msg-content")?.innerText || "";
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      copyBtn.textContent = "Copied";
+      copyBtn.classList.add("is-done");
+      setTimeout(() => {
+        copyBtn.textContent = "Copy";
+        copyBtn.classList.remove("is-done");
+      }, 1400);
+    } catch {
+      showToast("Copy unavailable");
+    }
+  });
+  bar.appendChild(copyBtn);
+
+  if (allowFollowups) {
+    const simplerBtn = document.createElement("button");
+    simplerBtn.type = "button";
+    simplerBtn.className = "chat-msg-action";
+    simplerBtn.textContent = "Simpler";
+    simplerBtn.addEventListener("click", () => {
+      if (isGenerating) return;
+      sendMessage(
+        "Explain your previous answer more simply with a concrete everyday analogy.",
+        { displayText: "Explain more simply" }
+      );
+    });
+
+    const deeperBtn = document.createElement("button");
+    deeperBtn.type = "button";
+    deeperBtn.className = "chat-msg-action";
+    deeperBtn.textContent = "Deeper";
+    deeperBtn.addEventListener("click", () => {
+      if (isGenerating) return;
+      sendMessage(
+        "Go deeper into the technical mechanics and tradeoffs of your previous answer.",
+        { displayText: "Go deeper" }
+      );
+    });
+
+    bar.append(simplerBtn, deeperBtn);
+  }
+
+  const cachedNote = stack.querySelector(".chat-cached-note");
+  if (cachedNote) stack.insertBefore(bar, cachedNote);
+  else stack.appendChild(bar);
+}
+
+function addMessage(
+  author,
+  text,
+  type,
+  { scroll = true, allowFollowups = true } = {}
+) {
   const wrap = document.createElement("div");
   wrap.className = `chat-msg ${type}`;
 
   const stack = document.createElement("div");
   stack.className = "chat-msg-stack";
-
-  const label = document.createElement("span");
-  label.className = "chat-msg-label";
-  label.textContent = author;
-  stack.appendChild(label);
 
   const content = document.createElement("div");
   content.className = "chat-msg-content";
@@ -892,15 +1287,15 @@ function addMessage(author, text, type, { scroll = true } = {}) {
     content.textContent = text;
   }
   stack.appendChild(content);
-
-  if (type === "bot") {
-    wrap.insertAdjacentHTML("afterbegin", avatarSvg());
-  }
   wrap.appendChild(stack);
 
   el.body.appendChild(wrap);
-  if (type === "bot") revealBotContent(wrap);
+  if (type === "bot") {
+    revealBotContent(wrap);
+    attachMessageActions(wrap, text, { allowFollowups });
+  }
   if (scroll) scrollToBottom();
+  updateJumpVisibility();
   return wrap;
 }
 
@@ -911,31 +1306,32 @@ function addStreamingMessage({ scroll = true } = {}) {
   const stack = document.createElement("div");
   stack.className = "chat-msg-stack";
 
-  const label = document.createElement("span");
-  label.className = "chat-msg-label";
-  label.textContent = TEACHER_NAME;
-  stack.appendChild(label);
-
   const content = document.createElement("div");
   content.className = "chat-msg-content";
   content.innerHTML = TYPING_HTML;
   stack.appendChild(content);
-
-  wrap.insertAdjacentHTML("afterbegin", avatarSvg());
   wrap.appendChild(stack);
 
   el.body.appendChild(wrap);
   if (scroll) scrollToBottom();
+  updateJumpVisibility();
   return { wrap, content };
 }
 
-function finishStream(bot, answer) {
+function finishStream(bot, answer, { streamed = false, allowFollowups = true } = {}) {
   bot.content.innerHTML = renderMarkdown(answer);
   initCopyButtons(bot.wrap);
   initCodeFlows(bot.wrap);
   bot.wrap.classList.remove("streaming");
-  revealBotContent(bot.wrap);
+  attachMessageActions(bot.wrap, answer, { allowFollowups });
+  if (streamed) {
+    bot.wrap.classList.remove("reveal-letters");
+    bot.wrap.classList.add("reveal-stream-done");
+  } else {
+    revealBotContent(bot.wrap);
+  }
   scrollToBottom();
+  updateJumpVisibility();
 }
 
 function addCachedMessage(text, onRefresh) {
@@ -944,11 +1340,6 @@ function addCachedMessage(text, onRefresh) {
 
   const stack = document.createElement("div");
   stack.className = "chat-msg-stack";
-
-  const label = document.createElement("span");
-  label.className = "chat-msg-label";
-  label.textContent = TEACHER_NAME;
-  stack.appendChild(label);
 
   const content = document.createElement("div");
   content.className = "chat-msg-content";
@@ -971,28 +1362,51 @@ function addCachedMessage(text, onRefresh) {
   note.append(tag, refresh);
   stack.appendChild(note);
 
-  wrap.insertAdjacentHTML("afterbegin", avatarSvg());
   wrap.appendChild(stack);
   el.body.appendChild(wrap);
   initCopyButtons(wrap);
   initCodeFlows(wrap);
   const duration = revealBotContent(wrap);
+  attachMessageActions(wrap, text, { allowFollowups: true });
   note.style.setProperty("--note-delay", `${Math.min(3600, duration + 120)}ms`);
+  updateJumpVisibility();
   return { wrap, content, note, tag, refresh };
 }
 
 function renderChips() {
   el.body.querySelectorAll(".chat-chips").forEach((node) => node.remove());
+  if (history.length > 0) return;
 
   const wrap = document.createElement("div");
   wrap.className = "chat-chips";
+
+  const ctx = getPageContext();
+  const heading = document.createElement("span");
+  heading.className = "chat-chips-heading";
+  heading.textContent =
+    ctx?.kind === "tutorial"
+      ? "On this guide"
+      : ctx?.kind === "paper"
+        ? "On this paper"
+        : "Suggested";
+  wrap.appendChild(heading);
 
   emptySuggestions().forEach((suggestion, index) => {
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = "chat-chip";
     chip.style.setProperty("--i", index);
-    chip.textContent = suggestion;
+
+    const text = document.createElement("span");
+    text.className = "chat-chip-text";
+    text.textContent = suggestion;
+
+    const arrow = document.createElement("span");
+    arrow.className = "chat-chip-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "→";
+
+    chip.append(text, arrow);
     chip.addEventListener("click", () => sendMessage(suggestion));
     wrap.appendChild(chip);
   });
@@ -1020,11 +1434,15 @@ function isNearBottom() {
 /* API + send                                                             */
 /* --------------------------------------------------------------------- */
 
-async function askTeacher(message, signal) {
+async function askTeacher(message, signal, uiState = null) {
   const response = await fetch(`${apiBase()}${ENDPOINT}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, history }),
+    body: JSON.stringify({
+      message,
+      history,
+      ...(uiState ? { ui_state: uiState } : {}),
+    }),
     signal,
   });
 
@@ -1036,11 +1454,15 @@ async function askTeacher(message, signal) {
   return data.response;
 }
 
-async function openTeacherStream(message, signal) {
+async function openTeacherStream(message, signal, uiState = null) {
   const response = await fetch(`${apiBase()}${ENDPOINT}?stream=1`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, history }),
+    body: JSON.stringify({
+      message,
+      history,
+      ...(uiState ? { ui_state: uiState } : {}),
+    }),
     signal,
   });
 
@@ -1104,23 +1526,30 @@ async function readEventStream(response, onDelta) {
   return fullText;
 }
 
-async function streamTeacher(message, signal, onDelta) {
-  const response = await openTeacherStream(message, signal);
+async function streamTeacher(message, signal, onDelta, uiState = null) {
+  const response = await openTeacherStream(message, signal, uiState);
   return readEventStream(response, onDelta);
 }
 
-async function sendMessage(preset, { forceLive = false, target = null } = {}) {
+async function sendMessage(
+  preset,
+  { forceLive = false, target = null, displayText = null } = {}
+) {
   const message = (typeof preset === "string" ? preset : el.input.value).trim();
 
-  if (!message || el.send.disabled) return;
+  if (!message || isGenerating) return;
 
+  el.body.querySelectorAll(".chat-chips").forEach((node) => node.remove());
+
+  const userVisible = displayText || message;
   const isSuggestion = PERSONAS[persona].suggestions.includes(message);
   const cached = forceLive ? null : getCachedAnswer(persona, message);
 
   el.input.value = "";
+  resizeChatInput();
 
   if (cached) {
-    addMessage(USER_NAME, message, "user", { scroll: false });
+    addMessage(USER_NAME, userVisible, "user", { scroll: false });
     pushHistory({ role: "user", content: message });
     const bubble = addCachedMessage(cached, () => {
       sendMessage(message, { forceLive: true, target: bubble });
@@ -1132,23 +1561,28 @@ async function sendMessage(preset, { forceLive = false, target = null } = {}) {
   }
 
   if (!target) {
-    addMessage(USER_NAME, message, "user", { scroll: false });
+    addMessage(USER_NAME, userVisible, "user", { scroll: false });
     pushHistory({ role: "user", content: message });
   }
 
+  const pageCtx = getPageContext();
+  const uiState = pageCtx ? { page: pageCtx } : null;
+  const contextLine = pageCtx?.title
+    ? `[Context: user is reading the DocNest ${pageCtx.kind} "${pageCtx.title}"]`
+    : "";
   const prefix = PERSONAS[persona].prefix;
-  const outgoing = prefix ? `${prefix}\n\n${message}` : message;
+  const outgoing = [prefix, contextLine, message].filter(Boolean).join("\n\n");
 
   requestCancelled = false;
   resetMarks();
   mark("send");
 
-  el.send.disabled = true;
+  setGeneratingState(true);
   const bot = target || addStreamingMessage({ scroll: false });
   if (!target) scrollToBottom({ force: true, smooth: false });
   if (target) {
     bot.wrap.classList.add("streaming");
-    bot.wrap.classList.remove("error");
+    bot.wrap.classList.remove("error", "reveal-stream-done");
     bot.tag.textContent = "Fetching a fresh answer…";
     bot.refresh.disabled = true;
   }
@@ -1156,41 +1590,69 @@ async function sendMessage(preset, { forceLive = false, target = null } = {}) {
   showSlowHint(bot);
 
   let firstDelta = false;
+  let latestStreamText = "";
+  let deltaFrame = 0;
+
+  const flushStreamRender = () => {
+    deltaFrame = 0;
+    if (!latestStreamText || !bot.wrap.classList.contains("streaming")) return;
+    bot.content.innerHTML = renderMarkdown(latestStreamText);
+    scrollToBottom();
+    updateJumpVisibility();
+  };
+
+  const cancelDeltaFrame = () => {
+    if (deltaFrame) {
+      cancelAnimationFrame(deltaFrame);
+      deltaFrame = 0;
+    }
+  };
 
   const resetBot = () => {
+    cancelDeltaFrame();
     firstDelta = false;
+    latestStreamText = "";
     bot.wrap.classList.add("streaming");
     bot.content.innerHTML = TYPING_HTML;
     clearSlowHint();
     showSlowHint(bot);
   };
 
-  const onDelta = () => {
-    if (firstDelta) return;
-    firstDelta = true;
-    mark("firstChunk");
-    clearSlowHint();
-    const hint = bot.content.querySelector(".typing-text");
-    if (hint) hint.textContent = "writing";
+  const onDelta = (partialText) => {
+    latestStreamText = partialText || "";
+    if (!firstDelta) {
+      firstDelta = true;
+      mark("firstChunk");
+      clearSlowHint();
+    }
+    if (!deltaFrame && latestStreamText) {
+      deltaFrame = requestAnimationFrame(flushStreamRender);
+    }
   };
 
   try {
     let answer;
+    let streamed = false;
     try {
       answer = await withRetry(
-        (signal) => streamTeacher(outgoing, signal, onDelta),
+        (signal) => streamTeacher(outgoing, signal, onDelta, uiState),
         resetBot
       );
       if (!answer || !answer.trim()) throw new Error("Empty stream response");
+      streamed = true;
     } catch (streamError) {
+      if (requestCancelled) throw streamError;
       resetBot();
-      answer = await withRetry((signal) => askTeacher(outgoing, signal), resetBot);
-      onDelta(answer);
+      answer = await withRetry(
+        (signal) => askTeacher(outgoing, signal, uiState),
+        resetBot
+      );
     }
 
+    cancelDeltaFrame();
     if (isSuggestion) setCachedAnswer(persona, message, answer);
     if (!target) pushHistory({ role: "assistant", content: answer });
-    finishStream(bot, answer);
+    finishStream(bot, answer, { streamed });
     if (target) {
       bot.tag.textContent = "Live answer · cached";
       bot.refresh.disabled = false;
@@ -1199,7 +1661,15 @@ async function sendMessage(preset, { forceLive = false, target = null } = {}) {
     mark("done");
     logTiming();
   } catch (error) {
+    cancelDeltaFrame();
     if (requestCancelled) {
+      bot.wrap.classList.remove("streaming");
+      if (latestStreamText.trim()) {
+        finishStream(bot, latestStreamText, { streamed: true });
+        if (!target) pushHistory({ role: "assistant", content: latestStreamText });
+      } else {
+        bot.content.innerHTML = '<p class="chat-stopped-note">Stopped.</p>';
+      }
       if (target) {
         bot.tag.textContent = "Cached answer";
         bot.refresh.disabled = false;
@@ -1214,21 +1684,27 @@ async function sendMessage(preset, { forceLive = false, target = null } = {}) {
     if (fallback) {
       bot.content.innerHTML = renderMarkdown(fallback);
       revealBotContent(bot.wrap);
+      attachMessageActions(bot.wrap, fallback);
       bot.tag.textContent = "Cached answer";
       setOwlMood("happy", { holdMs: 1800, force: true });
     } else {
       bot.wrap.classList.add("error");
       bot.content.textContent =
-        `! Couldn't reach the teacher — ${error.message}. ` +
+        `! Couldn't reach Mr. Owl — ${error.message}. ` +
         "Check your connection and try again in a moment.";
       revealBotContent(bot.wrap);
       setOwlMood("error", { holdMs: 2400, force: true });
     }
     if (target) bot.refresh.disabled = false;
     scrollToBottom();
+    updateJumpVisibility();
   } finally {
     clearSlowHint();
-    el.send.disabled = false;
+    setGeneratingState(false);
     focusChatInput({ triggerCurious: false });
   }
+}
+
+if (el.launcher && el.panel) {
+  init();
 }
