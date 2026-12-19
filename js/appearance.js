@@ -35,6 +35,7 @@ const MOODS = [
 let toggleBtn = null;
 let observer = null;
 let shapeshiftStarted = false;
+let themeTransitionSeq = 0;
 
 export function getAppearance() {
   return { skin: resolveSkin(), theme: resolveTheme() };
@@ -96,13 +97,17 @@ export function setAppearance({ skin, theme } = {}, { persist = true, origin = n
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (changed && origin && !reducedMotion && typeof document.startViewTransition === "function") {
+    const seq = ++themeTransitionSeq;
     root.classList.add("is-theme-transitioning");
     const transition = document.startViewTransition(applyChanges);
     transition.ready
       .then(() => {
+        if (seq !== themeTransitionSeq) return;
+        const vw = Math.max(window.innerWidth, document.documentElement.clientWidth);
+        const vh = Math.max(window.innerHeight, document.documentElement.clientHeight);
         const endRadius = Math.hypot(
-          Math.max(origin.x, window.innerWidth - origin.x),
-          Math.max(origin.y, window.innerHeight - origin.y),
+          Math.max(origin.x, vw - origin.x),
+          Math.max(origin.y, vh - origin.y),
         );
         root.animate(
           {
@@ -114,12 +119,17 @@ export function setAppearance({ skin, theme } = {}, { persist = true, origin = n
           {
             duration: 440,
             easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            fill: "forwards",
             pseudoElement: "::view-transition-new(root)",
           },
         );
       })
       .catch(() => {});
-    transition.finished.finally(() => root.classList.remove("is-theme-transitioning"));
+    transition.finished.finally(() => {
+      if (seq === themeTransitionSeq) {
+        root.classList.remove("is-theme-transitioning");
+      }
+    });
   } else {
     applyChanges();
   }

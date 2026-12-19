@@ -14,6 +14,18 @@
   mix-blend-mode: normal;
 }
 
+:root.is-theme-transitioning::view-transition-old(root) {
+  z-index: 1;
+}
+
+:root.is-theme-transitioning::view-transition-new(root) {
+  z-index: 9999;
+}
+
+:root.is-theme-transitioning .navbar {
+  view-transition-name: none;
+}
+
 @property --dn-accent-hue {
   syntax: "<number>";
   inherits: true;
@@ -311,6 +323,12 @@
 
 html {
   scroll-behavior: smooth;
+  background: var(--color-bg);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
 }
 
 @media (prefers-reduced-motion: reduce) {
