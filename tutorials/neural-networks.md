@@ -1,25 +1,30 @@
 # Neural Networks from Scratch
 
-Machine learning models like random forests learn rules from data. A neural network does something stranger: it's a giant pile of numbers — weights and biases — that learn to transform input into output by being nudged in the right direction, millions of tiny corrections at a time. This tutorial builds a small neural network from scratch in NumPy so you can see every moving part, then shows the same thing in PyTorch the way it's really done. It's the direct prerequisite for understanding Transformers and LLMs.
+Classical machine learning models like **random forests** (ensembles of decision trees) learn explicit branching rules from data. A **neural network** does something stranger: it is a large collection of numbers — **weights** (connection strengths) and **biases** (baseline offsets) — that learn to transform input into output through millions of tiny corrections.
 
-You need the Machine Learning fundamentals (features, labels, train/test split) and NumPy basics.
+This tutorial builds a small neural network from scratch in **NumPy** (Python's fast array library) so you can see every moving part, then shows the exact same thing in **PyTorch** (the standard deep learning framework). It is the direct foundation for understanding **Transformers** and **LLMs** (Large Language Models).
 
-## Prerequisites
+## Before we start
 
-- Python 3.10+
-- `pip install numpy torch` (the NumPy-only part needs nothing else)
-- The ML fundamentals tutorial — split, fit, predict, score
+You don't need prior deep learning experience to read this page. Three foundational ideas carry everything below:
+- **Features (`X`) and labels (`y`):** `X` is the input table of numbers, and `y` is the target answer we want to predict.
+- **Train / test split:** we always train on one slice of data and check accuracy on an unseen slice so we catch memorization.
+- **Arrays and shapes:** NumPy stores grids of numbers, and `.shape` (like `(32, 10)`) tells us `(rows, columns)`.
+
+To run the code locally:
+- Python 3.10 or newer
+- `pip install numpy torch` (the NumPy-only section needs just `numpy`)
 
 ## Core idea: a network is just math
 
-A neural network is a stack of layers. Each layer multiplies its input by a matrix of **weights** (`W`), adds a vector of **biases** (`b`), and pushes the result through a nonlinear **activation** function. Chain enough layers together and the combined function can represent astonishingly complex patterns — that's the whole trick.
+A neural network is a stack of layers. Each layer multiplies its input by a **matrix** (a 2D grid) of **weights** (`W`), adds a **vector** (a 1D list) of **biases** (`b`), and pushes the result through a nonlinear **activation function** (a curving operation like ReLU that stops stacked layers from collapsing into a single straight line). Chain enough layers together and the combined function can represent astonishingly complex patterns — that's the whole trick.
 
 ```mermaid
 graph LR
-    X[/Input/] --> H1(Neuron)
-    X --> H2(Neuron)
-    X --> H3(Neuron)
-    H1 --> Y[/Output/]
+    X[/"Input"/] --> H1("Neuron 1")
+    X --> H2("Neuron 2")
+    X --> H3("Neuron 3")
+    H1 --> Y[/"Output"/]
     H2 --> Y
     H3 --> Y
 ```
@@ -53,20 +58,20 @@ A network starts with random weights and produces garbage. Training fixes this w
 
 ```mermaid
 graph TD
-    B[/Batch/] --> F(Forward<br/>Pass)
-    F --> P[/Prediction/]
-    P --> L(Loss)
-    L --> K(Backward<br/>Pass)
-    K --> G(Gradients)
-    G --> U(Update<br/>Weights)
-    U -.->|repeat| F
+    B[/"Batch"/] --> F("Forward<br/>Pass")
+    F --> P[/"Prediction"/]
+    P --> L("Loss")
+    L --> K("Backward<br/>Pass")
+    K --> G("Gradients")
+    G --> U("Update<br/>Weights")
+    U -.->|"repeat"| F
 ```
 
 That nudge is called **gradient descent**, and the "learning" you keep hearing about is literally this loop. There's no magic in a trained model — it's just a set of numbers tuned by millions of tiny corrections.
 
 ## A complete network in NumPy
 
-Here's a two-layer network trained on a tiny synthetic problem, written out so you can see every piece:
+Here's a two-layer network trained on a tiny **synthetic** (artificially created) problem — **XOR** (exclusive OR, a logic rule that outputs `1` only when its two inputs differ), which a single straight line cannot separate:
 
 ```python
 import numpy as np
@@ -94,7 +99,7 @@ for _ in range(20000):
     z2 = a1 @ W2 + b2
     pred = sigmoid(z2)
 
-    # Loss (mean squared error)
+    # Loss (mean squared error = average squared difference from target)
     loss = np.mean((pred - y) ** 2)
 
     # Backward (chain rule)
@@ -149,7 +154,17 @@ Compare with the NumPy version and the correspondence is exact: `Linear` layers 
 
 ## Deep learning is just "more layers, bigger data"
 
-The "deep" in deep learning refers to stacking *many* layers. More layers let the network build hierarchical understanding: in image models, early layers detect edges, middle layers detect shapes, late layers detect objects. LLMs are the same idea at massive scale — attention layers stacked a hundred deep, trained on billions of tokens. The training loop you just wrote, with a slightly better loss function and far more parameters, is the loop that trains GPT. Nothing fundamentally different — just bigger.
+The "deep" in deep learning refers to stacking *many* layers. More layers let the network build hierarchical understanding: in image models, early layers detect edges, middle layers detect shapes, and late layers detect whole objects.
+
+LLMs (such as **GPT**, short for *Generative Pre-trained Transformer*) are the same idea at massive scale — attention layers stacked dozens or a hundred deep, trained on billions of **tokens** (text pieces). The training loop you just wrote, with a classification loss and far more parameters, is the same engine underneath.
+
+## Trade-offs: when to use neural networks vs. simpler ML
+
+| Approach | Best for | Trade-off / when to skip |
+|---|---|---|
+| **Neural networks (PyTorch)** | Unstructured data (text, images, audio) and massive datasets | Needs more data, careful learning-rate tuning, and GPU compute |
+| **Tree ensembles (Random Forest)** | Small-to-medium tabular CSVs | Fast to train and inspect; skip neural networks on simple spreadsheets |
+| **Hand-written NumPy network** | Understanding how forward/backward passes actually work | Error-prone and slow without GPU support; use PyTorch for real projects |
 
 ## Common pitfalls
 
@@ -157,8 +172,8 @@ The "deep" in deep learning refers to stacking *many* layers. More layers let th
 |---|---|---|
 | Network predicts the same value for everything | Weights not initialized well, or learning rate too high/low | Scale initial weights small; try a smaller `lr` |
 | Loss barely moves | Learning rate too small, or data not scaled | Increase `lr` or normalize inputs to ~0–1 |
-| Loss explodes to `NaN` | Learning rate too high | Decrease `lr` |
-| Great on training, bad on new data | Overfitting (see ML fundamentals) | Add more data, or regularization (e.g. dropout) |
+| Loss explodes to `NaN` (Not a Number — overflow error) | Learning rate too high | Decrease `lr` |
+| Great on training, bad on new data | Overfitting (see ML fundamentals) | Add more data, or **regularization** such as **dropout** (randomly silencing neurons during training) |
 | Training "works" but is slow | Hand-writing loops | Let a framework like PyTorch do backprop |
 
 ## Worked example

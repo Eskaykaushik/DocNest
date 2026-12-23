@@ -1,68 +1,99 @@
 # GATE DA: General Aptitude Notes
 
-General Aptitude is the fixed 15-mark paper common to every GATE exam. It is not part of the DA subject score, but it is the largest single block after Programming and Probability. This subject note covers verbal ability, numerical ability, and reasoning — the three areas that reward short, daily practice.
+**General Aptitude (GA)** is the fixed **15-mark** section shared across every GATE exam paper (including GATE DA). Even though it sits outside the 85-mark technical section, GA is worth more marks than Linear Algebra, Calculus, DBMS, ML, or AI individually—making it the highest-return section to protect with daily 15-minute practice.
 
 ```callout
-**In one sentence:** GA questions are rarely hard; they are short, tricky, and expensive to guess on because MCQs carry negative marking.
+**In one sentence:** GA questions are rarely difficult; they are short, fast, and expensive to guess blindly on because wrong **MCQs** (Multiple Choice Questions) subtract marks.
 ```
 
-## Paper shape
+## Fundamentals: paper shape and question formats
 
-| Area | Typical weight | Question types |
+GATE questions appear in three formats: **MCQs** (four choices, negative marking of `−1/3` or `−2/3`), **MSQs** (Multiple Select Questions, zero negative marking, all right choices required), and **NATs** (Numerical Answer Type, you type a number with zero negative marking). GA spans three compact skill areas:
+
+| Area | Typical weight | What it tests |
 | --- | --- | --- |
-| Verbal Ability | 4–5 marks | Grammar, vocabulary, sentence completion, reading comprehension |
-| Numerical Ability | 5–6 marks | Arithmetic, percentages, ratio, time-speed-distance, work, data interpretation |
-| Reasoning | 4–5 marks | Series, analogy, coding-decoding, syllogism, critical reasoning |
+| **Verbal Ability** | 4–5 marks | Grammar, vocabulary, sentence completion, reading comprehension |
+| **Numerical Ability** | 5–6 marks | Percentages, ratios, time-speed-distance, work, **data interpretation** (reading tables/charts) |
+| **Reasoning** | 4–5 marks | Number series, analogies, coding-decoding, **syllogisms** (logical deduction), critical reasoning |
 
-The exact split varies by year. Treat all three areas as required, not optional.
+The exact mark breakdown shifts slightly each year, so practise all three areas rather than skipping one.
+
+## Decision flow: handling a GA question under exam pressure
+
+Because GA questions look tempting, the biggest score swing comes from verifying units and knowing when to skip an uncertain MCQ:
+
+```mermaid
+graph TD
+    Q["Read GA Question<br/>& Check Format"] --> M("Verify Units, Base Value,<br/>or Venn Diagram")
+    M --> F("MCQ or<br/>NAT/MSQ?")
+    F -->|"NAT / MSQ<br/>(0 penalty)"| A1[/"Double-check rounding<br/>& submit best answer"/]
+    F -->|"MCQ<br/>(negative marking)"| C("Eliminated 2+<br/>wrong options?")
+    C -->|"Yes (confident)"| A2[/"Mark choice &<br/>move on fast"/]
+    C -->|"No (pure guess)"| SK[/"Skip to protect<br/>positive marks"/]
+```
 
 ## Verbal ability
 
-| Pattern | What to check |
-| --- | --- |
-| Error spotting | Subject-verb agreement, tense, article, preposition |
-| Sentence completion | Tone and collocation, not just dictionary meaning |
-| Synonym / antonym | Connotation and context |
-| Reading comprehension | Main idea, inference, and the exact line that supports it |
+Verbal questions test whether you read carefully in context rather than memorizing obscure dictionary lists. Pay attention to **collocation** (words that naturally pair together in English, such as *"make a decision"* rather than *"do a decision"*) and **connotation** (whether a word carries a positive, neutral, or critical tone):
 
-Read the whole sentence before choosing. A word can be "correct English" and still be wrong for the tone of the passage.
+| Question pattern | What to check first |
+| --- | --- |
+| **Error spotting** | Subject–verb agreement, verb tense consistency, articles (`a`/`an`/`the`), prepositions |
+| **Sentence completion** | Match both grammatical fit (collocation) and sentence tone/contrast words (`however`, `despite`) |
+| **Synonym / antonym** | Word **connotation** and the exact context of the sentence |
+| **Reading comprehension** | Main point, valid inference, and the exact supporting line—never outside assumptions |
+
+Always read the entire sentence before picking a blank. A word can be grammatically valid yet fail the author's tone.
 
 ## Numerical ability
 
-| Topic | Core idea |
-| --- | --- |
-| Percentages | `new = old × (1 ± r/100)` |
-| Profit and loss | Calculate percentage on cost price unless stated otherwise |
-| Ratio | Keep units identical before comparing |
-| Time and work | Add rates, not times: `1/t₁ + 1/t₂` |
-| Speed and distance | Average speed is total distance ÷ total time |
-| Data interpretation | Read the axis, the unit, and the base year |
+Numerical GA problems recycle a handful of everyday quantitative patterns:
 
-Successive percentage changes multiply; they do not cancel. A 20% rise followed by a 20% fall leaves a 4% loss.
+| Topic | Core rule in plain English |
+| --- | --- |
+| **Percentages** | Multiply by `(1 ± r/100)` rather than adding/subtracting raw percentages across steps |
+| **Profit and loss** | Compute percentage profit or loss on **cost price** unless the problem specifies selling price |
+| **Ratio** | Convert measurements to identical units (`km/h` vs `m/s`, hours vs minutes) before comparing |
+| **Time and work** | Add work **rates** (`1/t₁ + 1/t₂`), never the times `t₁ + t₂` |
+| **Speed and distance** | Average speed equals `Total Distance ÷ Total Time` (for equal distances, use the **harmonic mean** `2ab / (a + b)`) |
+| **Data interpretation** | Read chart axes, units (`thousands` vs `lakhs`), and the base year before calculating |
+
+Successive percentage changes multiply—they do not cancel out. A `20%` price hike followed by a `20%` discount leaves a `4%` net drop (`1.20 × 0.80 = 0.96`) because the discount applies to the larger intermediate price.
 
 ```callout
-**NAT habit:** write the unit next to every intermediate value. Most GA numerical mistakes are unit mistakes, not arithmetic mistakes.
+**NAT habit:** write the unit beside every intermediate number. Most GA numerical errors are unit conversions or wrong bases, not arithmetic slips.
 ```
 
-## Reasoning
+## Reasoning and logic
+
+Reasoning questions reward systematic sketches over intuition. A **syllogism** gives two or three **premises** (starting facts) and asks which **conclusion** must follow logically; **critical reasoning** asks you to spot an unstated **assumption** bridging evidence to a claim.
 
 | Pattern | First move |
 | --- | --- |
-| Number series | Check differences, then ratios, then alternating rules |
-| Analogy | State the relationship in one sentence before choosing |
-| Coding-decoding | Write the letter-to-number mapping explicitly |
-| Syllogism | Draw sets; do not rely on how plausible the statement sounds |
-| Critical reasoning | Find the conclusion, then the assumption that connects it to the evidence |
+| **Number series** | Check step differences, then second differences, then ratios, then alternating odd/even rules |
+| **Analogy** | Write the exact relationship between the first pair in one crisp sentence |
+| **Coding-decoding** | Write the letter-to-number mapping (`A = 1, B = 2, …`) visibly on scratch paper |
+| **Syllogism** | Draw **Venn diagrams** (overlapping circles); a valid conclusion must hold in **every** valid drawing |
+| **Critical reasoning** | Identify the author's main conclusion first, then test which assumption is strictly required |
 
-For syllogisms, "all A are B" does not mean "all B are A". A valid conclusion must hold for every possible diagram, not just one convenient drawing.
+In syllogisms, *"All A are B"* never implies *"All B are A"*. A conclusion is only valid if it is forced across **all** possible circle overlaps—not just one convenient sketch.
+
+## Trade-offs: exam strategy and calculation choices
+
+| Choice | When to use it | When to avoid it |
+| --- | --- | --- |
+| **Attempt vs skip an MCQ** | Attempt when sure or down to 2 carefully reasoned options | Skip pure 4-way guesses to avoid `-1/3` or `-2/3` MCQ penalties |
+| **Harmonic mean vs arithmetic mean** | Use harmonic mean `2v₁v₂ / (v₁ + v₂)` when distances are equal | Use ordinary weighted mean when travel *times* are equal |
+| **Venn diagrams vs intuition** | Always sketch Venn circles on syllogisms ("All/Some/No") | Never trust what "sounds realistic" in real life—only what premises force |
+| **15 min daily vs weekend cram** | Spend 15 minutes daily (5 verbal, 5 numerical, 5 reasoning) | Avoid last-week cramming, which fails to build reading and calculation speed |
 
 ## Common pitfalls
 
-- Assuming a 10% increase and a 10% decrease return to the original value.
-- Averaging ratios directly instead of recomputing from totals.
-- Choosing the "reasonable" option in a syllogism rather than the logically forced one.
-- Losing marks on MCQs by guessing when several options feel plausible.
-- Spending ten minutes on a two-mark question while later easy questions stay blank.
+- Assuming a `10%` rise followed by a `10%` drop returns to the starting value (`1.10 × 0.90 = 0.99`, a `1%` loss).
+- Averaging two speeds `(60 + 40) / 2` over equal distances instead of dividing total distance by total time.
+- Confusing **percentage points** (subtracting two percentages directly, e.g., `25% − 20% = 5` percentage points) with **relative percent change** (`+25%` relative jump from `20%` to `25%`).
+- Picking a plausible real-world statement in a syllogism instead of one strictly forced by the premises.
+- Burning ten minutes on one tricky 2-mark puzzle while leaving easy 1-mark questions unread.
 
 ## Worked example
 
@@ -126,15 +157,15 @@ The two percentages act on different bases, so they do not cancel. The same base
 
 ## Glossary
 
-- **Premise** — a statement used as evidence in reasoning.
-- **Conclusion** — the claim the argument is trying to establish.
-- **Assumption** — an unstated link between premise and conclusion.
-- **Percentage point** — the arithmetic difference between two percentages.
-- **Data interpretation** — answering questions from tables, charts, or graphs.
+- **Premise** — a starting statement given as evidence inside a logical argument.
+- **Conclusion** — the claim an argument derives or tries to establish.
+- **Assumption** — an unstated condition required for the premises to support the conclusion.
+- **Percentage point** — the direct arithmetic difference between two percentage figures (`25% − 20% = 5` percentage points).
+- **Data interpretation** — extracting numerical answers accurately from tables, bar charts, pie charts, or line graphs.
 
 ## Wrapping up
 
-Give GA fifteen focused minutes a day: five verbal, five numerical, five reasoning. Keep an error log by question type. Because GA is common to all GATE papers, this is the one subject note worth revisiting even if you change papers.
+Give General Aptitude fifteen focused minutes a day: five verbal, five numerical, and five reasoning. Track every mistake by pattern—unit slip, wrong base, or unforced syllogism leap—so those 15 marks turn into reliable early confidence in the exam hall.
 
 ## Sources
 

@@ -1,14 +1,23 @@
 # Multimodal LLMs in Practice: Vision, Documents & Audio
 
-Text-only APIs force you to throw away half the world first: PDFs turn into mangled `pdftotext` soups, charts lose axis labels, UI screenshots need human descriptions, and audio waits behind multi-stage transcription pipelines. Native **multimodal models** inspect images, PDFs, and audio directly inside the same Transformer context—which opens huge UX wins alongside sneaky **token pricing, resolution, OCR-vs-vision, and security traps**.
+Text-only **LLM (Large Language Model)** APIs force you to throw away half the world first: PDFs turn into mangled `pdftotext` soups, charts lose axis labels, UI screenshots need human descriptions, and audio waits behind multi-stage transcription pipelines. Native **multimodal models** inspect images, PDFs, and audio directly inside the same model context—which opens huge UX wins alongside sneaky **token pricing, resolution, OCR-vs-vision, and security traps**.
 
 ```callout
 **In one sentence:** multimodal LLMs chop images and audio into patch/frame tokens fed straight into Transformer self-attention—use native vision for layout, charts, and visuals, but benchmark cost and tiny-text readability against hybrid OCR.
 ```
 
+## Fundamentals: how images and audio become tokens
+
+Four core terms explain what happens under the hood when a model reads non-text inputs:
+
+- **Multimodal LLM / VLM (Vision-Language Model):** a model trained to process more than one input type—such as images, PDFs, or audio—alongside text in the same prompt.
+- **OCR (Optical Character Recognition):** classic software that scans pixels for printed or handwritten letters and outputs plain text, stripping away layout, charts, and checkboxes.
+- **Transformer & self-attention:** the neural architecture behind modern LLMs, where every input **token** (word piece, image patch, or audio slice) compares itself with every other token to build meaning.
+- **Visual patches & embeddings:** just as text splits into sub-word tokens, a vision model slices an image into tiny pixel squares called **patches** and converts each patch into a numerical vector (**embedding**).
+
 ## How an LLM "sees" an image
 
-A multimodal language model (VLM) doesn't have eyes; it maps pixels into the exact same embedding space as text tokens using a **Vision Encoder** (typically a Vision Transformer, ViT) + a projection adapter:
+A multimodal language model (VLM) doesn't have eyes; it maps pixels into the exact same numerical embedding space as text tokens using a **Vision Encoder** (typically a **Vision Transformer, or ViT**, which encodes image patches into feature vectors) paired with a **projection adapter** (a translator layer converting those visual vectors to match the LLM's dimensions):
 
 ```mermaid
 graph LR
@@ -30,7 +39,7 @@ Three practical consequences follow immediately from this pipeline:
 
 ## Sending images cleanly (OpenAI & Anthropic tabs)
 
-Never assume a URL works across private firewalls or won't expire mid-retry—for reliability in production pipelines, pass **base64 data URIs** (resized cleanly first) or pre-uploaded file IDs, paired with **structured outputs** whenever extracting fields.
+Never assume an external image URL works across private firewalls or won't expire mid-retry—for reliability in production pipelines, pass **base64 data URIs** (binary image bytes encoded as an ASCII text string embedded directly inside the API JSON request, resized cleanly first) or pre-uploaded file IDs. Pair them with **structured outputs** (constraining the model's reply to match a strict **JSON Schema** via **Pydantic** typed classes) whenever extracting fields.
 
 ```python tabs
 # OpenAI Responses API — image + structured JSON extraction
@@ -99,7 +108,7 @@ The #1 multimodal use case in companies isn't identifying cats—it's **messy PD
 | Workload | Best pipeline | Why |
 |---|---|---|
 | Clean digital prose PDFs (policies, manuals) | Fast text extraction (`PyMuPDF` / `pdfplumber`) | ~10× cheaper in tokens, exact character strings, zero downscale blur |
-| Multi-column tables, charts, scanned forms, diagrams | Page-to-image + VLM (or provider native PDF input) | Preserves visual alignment, checkboxes, signatures, and chart axes |
+| Multi-column tables, charts, scanned forms, diagrams | Page-to-image (rendered at `150–200` **DPI**, dots per inch) + VLM (or provider native PDF input) | Preserves visual alignment, checkboxes, signatures, and chart axes |
 | 200-page mixed contracts or compliance filings | **Hybrid:** cheap text/heading router → VLM only on pages with tables/images/low OCR confidence | Captures layout fidelity where needed at a fraction of all-page vision cost |
 
 ````worked
@@ -124,7 +133,7 @@ $$400 + 25 \times 85 = 2,525\text{ tokens to flag pages 1, 2, 24, 25}.$$
 $$400 + 4 \times 1,400 = 6,000\text{ tokens}.$$
 
 ### Answer
-Two-pass triage uses **8,525 tokens** vs. **35,400 tokens** — a **76% cost and prefill-latency reduction** with identical signature accuracy.
+Two-pass triage uses **8,525 tokens** vs. **35,400 tokens** — a **76% cost and prefill-latency reduction** (less input-processing wait before the first answer token appears) with identical signature accuracy.
 
 ### Takeaway
 Don't pay high-resolution tile tokens on blank margins and boilerplate pages—route with low-detail thumbnails or text extraction first.
@@ -136,18 +145,18 @@ Don't pay high-resolution tile tokens on blank margins and boilerplate pages—r
 
 Audio follows the same split between **pipeline decomposition** and **native end-to-end modeling**:
 
-- **Transcribe-then-LLM (`Whisper` / `Deepgram` → text LLM):** Cheapest (`~$0.004–$0.006/min` for ASR), easy to debug, searchable transcripts for RAG, works with reasoning models. Loses tone, sarcasm, overlapping speakers, and background acoustics—and adds `500ms–1.5s` serial latency.
-- **Native Multimodal Audio / Realtime (`audio tokens`):** Processes sound waves directly inside one model (`~25–50` tokens per second of audio). Captures **emotion, hesitation, pronunciation**, and supports `<400ms` voice-to-voice turn-taking over WebRTC/WebSockets—at substantially higher cost per minute.
+- **Transcribe-then-LLM (`Whisper` / `Deepgram` → text LLM):** Cheapest (`~$0.004–$0.006/min` for **ASR**, Automatic Speech Recognition / speech-to-text), easy to debug, creates searchable transcripts for RAG, and works with reasoning models. Loses tone, sarcasm, overlapping speakers, and background acoustics—and adds `500ms–1.5s` serial latency.
+- **Native Multimodal Audio / Realtime (`audio tokens`):** Processes sound waves directly inside one model (`~25–50` tokens per second of audio). Captures **emotion, hesitation, pronunciation**, and supports `<400ms` voice-to-voice turn-taking over **WebRTC / WebSockets** (low-latency real-time audio streaming protocols)—at substantially higher cost per minute.
 
 ---
 
 ## Security & Reliability traps specific to Multimodal
 
 ### 1. Visual Prompt Injection (invisible text in images)
-Attackers don't need visible text to hijack an agent reviewing user screenshots or uploaded PDFs: tiny `white-on-white` text, CSS-hidden banners, or low-opacity watermarks embedded inside an image are faithfully read by the vision encoder and obeyed if you trust image content as instructions! Treat pixels identically to untrusted user text: keep tools scoped, require human confirmation for side effects, and separate data instructions (see [Agent Security](../tutorials/agent-security.md)).
+Attackers don't need visible text to hijack an agent reviewing user screenshots or uploaded PDFs: tiny `white-on-white` text, CSS-hidden banners, or low-opacity watermarks embedded inside an image are faithfully read by the vision encoder and obeyed if you trust image content as instructions! Treat pixels identically to untrusted user text: keep tools scoped, require human confirmation for **side effects** (real-world actions like sending emails or deleting data), and separate data from instructions (see [Agent Security](../tutorials/agent-security.md)).
 
 ### 2. Text-prior override ("hallucinating what *usually* appears")
-When an uploaded receipt is slightly blurry, a VLM often hallucinates a plausible-looking `$19.99` total instead of saying `"unreadable"`. Always add an explicit `"illegible": bool` or confidence enum to your Pydantic schema and cross-check arithmetic (`subtotal + tax == total`) in deterministic Python code.
+When an uploaded receipt is slightly blurry, a VLM often suffers **text-prior override**—guessing a statistically common `$19.99` total from language memory instead of saying `"unreadable"`. Always add an explicit `"illegible": bool` or confidence enum to your Pydantic schema and cross-check arithmetic (`subtotal + tax == total`) in deterministic Python code.
 
 ````challenge
 title: Why the chart-reader gave clean JSON with wrong numbers
@@ -169,10 +178,10 @@ Check what happens to a `4,200`-pixel wide image under `detail: "low"`, and thin
 | Symptom | Root cause | Fix |
 |---|---|---|
 | High API bill on multi-page PDFs | Sending every page as full-res `high` images | Extract clean text where possible; use 2-pass `low → high` triage |
-| Wrong numbers read from dense tables/receipts | Image downscaled past legibility (`<12px` effective height) | Crop regions/rows, increase DPI (~`150–200` DPI), use `detail: "high"` |
+| Wrong numbers read from dense tables/receipts | Image downscaled past legibility (`<12px` effective height) | Crop regions/rows, increase DPI (`~150–200` DPI), use `detail: "high"` |
 | Model guesses blurred fields instead of refusing | Schema forces non-null float/string without abstention option | Make fields nullable and ask for explicit `illegible` flags |
 | Visual prompt injection triggers tool calls | Hidden text inside user-uploaded image/PDF | Sanitize permissions (plan-then-execute, read-only default) |
-| Voice bot feels laggy (`>2s` pause) | Chaining serial ASR → non-streaming LLM → TTS | Stream text into TTS sentence-by-sentence or use native Realtime API |
+| Voice bot feels laggy (`>2s` pause) | Chaining serial ASR → non-streaming LLM → **TTS** (Text-to-Speech) | Stream text into TTS sentence-by-sentence or use native Realtime API |
 
 ## Check yourself
 

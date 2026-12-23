@@ -1,80 +1,91 @@
 # GPU Serving, Scheduling & AI Workload Scaling
 
-Calling a hosted API hides the GPU fleet behind a URL. The moment you self-host an open-weight model—for data residency, predictable unit cost, or custom fine-tunes—you own the inference cluster: batching requests into tensor cores, scheduling KV cache blocks across requests, splitting models across GPUs, and autoscaling before latency spikes.
+Calling a hosted **API (Application Programming Interface)** hides the **GPU (Graphics Processing Unit)** fleet behind a URL. The moment you self-host an open-weight **LLM (Large Language Model)**—for data privacy, predictable cost, or custom fine-tunes—you own the inference cluster: batching requests, managing memory across users, splitting large models across multiple GPUs, and autoscaling before latency spikes.
 
-This tutorial connects the hardware physics from [LLM Inference Internals](../tutorials/llm-inference-internals.md) and [PagedAttention (vLLM)](../papers/paged-attention-vllm.md) to cluster-level serving and scaling.
+This tutorial connects the hardware basics from [LLM Inference Internals](../tutorials/llm-inference-internals.md) and [PagedAttention (vLLM)](../papers/paged-attention-vllm.md) to cluster-level serving and scaling.
 
 ```callout
 **In one sentence:** LLM serving is two different workloads sharing one GPU—compute-bound prefill and memory-bandwidth-bound decode—so high throughput comes from continuous batching, KV-aware scheduling, and separating or routing those phases deliberately.
 ```
 
+## Start here: what happens inside a GPU during inference
+
+When a GPU runs an LLM, both the model's parameters (**weights**) and its working memory must live in **VRAM (Video RAM)**—specifically **HBM (High Bandwidth Memory)**, the ultra-fast memory chips stacked directly beside the GPU compute cores. During generation, the model runs two distinct phases:
+
+- **Prefill:** the GPU reads your entire input prompt at once in parallel. Because it crunches a large matrix of tokens together, prefill is limited by raw math speed, measured in **FLOPs (Floating-Point Operations per second)**.
+- **Decode:** the GPU generates output tokens one at a time in a loop. On every single token, it must read all model weights and a growing scratchpad called the **KV cache (Key-Value cache)**—stored attention math from earlier tokens so the model never recomputes old context from scratch—out of HBM, making decode limited by memory bandwidth.
+
+To fit more concurrent users into VRAM, modern engines combine three tricks: **FP8 / INT8 quantization** (shrinking numbers from 16-bit to 8-bit so weights take half the memory), **GQA (Grouped-Query Attention)** (sharing key/value heads across multiple query heads to shrink the KV cache), and **PagedAttention** (splitting the KV cache into small fixed-size memory pages—like virtual RAM—instead of reserving one giant contiguous block per request).
+
 ## Why naive model serving collapses under load
 
-A traditional REST microservice finishes one request, returns bytes, and frees RAM. An LLM inference server runs an iterative loop: one **prefill** pass over the prompt, followed by tens or hundreds of sequential **decode** steps that read all model weights and the growing KV cache from HBM on every generated token.
+A traditional web microservice finishes one request, returns bytes, and frees memory. An LLM server runs an iterative loop: one **prefill** pass over the prompt, followed by tens or hundreds of **decode** steps that touch HBM on every generated token.
 
-Two bottlenecks fight each other:
+Two bottlenecks fight each other on the same chip:
 
 | Phase | Dominant bottleneck | What helps | What hurts |
 | --- | --- | --- | --- |
 | **Prefill** (prompt) | GPU FLOPs (compute-bound) | Chunked prefill, FP8/INT8 tensor cores | Long prompts stalling decode batches |
-| **Decode** (tokens) | HBM bandwidth & KV VRAM (memory-bound) | Larger batches, PagedAttention, GQA, quantization | Low batch size, KV fragmentation |
+| **Decode** (tokens) | HBM bandwidth & KV VRAM (memory-bound) | Larger batches, PagedAttention, GQA, quantization | Low batch size, KV memory fragmentation |
 
-If you serve requests one by one—or use **static batching** that waits for the longest sequence in a batch to emit `<EOS>` before starting the next—most of your GPU's compute sits idle while HBM bandwidth is wasted on padding.
+If you serve requests one by one—or use **static batching** that waits for the longest reply in a group to emit its **`<EOS>` (End-of-Sequence)** stop token before starting the next group—most of the GPU sits idle while memory bandwidth is wasted on empty padding.
 
 ## Continuous batching and chunked prefill
 
-Modern serving engines (vLLM, SGLang, TensorRT-LLM) schedule at the **iteration (token) level** rather than the request level:
+Modern serving engines (vLLM, SGLang, TensorRT-LLM) schedule at the **iteration (token) level** rather than waiting for whole requests to finish:
 
 ```mermaid
 graph TD
-    Q[/Incoming<br/>requests/] --> SC(Iteration<br/>scheduler)
-    SC --> CP(Chunked<br/>prefill)
-    SC --> DB(Active<br/>decode batch)
-    CP --> KV[(Paged<br/>KV pool)]
+    Q[/"Incoming<br/>requests"/] --> SC("Iteration<br/>scheduler")
+    SC --> CP("Chunked<br/>prefill")
+    SC --> DB("Active<br/>decode batch")
+    CP --> KV[("Paged<br/>KV pool")]
     DB --> KV
-    KV --> GPU((GPU<br/>worker))
+    KV --> GPU(("GPU<br/>worker"))
     GPU -.->|next token| SC
-    GPU --> OUT[/Streamed<br/>tokens/]
+    GPU --> OUT[/"Streamed<br/>tokens"/]
 ```
 
 Three scheduling rules keep tail latency predictable:
 
-1. **Continuous (in-flight) batching.** As soon as one sequence finishes generating, a waiting request enters the batch on the very next decode step—no waiting for the slowest prompt in the cohort.
-2. **Chunked prefill.** A 32,000-token RAG prompt would normally freeze every active user's streaming decode for hundreds of milliseconds. Chunked prefill slices long prompts into small chunks (e.g., 512 tokens) and interleaves them with decode tokens, keeping **time-per-output-token (TPOT)** smooth.
-3. **Preemption when KV fills.** When concurrent outputs grow longer than expected and physical KV blocks run out, the scheduler pauses a low-priority or newest sequence—either **swapping** its KV blocks to CPU RAM or **recomputing** them later—rather than crashing the batch with OOM.
+1. **Continuous (in-flight) batching.** As soon as one sequence finishes generating, a waiting request enters the batch on the very next decode step—no waiting for the slowest prompt in the group.
+2. **Chunked prefill.** A 32,000-token **RAG (Retrieval-Augmented Generation)** prompt would normally freeze every active user's streaming reply for hundreds of milliseconds. Chunked prefill slices long prompts into small chunks (e.g., 512 tokens) and interleaves them with decode tokens, keeping **TPOT (Time Per Output Token**—the pause between each streamed token after the first one) smooth.
+3. **Preemption when KV fills.** When concurrent replies run longer than expected and physical KV blocks run out, the scheduler pauses a low-priority or newest sequence—either **swapping** its KV blocks to host CPU RAM or **recomputing** them later—instead of crashing the entire batch with **OOM (Out of Memory)**.
 
 ## Prefill–decode disaggregation and KV-aware routing
 
-At higher traffic, running prefill and decode on the exact same GPU causes **prefill interference**: a burst of long RAG prompts spikes TPOT for everyone currently streaming.
+At higher traffic, running prefill and decode on the exact same GPU causes **prefill interference**: a burst of long prompts spikes TPOT for everyone currently streaming, even while hurting **TTFT (Time to First Token**—wait time before the first token appears).
 
 ```mermaid
 graph TD
-    R[/Request/] --> RT(KV-aware<br/>router)
-    RT -->|prefix match| P((Prefill<br/>pool))
-    P -->|transfer KV| D((Decode<br/>pool))
-    D --> S[/Token<br/>stream/]
+    R[/"Request"/] --> RT("KV-aware<br/>router")
+    RT -->|prefix match| P(("Prefill<br/>pool"))
+    P -->|transfer KV| D(("Decode<br/>pool"))
+    D --> S[/"Token<br/>stream"/]
 ```
 
-- **Prefill–decode disaggregation** splits GPUs into a **prefill pool** (optimized for high FLOPs and tensor parallelism) and a **decode pool** (optimized for large batches and high HBM bandwidth). Once prefill computes the prompt's KV cache, it transfers the KV state over high-speed interconnect (NVLink / RDMA) to a decode worker.
-- **KV-aware (prefix-aware) routing** sends requests that share a system prompt or tool schema to the replica that already holds those prefix KV blocks in VRAM (Automatic Prefix Caching), turning repeated 4,000-token system prompts into cache hits instead of re-prefilling on every replica.
+- **Prefill–decode disaggregation** splits GPUs into a **prefill pool** (tuned for high FLOPs) and a **decode pool** (tuned for large batches and high HBM bandwidth). Once prefill computes the prompt's KV cache, it ships the KV state over a high-speed direct link (**NVLink** between GPUs on one machine, or **RDMA**, Remote Direct Memory Access, across servers) to a decode worker.
+- **KV-aware (prefix-aware) routing** steers requests that share a system prompt or tool schema to the worker replica that already holds those prefix KV blocks in VRAM (**Automatic Prefix Caching**), turning repeated 4,000-token system prompts into instant cache hits.
 
-Round-robin load balancing destroys prefix cache hit rates across a fleet. Consistent hashing on the prompt prefix (falling back to least-KV-utilization when a replica is hot) preserves cache locality without overloading one GPU.
+**Trade-off (when to use which):** For small to mid-sized fleets (1–8 GPUs), **chunked prefill on a unified pool** is simpler and keeps utilization high without needing fast RDMA networking. **Prefill–decode disaggregation** pays off at larger scale when heavy long-context RAG traffic repeatedly causes TPOT spikes for streaming chat users.
+
+Standard round-robin **load balancing (LB)** destroys prefix cache hit rates by scattering shared prefixes across every server. Consistent hashing on the prompt prefix (falling back to least-KV-utilization when a replica gets hot) preserves cache locality without overloading one GPU.
 
 ## Scaling across GPUs: TP, PP, and replicas
 
-When a single GPU cannot hold the weights or meet the latency target, you combine three axes of parallelism:
+When a single GPU cannot hold the weights or meet latency targets, you combine three axes of parallelism:
 
 | Strategy | What it splits | Best for | Communication cost |
 | --- | --- | --- | --- |
-| **Data parallelism (replicas)** | Independent copies of the model | Increasing total throughput (RPS) | Zero inter-GPU sync per token |
-| **Tensor parallelism (TP)** | Splits each layer's matrices across GPUs | Lowering TTFT/TPOT or fitting 70B+ weights on one node | High (`AllReduce` every layer — needs NVLink) |
-| **Pipeline parallelism (PP)** | Assigns contiguous layers to different GPUs | Multi-node 400B+ models when NVLink stops at 8 GPUs | Moderate (activations between stages) |
+| **Data parallelism (replicas)** | Independent full copies of the model | Raising total throughput in **RPS (Requests Per Second)** | Zero inter-GPU sync per token |
+| **Tensor parallelism (TP)** | Splits each layer's math matrices across GPUs | Lowering TTFT/TPOT or fitting 70B+ weights on one node | High (`AllReduce` sync every layer — requires NVLink) |
+| **Pipeline parallelism (PP)** | Assigns contiguous layer groups to different GPUs | Massive 400B+ models spanning multiple nodes | Moderate (passes activations between stages) |
 
-Rule of thumb: **scale out with replicas first** when the model fits on 1–4 GPUs; **use TP inside a single NVLink node** to cut latency or fit larger weights; avoid cross-node TP over plain Ethernet.
+Rule of thumb: **scale out with replicas first** when the model fits on 1–4 GPUs; **use TP inside a single NVLink node** to cut latency or fit larger weights; avoid cross-node TP over plain **TCP/Ethernet** (standard network cables), which is orders of magnitude slower than NVLink.
 
 ## GPU scheduling and autoscaling signals
 
-Standard CPU-percentage autoscaling fails completely for LLMs. A GPU serving decode batches can show `95%` memory utilization and `25%` SM compute utilization while user latency is already degrading.
+Standard CPU-percentage autoscaling fails completely for LLMs. A GPU serving decode batches can show `95%` memory utilization and only `25%` **SM (Streaming Multiprocessor**—the GPU's actual compute cores) utilization while user latency is already degrading.
 
 Scale GPU replicas on signals that match the actual bottlenecks:
 
@@ -82,10 +93,10 @@ Scale GPU replicas on signals that match the actual bottlenecks:
 | --- | --- | --- |
 | **KV cache utilization (`%`)** | How close the worker is to preemption / queueing | Scale out replicas before hitting `85%–90%` |
 | **Waiting queue depth** | Requests blocked before prefill can start | Add capacity or shed non-critical traffic |
-| **Prefill / decode TTFT & TPOT p95** | Real user latency budget consumption | Split prefill/decode pools or increase TP |
+| **Prefill / decode TTFT & TPOT p95** | Real user latency budget consumption (slowest 5%) | Split prefill/decode pools or increase TP |
 | **Preemption rate** | Requests swapped/recomputed per minute | Cap `max_model_len`, lower concurrency, or add VRAM |
 
-Because pulling multi-gigabyte weights into GPU VRAM takes **30–180 seconds** (cold start), reactive scaling lags sudden spikes. Keep warm headroom on interactive pools, mount weights from fast local NVMe or pre-warmed images, and route bursty background jobs to separate batch queues.
+Because pulling multi-gigabyte weights into GPU VRAM takes **30–180 seconds** (cold start), reactive scaling lags sudden spikes. Keep warm headroom on interactive pools, load weights from fast local **NVMe** (solid-state storage) or pre-warmed images, and route bursty background jobs to separate batch queues.
 
 ## Common failure modes
 
@@ -113,10 +124,10 @@ Because pulling multi-gigabyte weights into GPU VRAM takes **30–180 seconds** 
 title: Sizing a self-hosted 70B FP8 serving cluster for peak traffic
 
 ### Problem
-An internal coding assistant serves a `70B` parameter model quantized to `FP8` (`1` byte/param) with GQA (`0.25 MB` KV cache per token). Peak traffic is `24` concurrent users, each averaging `3,000` prompt tokens and `500` output tokens (`3,500` total tokens), requiring `TPOT <= 40 ms` and high availability across nodes. Can a single `80 GB` GPU serve this, or how should you size the cluster?
+An internal coding assistant serves a `70B` parameter model quantized to `FP8` (`1` byte/param) with GQA (`0.25 MB` KV cache per token). Peak traffic is `24` concurrent users, each averaging `3,000` prompt tokens and `500` output tokens (`3,500` total tokens), requiring `TPOT <= 40 ms` and **HA (High Availability**—surviving a server failure). Can a single `80 GB` GPU serve this, or how should you size the cluster?
 
 ### Given
-Model weights in `FP8` = `~70 GB`; single GPU VRAM = `80 GB`; KV footprint = `0.25 MB/token`; target concurrency = `24` requests × `3,500` tokens; activation + CUDA overhead = `~4 GB` per GPU.
+Model weights in `FP8` = `~70 GB`; single GPU VRAM = `80 GB`; KV footprint = `0.25 MB/token`; target concurrency = `24` requests × `3,500` tokens; activation + **CUDA** (NVIDIA GPU runtime) overhead = `~4 GB` per GPU.
 
 ### Find
 Minimum GPU topology per replica and total cluster replicas for HA.
@@ -159,7 +170,7 @@ Never size GPU VRAM for model weights alone—size for **weights + peak KV cache
     },
     {
       "q": "Which autoscaling metric best warns you that an LLM replica is about to degrade or preempt requests?",
-      "options": ["Host CPU utilization %", "KV cache utilization % combined with waiting queue depth", "Disk read IOPS", "Total HTTP 200 count"],
+      "options": ["Host CPU utilization %", "KV cache utilization % combined with waiting queue depth", "Disk read IOPS (storage input/output operations per second)", "Total HTTP 200 count"],
       "answer": 1,
       "why": "LLM workers run out of KV blocks and queue requests long before host CPU hits 100%."
     }

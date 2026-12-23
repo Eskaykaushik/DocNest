@@ -1,10 +1,24 @@
 # Adapting & Compressing Models: Fine-Tuning, LoRA, Quantization & Distillation
 
-Sooner or later every AI builder hits the wall: your prompt has grown to 6,000 tokens of edge cases, latency on a frontier model feels sluggish, and someone suggests, *"Should we just fine-tune a smaller model?"* Answering that cleanly requires understanding four connected techniques: **when prompting beats training**, **LoRA/QLoRA** for cheap adaptation, **Quantization** for shrinking VRAM, and **Distillation** for transferring frontier intelligence into fast tiny models.
+Sooner or later every AI builder hits the wall: your prompt has grown to `6,000` **tokens** (sub-word text chunks) of edge cases, **latency** (response wait time) on a large **frontier model** feels sluggish, and someone suggests, *"Should we just fine-tune a smaller model?"* Answering that cleanly requires understanding four connected techniques: **when prompting beats training**, **LoRA/QLoRA** for cheap adaptation, **Quantization** for shrinking GPU memory (**VRAM**), and **Distillation** for transferring frontier capability into fast small models.
 
 ```callout
 **In one sentence:** always climb the adaptation ladder in order — Prompting → Few-shot → RAG → SFT/LoRA → Quantize for serving → Distill when you have volume and locked-in evals.
 ```
+
+## Fundamentals: weights, VRAM, and the adaptation ladder
+
+Before comparing techniques, make sure these core terms are clear in plain English:
+
+- **Model weights:** the billions of learned numbers inside a neural network that control how it responds.
+- **VRAM (Video RAM):** the fast working memory inside a GPU (graphics card) where model weights must fit during training and serving.
+- **Few-shot prompting:** putting `2–5` example input/output pairs directly inside your prompt so the model copies the pattern without changing any weights.
+- **RAG (Retrieval-Augmented Generation):** looking up relevant facts from an external index at query time and pasting them into the prompt.
+- **SFT (Supervised Fine-Tuning):** updating a model's weights on curated `(input, ideal_output)` pairs so it internalizes a new format, tone, or specialized skill.
+- **LoRA & QLoRA:** **LoRA (Low-Rank Adaptation)** freezes the base model weights and trains tiny sidecar adapter matrices instead; **QLoRA (Quantized LoRA)** compresses the frozen base weights to 4 bits so an `8B`-parameter model can be fine-tuned on a single `24 GB` GPU.
+- **Quantization:** storing model weights in lower-precision numbers (like `8-bit` or `4-bit` instead of `16-bit`) to cut VRAM usage and speed up serving.
+- **Distillation:** training a small, fast "student" model to imitate the verified answers of a large, expensive "teacher" model.
+- **Golden eval set:** a fixed, human-checked test suite used to verify whether a change actually improves accuracy.
 
 ## Fine-tune vs. Prompt vs. RAG: the decision ladder
 
@@ -13,14 +27,14 @@ Fine-tuning is the most over-prescribed fix in AI engineering. Most teams think 
 ```mermaid
 graph TD
     S[/"What is failing?"/] --> K{"Missing or changing<br/>facts?"}
-    K -->|yes| R("Use RAG or Tools<br/>facts update in seconds")
-    K -->|no| F{"Style, format, or<br/>domain tone wrong?"}
-    F -->|yes| P("Try Prompt +<br/>Few-Shot + Schema first")
+    K -->|"yes"| R("Use RAG or Tools<br/>facts update in seconds")
+    K -->|"no"| F{"Style, format, or<br/>domain tone wrong?"}
+    F -->|"yes"| P("Try Prompt +<br/>Few-Shot + Schema first")
     P --> E{"Still misses after<br/>solid golden evals?"}
-    E -->|no| W[/"Stop — ship prompt"/]
-    E -->|yes| T{"Latency or cost at<br/>high scale matters?"}
-    T -->|yes| L("SFT, LoRA, or<br/>Distill small model")
-    T -->|moderate| L
+    E -->|"no"| W[/"Stop — ship prompt"/]
+    E -->|"yes"| T{"Latency or cost at<br/>high scale matters?"}
+    T -->|"yes"| L("SFT, LoRA, or<br/>Distill small model")
+    T -->|"moderate"| L
 ```
 
 ### When each approach wins
@@ -47,9 +61,9 @@ $$h = W_0 x + \frac{\alpha}{r} B A x$$
 
 Putting LoRA into practice adds three engineering decisions the original paper doesn't shout about:
 
-1. **Target all linear layers, not just `q_proj` and `v_proj`.** Modern QLoRA recipes adapt attention projections (`q, k, v, o`) **plus** MLP layers (`gate_proj, up_proj, down_proj`). Restricting to attention alone saves minimal VRAM while noticeably hurting reasoning capacity.
-2. **Choose rank $r$ and scaling $\alpha$ systematically.** Start with `r = 16`, `lora_alpha = 32` (so $\alpha/r = 2.0$), `lora_dropout = 0.05`. Formatting/classification works fine at `r = 8`; coding/reasoning style transfers prefer `r = 32–64`. Higher rank almost never rescues noisy training data.
-3. **QLoRA pairs 4-bit NormalFloat (NF4) frozen weights with BF16 adapters.** You quantize the frozen base model to `~4.5` GB for an 8B model, keep optimizer states (`AdamW`) only for the tiny `~1–2%` LoRA weights in BF16, and train a full 8B model comfortably on a **single 24 GB GPU**.
+1. **Target all linear layers, not just `q_proj` and `v_proj`.** Modern QLoRA recipes adapt **attention projections** (`q, k, v, o`—the layers that mix information across tokens) **plus MLP layers** (`gate_proj, up_proj, down_proj`—the feed-forward blocks holding most per-token transformation capacity). Restricting to attention alone saves minimal VRAM while noticeably hurting reasoning capacity.
+2. **Choose rank $r$ and scaling $\alpha$ systematically.** **Rank $r$** controls the inner width (capacity) of the tiny adapter matrices, and **scaling $\alpha$** controls how strongly the adapter update influences the base layer. Start with `r = 16`, `lora_alpha = 32` (so $\alpha/r = 2.0$), `lora_dropout = 0.05`. Formatting/classification works fine at `r = 8`; coding/reasoning style transfers prefer `r = 32–64`. Higher rank almost never rescues noisy training data.
+3. **QLoRA pairs 4-bit NormalFloat (NF4) frozen weights with BF16 adapters.** **NF4** is a 4-bit number format spaced to match the bell-curve distribution of neural weights, while **BF16 (Brain Float 16)** is a 16-bit training format. You quantize the frozen base model to `~4.5` GB for an 8B model, keep **AdamW** optimizer states (the momentum statistics tracked during gradient updates) only for the tiny `~1–2%` LoRA weights in BF16, and train a full 8B model comfortably on a **single 24 GB GPU**.
 
 ### Training a QLoRA adapter vs. prompting (Python tabs)
 
@@ -106,7 +120,7 @@ Weights and activations normally train in **BF16** (`2` bytes per number). Wait�
 
 ### How affine integer quantization works
 
-A tensor block of weights $W$ is compressed to integers $q$ using a scale $s$ (and optional zero-point $z$):
+A tensor block of weights $W$ is compressed to whole integers $q$ using a step **scale** $s$ and optional offset **zero-point** $z$ (so continuous decimal numbers map evenly into integer buckets):
 
 $$q = \text{clamp}\left(\text{round}\left(\frac{W}{s}\right) + z, \, q_{\min}, \, q_{\max}\right), \qquad \hat{W} = s (q - z)$$
 
@@ -114,15 +128,17 @@ Instead of storing `float16` across an entire matrix, modern schemes like **grou
 
 ### Comparing popular formats
 
+Quality loss is often measured in **PPL (Perplexity)**—a metric of how surprised a model is by held-out text (lower is better; tiny shifts mean faithful quality):
+
 | Format | Bits | Typical quality loss | Hardware / engine fit | Best use case |
 |---|---:|---|---|---|
 | **BF16 / FP16** | `16` | Baseline (`0%`) | Everything (training & baseline) | Training, frontier accuracy |
-| **FP8 (E4M3)** | `8` | Near-zero (`<0.1` PPL) | H100, L40S, Ada (native FP8 tensor cores) | Fast production serving (`~2×` VRAM & throughput) |
-| **INT8 (W8A8 / SmoothQuant)** | `8` | Very small | A100, CPUs | Cutting memory in half without FP8 hardware |
-| **AWQ / GPTQ (W4A16)** | `4` | Small (`~0.3–1%` drop) | vLLM, TensorRT-LLM (GPUs) | High-concurrency single-GPU serving |
-| **GGUF (`Q4_K_M` / `Q5_K_M`)** | `4–5` | Small | `llama.cpp`, Ollama, Apple Silicon | Local laptops / CPU+GPU hybrid |
+| **FP8 (E4M3 — 8-bit float)** | `8` | Near-zero (`<0.1` PPL) | H100, L40S, Ada (native FP8 tensor cores) | Fast production serving (`~2×` VRAM & throughput) |
+| **INT8 (W8A8 / SmoothQuant — 8-bit weights & activations)** | `8` | Very small | A100, CPUs | Cutting memory in half without FP8 hardware |
+| **AWQ / GPTQ (W4A16 — 4-bit GPU formats)** | `4` | Small (`~0.3–1%` drop) | vLLM, TensorRT-LLM (GPUs) | High-concurrency single-GPU serving |
+| **GGUF (`Q4_K_M` / `Q5_K_M` — local quantized file format)** | `4–5` | Small | `llama.cpp`, Ollama, Apple Silicon | Local laptops / CPU+GPU hybrid |
 
-Notice the famous **activation outlier problem**: weights are smooth, yet a tiny fraction (`~0.1%`) of activation channels spike `20×–100×` higher than the rest. Naive quantization crushes precision across the remaining 99.9% of values! **AWQ (Activation-Aware Weight Quantization)** preserves the `1%` of salient weights linked to large activations at higher effective precision; **SmoothQuant** migrates difficulty from activations into weights cleanly.
+Notice the famous **activation outlier problem**: weights are smooth, yet a tiny fraction (`~0.1%`) of activation channels spike `20×–100×` higher than the rest during inference, stretching the quantization range and crushing precision across the remaining `99.9%` of normal values! **AWQ (Activation-Aware Weight Quantization)** preserves the `1%` of salient weights linked to large activations at higher effective precision; **SmoothQuant** migrates that scaling difficulty smoothly from activations into weights, and **GPTQ** calibrates weights against sample inputs to minimize rounding error.
 
 ```playground
 {"type": "quantization"}
@@ -140,16 +156,16 @@ Once a prompt-engineered workflow with a frontier model passes your evals at `95
 
 Two flavors exist in practice:
 
-1. **White-box logit distillation (matching soft targets):** Requires access to teacher next-token logits so the student learns the teacher's full "dark knowledge" distribution (e.g., `" Paris": 0.85, " Lyon": 0.08`) via KL divergence loss rather than hard labels alone.
-2. **Black-box synthetic SFT distillation (the practitioner workhorse):** Generate thousands of inputs from production logs (or synthetic coverage grids), run your **frontier teacher** with verification/rejection sampling to keep only validated outputs (including step-by-step reasoning traces!), and fine-tune a tiny open model (`Llama-8B` / `Qwen-7B`) via LoRA on those pairs.
+1. **White-box logit distillation (matching soft targets):** Requires access to teacher **logits** (the raw next-token scores across the entire vocabulary before choosing a word) so the student learns the teacher's full probability distribution (e.g., `" Paris": 0.85, " Lyon": 0.08`) via **KL divergence** (a mathematical measure of distance between two probability distributions) rather than single hard labels alone.
+2. **Black-box synthetic SFT distillation (the practitioner workhorse):** Generate thousands of inputs from production logs (or synthetic coverage grids), run your **frontier teacher** with **rejection sampling** (running validators or unit tests to keep only verified outputs, including step-by-step reasoning traces!), and fine-tune a small open model (`Llama-8B` / `Qwen-7B`) via LoRA on those pairs.
 
 ```mermaid
 graph LR
-    U[/Production inputs<br/>or synthetic grid/] --> T((Frontier Teacher<br/>Model))
-    T --> G[Candidate answers<br/>+ reasoning traces]
-    G --> V{Deterministic<br/>validator / test?}
-    V -->|fail| D[Reject sample]
-    V -->|pass| DS[("Distillation<br/>Dataset")]
+    U[/"Production inputs<br/>or synthetic grid"/] --> T(("Frontier Teacher<br/>Model"))
+    T --> G["Candidate answers<br/>+ reasoning traces"]
+    G --> V{"Deterministic<br/>validator / test?"}
+    V -->|"fail"| D["Reject sample"]
+    V -->|"pass"| DS[("Distillation<br/>Dataset")]
     DS --> ST("Small Student<br/>SFT or LoRA")
     ST --> Q("4-bit Quantize<br/>& Serve fast")
 ```

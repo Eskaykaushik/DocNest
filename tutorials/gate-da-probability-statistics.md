@@ -1,91 +1,135 @@
 # GATE DA: Probability & Statistics Notes
 
-Probability and Statistics carry roughly 16 marks in the GATE DA paper, and the concepts keep reappearing inside machine learning questions. This note focuses on the parts that turn into numerical answers: conditional probability, distributions, moments, estimation, testing, and regression.
+**Probability** measures how likely an uncertain outcome is on a scale from `0` (impossible) to `1` (certain). **Statistics** works in the opposite direction: it takes observed data samples and infers patterns, averages, or claims about the wider world.
+
+Together they carry roughly **16 marks** in the GATE DA (Data Science and Artificial Intelligence) paper and show up again inside machine learning questions. This note turns those ideas into clean rules for **MCQ** (Multiple Choice), **MSQ** (Multiple Select), and **NAT** (Numerical Answer Type) questions.
 
 ```callout
-**In one sentence:** a GATE probability question is usually asking you to name the experiment, identify the random variable, and apply one rule cleanly — not to do heroic algebra.
+**In one sentence:** a GATE probability question usually asks you to name the experiment, pick the right model, and apply one rule cleanly — not to do heroic algebra.
 ```
 
-## The core vocabulary
+## Start with the core vocabulary
 
-| Term | Meaning | GATE cue |
+Every probability problem starts with a **random experiment** (a repeatable process with an uncertain result, like tossing a coin or testing a chip). We describe outcomes using these building blocks:
+
+| Term | Plain-English meaning | GATE cue |
 | --- | --- | --- |
-| Sample space `S` | All possible outcomes | "A die is rolled twice" → 36 ordered pairs |
-| Event | A subset of `S` | "At least one six" is a set of outcomes |
-| Marginal `P(A)` | Probability of `A` alone | Ignore the other variable |
-| Joint `P(A, B)` | Probability both happen | Look for "and" |
-| Conditional `P(A|B)` | Probability of `A` given `B` | Look for "given", "if", "known" |
-| Independent | `P(A, B) = P(A)P(B)` | Product rule applies |
-| Mutually exclusive | `P(A, B) = 0` | Addition rule simplifies |
+| Sample space `S` | The set of all possible outcomes | "A die is rolled twice" → 36 ordered pairs |
+| Event `A` | A subset of outcomes from `S` | "At least one six" is a set of pairs |
+| Marginal `P(A)` | Probability of `A` occurring on its own | Ignore any other variable |
+| Joint `P(A, B)` | Probability that **both** `A` and `B` occur | Look for the word "and" |
+| Conditional `P(A\|B)` | Probability of `A` **assuming** `B` already occurred | Look for "given", "if", or "known" |
+| Independent | Knowing `B` does not change `A`: `P(A, B) = P(A)P(B)` | Product rule applies directly |
+| Mutually exclusive | `A` and `B` cannot happen together: `P(A, B) = 0` | Addition rule simplifies to `P(A) + P(B)` |
 
-The most common trap is treating **mutually exclusive** and **independent** as synonyms. They are opposites in practice: if two non-trivial events are mutually exclusive, knowing one happened tells you the other did not, so they are dependent.
+The most common trap is treating **mutually exclusive** and **independent** as synonyms. In practice they are opposites: if two non-zero-probability events cannot happen together, knowing one occurred guarantees the other did not, so they are **dependent**.
 
-## Bayes' theorem
+## Bayes' theorem: updating beliefs with evidence
+
+**Bayes' theorem** is the rule for flipping a conditional probability: when you know how accurate a test is (`P(evidence | cause)`), it lets you compute how likely the underlying cause is given a test result (`P(cause | evidence)`).
+
+```mermaid
+graph TD
+    P["Prior Belief<br/>P(A)"] --> D["Evidence Total<br/>P(B) = P(B|A)P(A) + P(B|A')P(A')"]
+    L["Likelihood<br/>P(B|A)"] --> D
+    D --> U("Bayes Update<br/>P(A|B) = P(B|A)P(A) / P(B)")
+    U --> R[/"Posterior<br/>P(A|B)"/]
+```
+
+The formula is:
 
 `P(A|B) = P(B|A) P(A) / P(B)`
 
-Expand the denominator with the law of total probability when the event can happen through several routes:
+When event `B` can happen through more than one route (for example, a positive test from a sick person or a false alarm from a healthy person), expand the denominator using the **law of total probability**:
 
 `P(B) = P(B|A)P(A) + P(B|Aᶜ)P(Aᶜ)`
 
-Use this template for medical tests, spam filters, defective batches, and any question that gives you a test accuracy but asks for the probability that a positive result is real.
+Before reading the example below, note two medical-testing terms that GATE frequently uses:
 
-### Worked template
+- **Sensitivity** (true positive rate): `P(+ | condition present)` — how often the test catches a real case.
+- **Specificity** (true negative rate): `P(− | condition absent)` — how often the test clears a healthy case, so the false-alarm rate is `1 − Specificity`.
 
-A disease affects 1% of a population. A test is 99% sensitive and 95% specific.
+### Worked template: base rates beat test accuracy
 
-- `P(D) = 0.01`, `P(+|D) = 0.99`, `P(+|Dᶜ) = 0.05`
-- `P(+) = 0.99 × 0.01 + 0.05 × 0.99 = 0.0594`
-- `P(D|+) = 0.0099 / 0.0594 ≈ 0.167`
+Suppose a disease affects `1%` of a population (`P(D) = 0.01`). A screening test has `99%` sensitivity (`P(+|D) = 0.99`) and `95%` specificity (`P(+|Dᶜ) = 1 − 0.95 = 0.05`).
 
-A positive result means about a one-in-six chance of disease, not 99%. Base rates win.
+- Total positive rate: `P(+) = 0.99 × 0.01 + 0.05 × 0.99 = 0.0594`
+- Updated probability: `P(D|+) = (0.99 × 0.01) / 0.0594 ≈ 0.167`
 
-## Random variables and distributions
+Even with a `99%`-sensitive test, a positive result means only a 1-in-6 chance of disease because healthy people (`99%`) far outnumber sick people (`1%`). Always check the **base rate** `P(D)` first.
 
-| Distribution | Use when | Key parameters |
+## Random variables, distributions, and moments
+
+A **random variable** (`X`) maps every outcome of an experiment to a number—for example, counting heads in 10 coin flips. A **probability distribution** describes how the total probability of `1` spreads across all values `X` can take:
+
+- Discrete variables (counted integers) use a **PMF (Probability Mass Function)**, `p(x) = P(X = x)`.
+- Continuous variables (measurements like height or wait time) use a **PDF (Probability Density Function)**, where probability equals area under the curve.
+- Both share the **CDF (Cumulative Distribution Function)**, `F(x) = P(X ≤ x)`.
+
+| Distribution | When to use it | Key parameters |
 | --- | --- | --- |
-| Bernoulli | One yes/no trial | `p` |
-| Binomial | `n` independent yes/no trials | `n`, `p` |
-| Poisson | Counts of rare events in a fixed window | `λ` |
-| Uniform | Every point in an interval is equally likely | `a`, `b` |
-| Exponential | Waiting time between Poisson events | `λ` |
-| Normal | Sums/averages of many small effects | `μ`, `σ²` |
+| Bernoulli | One single yes/no trial | Success probability `p` |
+| Binomial | Count of successes in `n` **independent** yes/no trials | `n`, `p` |
+| Poisson | Count of rare events in a fixed time or space window | Average rate `λ` |
+| Uniform | Every value in an interval `[a, b]` is equally likely | Endpoints `a`, `b` |
+| Exponential | Waiting time until the next Poisson event | Rate `λ` |
+| Normal (Gaussian) | Sums or averages of many small independent effects | Mean `μ`, variance `σ²` |
 
-Moments you should be able to compute on sight:
+To summarize a distribution without listing every number, we compute **moments**—numerical summaries of its center, spread, and shape. The two most tested moments are the **expectation** `E[X]` (the probability-weighted average, or first moment) and **variance** `Var(X)` (average squared distance from the mean, measuring spread):
 
-- `E[aX + b] = aE[X] + b`
-- `Var(aX + b) = a²Var(X)`
-- `Var(X + Y) = Var(X) + Var(Y)` only when `X` and `Y` are uncorrelated
-- `Cov(X, Y) = E[XY] − E[X]E[Y]`
-- `Corr(X, Y) = Cov(X, Y) / (σX σY)`
+- **Linearity of expectation**: `E[aX + b] = aE[X] + b` (always holds, even if variables are dependent).
+- **Scaling variance**: `Var(aX + b) = a²Var(X)` (shifting by `+b` moves the curve without stretching its spread).
+- **Adding variances**: `Var(X + Y) = Var(X) + Var(Y)` holds **only** when `X` and `Y` are uncorrelated.
+- **Covariance** `Cov(X, Y) = E[XY] − E[X]E[Y]` checks whether `X` and `Y` move together linearly.
+- **Correlation** `Corr(X, Y) = Cov(X, Y) / (σ_X σ_Y)` scales covariance onto `[−1, +1]` so units cancel out.
 
-## Estimation and testing
+## Estimation and hypothesis testing
 
-For a sample mean from a large sample, the standard error is `σ/√n`. A 95% confidence interval is roughly `x̄ ± 1.96 × σ/√n` when `σ` is known or `n` is large.
+Because we rarely observe an entire population, statistics estimates population values from a sample of size `n`. The **standard error** (`σ / √n`) measures how much a sample mean fluctuates from sample to sample—smaller than the raw data spread `σ` as `n` grows.
 
-Hypothesis testing is a decision trace, not a formula hunt:
+A **confidence interval** gives a range of plausible values around the sample mean `x̄`. For a large sample (or known `σ`), a `95%` confidence interval is roughly `x̄ ± 1.96 × (σ / √n)`.
 
-1. State `H0` and `H1` in terms of a parameter.
-2. Choose the statistic and its distribution under `H0`.
-3. Compute the test statistic from the sample.
-4. Compare with the critical value, or compare the p-value with `α`.
-5. Reject or fail to reject `H0` — never "accept `H0`".
+**Hypothesis testing** turns sample data into a formal yes-or-no evidence check around two competing claims:
+
+- **Null hypothesis (`H0`)**: the default "no effect" or "no difference" baseline.
+- **Alternative hypothesis (`H1`)**: the claim you are testing for evidence of.
+- **p-value**: the probability of observing data at least as extreme as yours *if `H0` were actually true*.
+- **Significance level (`α`)**: your pre-chosen cutoff (often `0.05`) for deciding that a result is too unlikely under `H0`.
+
+Follow this 5-step decision trace:
+
+1. State `H0` and `H1` in terms of a population parameter (such as `μ`).
+2. Pick the test statistic (`Z`, `t`, `χ²`, or `F`) and its distribution assuming `H0` is true.
+3. Compute the test statistic from your sample.
+4. Compare it with the critical threshold, or compare the `p`-value against `α`.
+5. Conclude **"reject `H0`"** (if `p < α`) or **"fail to reject `H0`"**—never say "accept `H0`".
 
 ```callout
-**Wording matters:** "fail to reject" means the data did not provide enough evidence. In an MSQ, an option that says "proves H0 is true" is wrong even when the p-value is large.
+**Wording matters:** "fail to reject" means the sample lacked strong enough evidence against `H0`. In an MSQ, any option claiming a large p-value "proves H0 is true" is wrong.
 ```
 
 ## Regression and correlation
 
-Simple linear regression fits `y = β0 + β1x + ε`. The slope is `β1 = Cov(x, y) / Var(x)`, and `R²` is the fraction of variance in `y` explained by the model. Correlation measures linear association; zero correlation does not imply independence.
+**Simple linear regression** fits a straight line `y = β0 + β1x + ε` to predict a target `y` from an input `x`, where `ε` is unexplained random error. The fitted slope is `β1 = Cov(x, y) / Var(x)`, and **`R²` (coefficient of determination)** reports the fraction of `y`'s total variance explained by the line.
+
+Remember that correlation only measures *linear* association. Two variables can have zero correlation (`Cov(X, Y) = 0`) and still be strongly dependent—for example, `Y = X²` centered around zero.
+
+## Trade-offs and when to use each tool
+
+| Choice | Use when | Avoid when |
+| --- | --- | --- |
+| **Binomial** vs **Hypergeometric** | Use Binomial when draws are independent or **with replacement** | Use Hypergeometric when sampling **without replacement** from a small finite batch |
+| **Poisson** vs **Binomial** | Use Poisson when `n` is huge, `p` is tiny, and only average count `λ = np` is fixed | Use Binomial when `n` is small and exact trial count matters |
+| **Confidence interval** vs **p-value** | Use a CI when you need the **magnitude and uncertainty** of an effect | A p-value alone tells you surprise under `H0`, not practical size |
+| **Z-statistic** vs **t-statistic** | Use `Z` when population `σ` is known or `n` is large | Use `t` when `σ` is unknown and sample size `n` is small (heavy tails) |
 
 ## Common pitfalls
 
-- Using `P(A, B) = P(A)P(B)` before checking independence.
-- Using Binomial when trials change probability after each draw — that is Hypergeometric.
-- Forgetting the `+b` inside `Var(aX + b)` does not change variance, but `a` is squared.
-- Rounding a NAT answer to two decimals when the question asks for three.
-- Treating a high p-value as proof that the null hypothesis is true.
+- Using `P(A, B) = P(A)P(B)` before checking whether `A` and `B` are actually independent.
+- Using Binomial when sampling without replacement changes the odds after every draw—that is Hypergeometric.
+- Forgetting that `+b` inside `Var(aX + b)` drops out while `a` gets squared (`a²`).
+- Rounding a NAT answer to two decimals early when the question asks for three decimals at the end.
+- Treating a high p-value as proof that `H0` is true, or as `P(H0 | data)`.
 
 ## Worked example
 
@@ -150,14 +194,15 @@ The base rate sits in the denominator. Write $P(F)$ out in full before reaching 
 ## Glossary
 
 - **CDF** — cumulative distribution function, `F(x) = P(X ≤ x)`.
-- **PMF / PDF** — probability mass for discrete variables, density for continuous ones.
-- **Sensitivity** — `P(positive | condition present)`.
-- **Specificity** — `P(negative | condition absent)`.
-- **Standard error** — standard deviation of a sampling statistic, not of the raw data.
+- **PMF / PDF** — probability mass function for discrete variables; probability density function for continuous ones.
+- **Moments** — summary measures of a distribution's shape, led by expectation (1st) and variance (2nd central).
+- **Sensitivity** — `P(positive | condition present)`, the true positive rate.
+- **Specificity** — `P(negative | condition absent)`, the true negative rate.
+- **Standard error** — standard deviation of a sampling statistic (`σ / √n`), not of the raw data.
 
 ## Wrapping up
 
-Practise in this order: Bayes, distributions, moments, confidence intervals, tests. Write the experiment in one sentence before touching the formula — most wrong answers are wrong model choices, not wrong arithmetic. The same base-rate habit appears in [General Aptitude](../tutorials/gate-da-general-aptitude.md) percentage questions.
+Practise in this order: Bayes' theorem, distributions, moments, confidence intervals, and hypothesis tests. Write the random experiment in one plain sentence before touching any formula—most wrong GATE answers come from picking the wrong model rather than making arithmetic mistakes. The same base-rate discipline pays off in [General Aptitude](../tutorials/gate-da-general-aptitude.md) percentage problems.
 
 ## Sources
 

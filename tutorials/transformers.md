@@ -1,14 +1,16 @@
 # Transformers Explained
 
-Every modern language model — GPT, Claude, LLaMA — is built on one architecture: the Transformer. It was introduced in the 2017 paper "Attention Is All You Need," and it replaced the recurrent neural networks that came before it. This tutorial explains what problem it solved, what **attention** actually does, and how the pieces fit together, without the algebra. By the end, the phrase "a stack of Transformer blocks" won't be mysterious anymore.
+Every modern language model — GPT, Claude, LLaMA — is built on one architecture: the **Transformer**. Introduced in the 2017 paper *"Attention Is All You Need,"* it replaced the **recurrent neural networks** (older models that read text strictly one word at a time) that came before it. This tutorial explains what problem it solved, what **attention** actually does, and how the pieces stack together, without heavy algebra.
 
-This is the deep learning bridge to LLMs: the neural network concepts you need are the ones from the Neural Networks tutorial — layers, weights, and training loops.
+This is the deep learning bridge to **LLMs** (Large Language Models): by the end, "a stack of Transformer blocks" won't feel mysterious anymore.
 
-## Prerequisites
+## Before we start
 
-- The Neural Networks tutorial — layers, activations, training
-- No linear algebra beyond a rough idea of what a vector is
-- Curiosity about why the model knows so much
+You don't need linear algebra beyond two simple ideas from [Neural Networks from Scratch](../tutorials/neural-networks.md):
+- **Vectors:** a word or **token** (a subword text piece) is represented as an ordered list of numbers called a vector.
+- **Layers and training:** a neural network passes vectors through stacked layers of tunable numbers (**weights**) and adjusts those weights using gradients during training.
+
+Everything specific to Transformers — Query, Key, Value, softmax, and residual blocks — is built step by step below.
 
 ## The problem: words are sequential, and that was slow
 
@@ -26,10 +28,10 @@ In "The animal didn't cross the street because **it** was too tired," the word "
 
 The mechanics, in one picture:
 
-1. Every word gets three vectors: a **Query** (what am I looking for?), a **Key** (what do I offer?), and a **Value** (the information I carry).
-2. For a given word, you match its Query against every word's Key to get a relevance score.
-3. Scores are normalized (the famous **softmax**).
-4. You blend the Values together using those scores — mostly taking from the words that scored high.
+1. Every word gets three vectors: a **Query (`Q`)** (what am I looking for?), a **Key (`K`)** (what do I offer?), and a **Value (`V`)** (the information I carry).
+2. For a given word, you match its Query against every word's Key to get a raw relevance score.
+3. Scores are normalized with **softmax** — a formula that converts any list of scores into positive weights that add up to `1` (100%).
+4. You blend the Values together using those weights — taking most of your update from the words that scored high.
 
 ```text
 "it"                                 "animal"
@@ -43,15 +45,15 @@ query  = [?]  ————————————————→  key = [.…] 
 
 ```mermaid
 graph LR
-    T[/Tokens/] --> Q(Query)
-    T --> K(Key)
-    T --> V(Value)
-    Q --> S(Scores)
+    T[/"Tokens"/] --> Q("Query")
+    T --> K("Key")
+    T --> V("Value")
+    Q --> S("Scores")
     K --> S
-    S --> M(Softmax)
-    M --> B(Blend)
+    S --> M("Softmax")
+    M --> B("Blend")
     V --> B
-    B --> O[/Context/]
+    B --> O[/"Context"/]
 ```
 
 Every word does this simultaneously — that's why it's called **self-attention** (words attending to words in their own sentence). Click **`it`** or any word below to see how one attention head links distant tokens across the sentence:
@@ -83,13 +85,13 @@ Every word does this simultaneously — that's why it's called **self-attention*
 }
 ```
 
-Because every word can attend to every other word in a single step, the "fading memory" problem of RNNs simply disappears, and the whole thing runs in parallel on a GPU.
+Because every word can attend to every other word in a single step, the "fading memory" problem of RNNs simply disappears, and the whole thing runs in parallel on a **GPU** (Graphics Processing Unit — specialized hardware built for thousands of simultaneous matrix calculations).
 
 ## Multi-head attention: several questions at once
 
-One set of Query/Key/Value gives the model one way to relate words. But relationships are multidimensional: "it" needs to know its referent, whether it's the subject, and its part of speech. So Transformers run **several attention mechanisms side by side** — multiple "heads" — each with its own Query/Key/Value weights.
+One set of Query/Key/Value gives the model one way to relate words. But relationships are multidimensional: "it" needs to know its referent, whether it's the subject, and its part of speech. So Transformers run **several attention mechanisms side by side** — multiple **attention heads** — each with its own Query/Key/Value weights.
 
-Different heads learn different kinds of relationships: one tracks subject-verb agreement, another tracks pronoun referents, another tracks position and rhythm. The results of all heads are concatenated and mixed back together. It's the same attention mechanism, just run several times in parallel and combined — more perspectives, richer understanding.
+Different heads learn different kinds of relationships: one tracks subject-verb agreement, another tracks pronoun referents, and another tracks position and rhythm. The results of all heads are **concatenated** (joined end-to-end) and mixed back together. It's the same attention mechanism, just run several times in parallel and combined — more perspectives, richer understanding.
 
 ## Position: the missing ingredient
 
@@ -103,36 +105,36 @@ A Transformer is built by stacking **blocks**. Each block is:
 
 ```mermaid
 graph LR
-    I[/Input/] --> SA(Multi-Head<br/>Self-Attention)
-    I -.->|+ residual| A1((+))
+    I[/"Input"/] --> SA("Multi-Head<br/>Self-Attention")
+    I -.->|"+ residual"| A1(("+"))
     SA --> A1
-    A1 --> FFN(Feed-Forward<br/>Network)
-    A1 -.->|+ residual| A2((+))
+    A1 --> FFN("Feed-Forward<br/>Network")
+    A1 -.->|"+ residual"| A2(("+"))
     FFN --> A2
-    A2 --> O[/Next block/]
+    A2 --> O[/"Next block"/]
 ```
 
 Stack a dozen or a hundred of these and you have the "deep" in deep learning — each layer builds on the abstractions of the one before, from nearby word relationships in the early layers to abstract concepts in the deepest ones.
 
 ## Encoders, decoders, and the two families
 
-The original Transformer had two halves, and they became two model families:
+The original Transformer had two halves, and they became two model families with distinct trade-offs:
 
-- **Encoder** — reads the *whole* input at once (bidirectional attention). Output: a rich representation of the text. → **BERT** and friends (excellent for understanding: classification, search, embeddings).
-- **Decoder** — generates text one token at a time, attending only to what it has written so far (causal attention). → **GPT**, Claude, LLaMA (excellent for generation).
+- **Encoder** — reads the *whole* input at once (**bidirectional attention**, meaning each token can look both left and right). Output: a rich numeric representation of the text. → **BERT** (*Bidirectional Encoder Representations from Transformers*) and embedding models (best for classification, search, and similarity; cannot generate open-ended prose natively).
+- **Decoder** — generates text one token at a time, using **causal attention** (each token can only look backward at what was written so far, never ahead). → **GPT**, Claude, LLaMA (best for chat, code, and reasoning; must process prompts left-to-right).
 
 When you talk to ChatGPT or Claude, you're using a decoder-only model: it writes one token, adds it to what it has, and writes the next. Because each step commits left-to-right, prompt ordering and sampling temperature directly shape the whole continuation.
 
 ## Modern LLM Transformers (2017 → today)
 
-The high-level block diagram above still holds, yet almost every modern open/frontier LLM (Llama, Qwen, Claude, GPT) swaps four parts of the 2017 design for better stability and speed at 100K+ context:
+The high-level block diagram above still holds, yet almost every modern LLM (Llama, Qwen, Claude, GPT) swaps four parts of the 2017 design for better stability and lower memory use at 100K+ token contexts. In the table below, **FFN** is the *Feed-Forward Network* inside each block, **perplexity** measures how surprised a model is by the next token (lower is better), **FLOP** is one floating-point math operation, and **KV cache VRAM** is the GPU memory holding stored Keys and Values across tokens:
 
 | 2017 Transformer | Modern LLM Choice | Why it replaced the original |
 |---|---|---|
 | Sinusoidal absolute positional encoding | **RoPE (Rotary Position Embeddings)** | Encodes *relative* token distance directly inside $Q$ and $K$ dot products; extrapolates smoothly to long windows |
-| Post-LayerNorm (norm *after* `+` residual) | **Pre-RMSNorm** (norm *before* attention/FFN) | Prevents early gradient spikes in 80-layer stacks; cheaper to compute (`RMS` drops mean subtraction) |
-| ReLU 2-layer FFN | **SwiGLU gated FFN** | Smoother gating gives noticeably better perplexity per FLOP |
-| Standard Multi-Head Attention (MHA) | **Grouped-Query Attention (GQA)** | Lets 4–8 query heads share 1 KV head, cutting [KV cache VRAM](../tutorials/llm-inference-internals.md) by `4×–8×` |
+| Post-LayerNorm (normalize *after* `+` residual) | **Pre-RMSNorm (Root Mean Square Normalization)** | Normalizes *before* attention/FFN to prevent early gradient spikes in 80-layer stacks; cheaper than standard LayerNorm |
+| ReLU 2-layer FFN | **SwiGLU gated FFN** | Uses a smooth gating curve (Swish-Gated Linear Unit) for noticeably better perplexity per FLOP |
+| Standard Multi-Head Attention (MHA) | **Grouped-Query Attention (GQA)** | Lets 4–8 query heads share 1 Key/Value head, cutting [KV cache VRAM](../tutorials/llm-inference-internals.md) by `4×–8×` |
 
 ```python
 # Minimal causal self-attention in PyTorch (1 head) — what actually runs inside a decoder layer

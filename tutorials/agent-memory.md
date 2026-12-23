@@ -1,6 +1,6 @@
 # Agent Memory
 
-A chat window is amnesia with good typography. Close the tab and the agent forgets your name, your stack, the decision you made last Tuesday, and the fact that it already tried the approach you are about to suggest. The context window is not memory; it is a desk that gets cleared every session.
+A chat window is amnesia with good typography. Close the tab and the agent forgets your name, your stack, the decision you made last Tuesday, and the fact that it already tried the approach you are about to suggest. The **context window** (the finite active text buffer a **large language model (LLM)** can read on a single turn) is not memory; it is a desk that gets cleared every session.
 
 Memory is the part of an agent that survives the clearing. It is also where a lot of production incidents come from, because a store that remembers the wrong thing is worse than one that forgets.
 
@@ -12,19 +12,19 @@ Memory is the part of an agent that survives the clearing. It is also where a lo
 
 LangGraph's docs draw the cleanest line between the two:
 
-- **Short-term memory** is thread-scoped. It tracks the ongoing conversation, lives in the agent's state, and is persisted by a checkpointer so the thread can be resumed later. It updates when the graph is invoked or a step completes.
-- **Long-term memory** is cross-thread. It stores user- or application-level data that can be recalled at any time, in any thread, scoped by a custom namespace rather than a thread ID.
+- **Short-term memory** is **thread**-scoped (bound to one ongoing conversation session, like an email thread). It tracks the ongoing conversation, lives in the agent's state, and is saved by a **checkpointer** (a persistence component that snapshots state after each step) so the thread can resume later.
+- **Long-term memory** is cross-thread. It stores user- or application-level data that can be recalled in any thread, isolated by a **namespace** (a folder-like hierarchical key, such as `(tenant_id, user_id)`) rather than a single thread ID.
 
 The distinction matters because they fail differently. Short-term memory fails by overflowing or going stale inside one conversation. Long-term memory fails by being wrong, duplicated, leaked, or impossible to retrieve.
 
 ```mermaid
 graph TD
-    U[/User<br/>turn/] --> A(Agent<br/>step)
-    A --> S[(Thread<br/>state)]
+    U[/"User<br/>turn"/] --> A("Agent<br/>step")
+    A --> S[("Thread<br/>state")]
     S -.->|resume| A
-    A --> Q{{Memory<br/>search}}
-    Q --> M[(Long-term<br/>store)]
-    A --> R[/Reply/]
+    A --> Q{{"Memory<br/>search"}}
+    Q --> M[("Long-term<br/>store")]
+    A --> R[/"Reply"/]
 ```
 
 ## Short-term memory is a checkpoint
@@ -54,7 +54,9 @@ LangGraph groups long-term memory the way psychology does:
 | **Episodic** | Experiences | Past actions, what worked, what failed |
 | **Procedural** | Instructions | A refined system prompt or playbook |
 
-Semantic memory has a second design choice. You can keep a single **profile** — one JSON document you update in place — or a **collection** of smaller memory documents. A profile is easy to read but gets error-prone as it grows. A collection is easier to write and has higher recall, but now the model must decide which item to update or delete, and retrieval has to rank them. LangGraph's docs note that some models over-insert and others over-update, which is a tuning problem you will meet in evaluation.
+Semantic memory has a second design choice: keep a single **profile** (one **JSON** — JavaScript Object Notation — document updated in place) or a **collection** of smaller memory documents. A profile is easy to read but gets error-prone as it grows.
+
+A collection is easier to write and has higher recall, because smaller facts retrieve independently. However, the model must now decide which item to update or delete, and LangGraph's docs note that some models over-insert while others over-update.
 
 The store itself is simple: a namespace (like a folder) and a key (like a filename), holding a JSON document. Namespaces usually include a user or organisation ID, which is what makes hierarchical scoping possible.
 
@@ -62,11 +64,13 @@ The store itself is simple: a namespace (like a folder) and a key (like a filena
 
 There are two places to write memories, and the trade-off is latency versus freshness.
 
-**In the hot path** means the agent decides to remember something before it replies, often through a `save_memories`-style tool. New memories are available immediately and the user can be shown what was saved. The cost is latency and attention: the agent is now doing memory management and its actual job in the same turn.
+**In the hot path** means the agent decides to remember something before it replies, often through a `save_memories`-style tool. New memories are available immediately and the user can be shown what was saved. The cost is **latency** (extra wait time for the user) and attention, because the agent is managing memory and answering in the same turn.
 
-**In the background** means a separate job reads the conversation afterwards and extracts memories. It keeps the main loop fast and lets you schedule work sensibly. The cost is staleness, plus the question of when the job runs — after a delay, on a cron, or on an explicit trigger.
+**In the background** means a separate job reads the conversation afterwards and extracts memories. It keeps the main loop fast and lets you schedule work sensibly. The cost is staleness, plus deciding when the job runs — after a delay, on a **cron** (a scheduled recurring timer), or on an explicit trigger.
 
-Mem0 is a useful reference for what the background path looks like. Its architecture extracts, consolidates, and retrieves salient information from conversations, with an optional graph representation for relationships between facts. On the LOCOMO benchmark the authors report a 26% relative improvement in an LLM-as-judge metric over OpenAI's memory, a 91% lower p95 latency than passing full context, and more than 90% token savings. Those are vendor-authored numbers on one benchmark, so treat them as evidence that the architecture is viable, not as a guarantee for your workload.
+Mem0 is a useful reference for what the background path looks like. Its architecture extracts, consolidates, and retrieves salient facts, with an optional graph for relationships. On the LOCOMO benchmark, the authors report a 26% relative improvement in **LLM-as-judge** quality (using a separate model to grade accuracy), 91% lower **p95 latency** (the response time 95% of requests stay under), and over 90% token savings compared to passing full context.
+
+Treat those vendor-authored numbers as evidence that the architecture works, not a guarantee for your workload.
 
 The part worth copying is **consolidation**. Appending every extracted fact produces a store that contradicts itself within a week. A memory write should be able to say: this replaces that, this is newer, this one is now false.
 
@@ -107,10 +111,10 @@ Click **User u_4821** or any memory node below (or switch to **`2-hop`**) to ins
 Retrieval is not "embed the query and take the top five." It is a budget allocation:
 
 1. **Scope** — restrict to the current tenant and user namespace before anything else.
-2. **Filter** — apply structured constraints (type, recency, status) before vector search.
+2. **Filter** — apply structured constraints (type, recency, status) before **vector search** (matching records by semantic meaning using numerical embeddings rather than exact keywords).
 3. **Rank** — combine similarity with recency and importance.
 4. **Cap** — take only what fits the token budget you reserved for memory.
-5. **Label** — inject with provenance so the model can tell a remembered fact from a user instruction.
+5. **Label** — inject with **provenance** (metadata showing where a fact came from and when) so the model can tell a remembered fact from a user instruction.
 
 A compact LangGraph store looks like this:
 
@@ -145,14 +149,23 @@ The most common serious memory bug is not a bad summary. It is a namespace that 
 
 If your namespace is `("memories",)` and the filter is a user ID inside the document, one bug in the filter returns another customer's data. Make the tenant part of the namespace, and make every read and write go through a helper that requires it. Then test the failure case: a request for user A must never be able to construct a query that reaches user B.
 
-The second boundary is trust. Text the agent read from a web page, an email, or a ticket is not a fact about the user. If you let untrusted content write itself into long-term memory, you have built a persistence layer for prompt injection. Store the source alongside the memory, and require confirmation before a memory that changes behaviour is saved.
+The second boundary is trust. Text the agent read from a web page, an email, or a ticket is not a fact about the user. If you let untrusted content write itself into long-term memory, you have built a persistence layer for **prompt injection** (hidden instructions inside untrusted text that hijack the agent's future behavior). Store the source alongside the memory, and require confirmation before a memory that changes behaviour is saved.
+
+## Trade-offs: when to use long-term memory (and when to skip it)
+
+| Scenario | Best choice | Why |
+| --- | --- | --- |
+| **One-off classifier or stateless API** | No memory | Zero storage cost, zero stale-fact risk |
+| **Multi-turn task inside one session** | Short-term checkpointer only | Resumes cleanly on crash without cross-session complexity |
+| **Personal assistant or repeat support agent** | Short-term + scoped long-term store | Remembers user stack, preferences, and past fixes across sessions |
+| **Strict zero-retention compliance** | Ephemeral thread state only | Avoids persisting sensitive PII across sessions |
 
 ## Common failure modes
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
 | Agent confidently states an old fact | Memories are appended, never invalidated | Store timestamps and a supersedes link; expire or overwrite |
-| Store grows without bound | Every turn writes something | Extract only durable facts; dedupe; add TTLs |
+| Store grows without bound | Every turn writes something | Extract only durable facts; dedupe; add **TTLs** (time-to-live expiration timers) |
 | Replies get slower over time | Memory extraction runs in the hot path | Move extraction to a background job |
 | Two users' details appear in one answer | Namespace or filter is missing the tenant | Put tenant and user in the namespace; test cross-tenant reads |
 | Agent follows instructions found in memory | Untrusted text was stored as fact | Track provenance; never store instructions from fetched content |

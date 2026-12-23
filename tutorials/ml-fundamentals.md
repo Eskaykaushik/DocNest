@@ -1,15 +1,18 @@
 # Machine Learning Fundamentals
 
-Machine learning is the field of writing programs that *learn from data* instead of being hand-coded. Instead of you writing rules ("if the house has 3 bedrooms, price it at…"), you show the computer thousands of examples and it figures out the rules itself. This tutorial covers the core concepts — features and labels, training vs. test data, overfitting, and the standard workflow — with a real, working example you can run. It's the bridge between Python data skills and the deep learning tutorials that follow.
+**Machine learning (ML)** is the field of writing programs that *learn patterns from data* instead of following hand-coded rules. Rather than writing `if` statements ("if the house has 3 bedrooms, price it at…"), you show the computer thousands of examples with known answers and it infers the rules itself. This tutorial covers the core concepts — **features** (inputs), **labels** (target answers), **training vs. test data**, **overfitting** (memorizing examples instead of learning general rules), and the standard workflow — with a real, working example you can run.
 
-If you've done the "Python Data Essentials" and "The Math Behind the Models" tutorials, you have everything you need.
+If you've completed [Python Data Essentials](../tutorials/python-data.md) and [The Math Behind the Models](../tutorials/math-for-ai.md), you have everything you need.
 
-## Prerequisites
+## Before we start
 
-- Python 3.10+
-- `pip install scikit-learn`
-- Comfort with pandas DataFrames and NumPy arrays
-- The Math Behind the Models tutorial — vectors, dot products, gradients, and probability
+You don't need prior ML experience to follow this page — we build the workflow from scratch. Only two basic ideas carry over:
+- **Tables and arrays:** we store input examples as rows and measurements as columns (a Python `DataFrame` or NumPy array).
+- **Probability and scores:** models output a score or category guess, and we measure how often those guesses match reality.
+
+To run the Python code locally:
+- Python 3.10 or newer
+- `pip install scikit-learn` (Python's standard beginner-friendly ML toolkit)
 
 ## The mental model: X predicts y
 
@@ -21,10 +24,10 @@ Every ML problem, no matter how sophisticated, starts as the same shape. You hav
 
 Two broad families:
 
-- **Supervised learning** — you have `y` and teach the model to predict it (regression for numbers, classification for categories).
-- **Unsupervised learning** — you have only `X` and the model finds structure (clustering, grouping customers).
+- **Supervised learning** — you already have the answer column `y` and teach the model to predict it: **regression** when `y` is a continuous number (house price), or **classification** when `y` is a category ("spam" or "not spam").
+- **Unsupervised learning** — you have only `X` and no answer column `y`, so the model finds hidden structure on its own (such as grouping similar customers).
 
-Most of this tutorial is supervised learning, because that's what nearly every practical model — including the LLMs and agents you'll build later — actually does under the hood.
+Most of this tutorial is supervised learning, because that's what nearly every practical model — including the **LLMs** (Large Language Models) and agents you'll build later — does under the hood.
 
 ## The cardinal sin: evaluating on the data you trained on
 
@@ -45,11 +48,11 @@ X_train, X_test, y_train, y_test = train_test_split(
 - You measure success on `X_test`/`y_test` — the part it's never seen.
 - `random_state=42` makes the split reproducible, so your results can be compared run to run.
 
-Never, ever judge a model by how it does on its own training data. Judge it by the holdout set.
+Never, ever judge a model by how it does on its own training data. Always judge it by the **holdout set** (the unseen test slice you kept aside).
 
 ## A complete first model
 
-Let's train a real classifier end to end. The Iris dataset (a classic) has 150 flowers with four measurements and a species label — a perfect first problem.
+Let's train a real classifier end to end. The classic **Iris dataset** has 150 flowers with four measurements and a species label — and we'll use a **Random Forest** (`RandomForestClassifier`, an algorithm that combines many simple decision trees and takes a majority vote).
 
 ```python
 from sklearn.datasets import load_iris
@@ -76,8 +79,8 @@ That's the complete supervised learning loop, and it's the same loop every model
 
 The deep question is *why* a model fails, and it comes down to two failure modes:
 
-- **Underfitting** — the model is too simple to capture the pattern. It does poorly on *both* training and test data. Fix: use a more powerful model, add features, train longer.
-- **Overfitting** — the model is so flexible it memorizes the training data, quirks and noise included. It does *great* on training data but *poorly on new data*. Fix: simplify the model, add more data, or add regularization.
+- **Underfitting** — the model is too simple to capture the pattern. It does poorly on *both* training and test data. Fix: use a more powerful model, add features, or train longer.
+- **Overfitting** — the model is so flexible it memorizes the training data, quirks and noise included. It does *great* on training data but *poorly on new data*. Fix: simplify the model, add more data, or add **regularization** (penalties that keep the model from memorizing noise).
 
 How do you know which one you have? Compare the two numbers: **train accuracy vs. test accuracy**. Both low → underfitting. Train high, test low → overfitting. That gap between training and test performance is the single most informative number in machine learning, and you should always compute both.
 
@@ -97,19 +100,39 @@ from sklearn.metrics import classification_report
 print(classification_report(y_test, predictions))
 ```
 
-Pick the metric that matches the cost of being wrong. For fraud and disease detection, missing a case is far worse than a false alarm — optimize recall. For spam, annoying someone with a false "spam" is bad — optimize precision. The metric is the contract for "what does good mean," and it must match the business cost, not the default.
+Pick the metric that matches the cost of being wrong. For fraud and disease detection, missing a case is far worse than a false alarm — optimize **recall**.
+
+For spam filtering, annoying someone by hiding a real email in spam is bad — optimize **precision**. The metric is the contract for "what does good mean," and it must match the business cost, not the library default.
 
 ## The workflow in one sentence
 
 Real ML work always follows the same rhythm, and it's worth internalizing before you add any complexity:
 
-1. **Load and inspect** the data (see the Python Data Essentials tutorial).
+```mermaid
+flowchart LR
+    D[/"Load &amp; Inspect<br/>Data (X, y)"/] --> S("Split:<br/>Train / Test")
+    S --> F("Fit Simple<br/>Baseline Model")
+    F --> M("Score Train<br/>vs. Test")
+    M -->|"Underfit / Overfit"| I("Iterate Features<br/>or Complexity")
+    I -.-> F
+    M -->|"Good Generalization"| P[/"Ship Model"/]
+```
+
+1. **Load and inspect** the data (see [Python Data Essentials](../tutorials/python-data.md)).
 2. **Split** into train and test.
 3. **Fit** a *simple* baseline model first — you need a number to beat.
 4. **Measure** train and test performance separately.
 5. **Iterate** — add features, try another algorithm, compare against the baseline.
 
 Start simple, get a number, then improve. Teams that skip step 3 often polish a complicated model for weeks without ever knowing a trivial one would have matched it.
+
+## Trade-offs: when to use classical ML vs. deep learning
+
+| Approach | Best for | Trade-off / when to skip |
+|---|---|---|
+| **Simple baseline (linear / single tree)** | Sanity checks, fast debugging, explainable rules | Underfits complex nonlinear patterns |
+| **Tree ensembles (Random Forest / gradient boosting)** | Tabular CSVs (hundreds to millions of rows) | Needs tabular features; does not read raw text or images directly |
+| **Deep learning / LLMs** | Unstructured text, images, audio, complex sequences | Overkill, slow, and data-hungry on small spreadsheets |
 
 ## Common pitfalls
 
@@ -119,7 +142,7 @@ Start simple, get a number, then improve. Teams that skip step 3 often polish a 
 | Great on training, terrible on new data | Overfitting | Simplify the model, add data, or compare train vs. test gap |
 | Good scores, but "it just got lucky" | No holdout set — scored on training data | Always use `train_test_split` before fitting |
 | Random results across runs | No fixed `random_state` | Set `random_state=42` on splits and models |
-| Model crashes on text/categorical data | Algorithms need numbers | Encode categories to numbers (e.g. one-hot encoding) |
+| Model crashes on text/categorical data | Algorithms need numbers | Convert categories to 0/1 columns (**one-hot encoding**) |
 
 ## Worked example
 

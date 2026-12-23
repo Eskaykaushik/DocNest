@@ -1,27 +1,41 @@
 # Serving LLM Applications in Production
 
-Getting an LLM app to work in a notebook is one thing; keeping it fast, cheap, and correct for real users is another. This tutorial covers the production concerns that don't exist in development: latency budgets, rate limits, caching, retries, logging, and the difference between "streaming to the user" and "streaming to yourself." It's deliberately framework-agnostic — the patterns apply whether you're on FastAPI, Flask, or a managed service.
+Getting an app powered by a **Large Language Model (LLM)** to work in a notebook is one thing; keeping it fast, cheap, and reliable for real users is another. This tutorial covers the production engineering layers that do not show up on your laptop: latency budgets, streaming, rate limits, caching, retries, logging, and graceful fallbacks.
 
-This assumes you've built an agent or RAG pipeline (see the Agent Frameworks and RAG tutorials). Here we care about what happens when strangers start hitting it.
+```callout
+**In one sentence:** wrap your LLM calls with streaming (SSE), an exact prompt cache, a token-bucket rate limiter, structured request logs, and clean fallbacks so traffic spikes stay fast and affordable.
+```
 
-## Prerequisites
+## Start here: how an LLM web request differs from a database query
 
-- An LLM-backed app that currently runs locally
-- Basic familiarity with HTTP services (routes, JSON responses)
-- No cloud experience required — everything below applies to a single server too
+When a browser sends an **HTTP (Hypertext Transfer Protocol)** request to a normal web server—asking for a JSON (JavaScript Object Notation) record from a database—the server responds in ~10–50 milliseconds. An LLM **API (Application Programming Interface)** works differently: it reads your input (**prefill**) and generates output one **token** (a small word piece, roughly 3/4 of an English word) at a time.
+
+Because generating 300 tokens can take several seconds, a production serving layer puts fast local checks in front of the model and streams words out as soon as they are ready:
+
+```mermaid
+graph LR
+    U[/"User<br/>request"/] --> C{"Exact<br/>cache hit?"}
+    C -->|yes| R[/"Instant<br/>reply"/]
+    C -->|no| L("Token bucket<br/>rate limiter")
+    L -->|over cap| E[/"HTTP 429<br/>Too Many Requests"/]
+    L -->|allowed| M(("LLM API<br/>prefill + stream"))
+    M --> S[/"SSE stream<br/>+ usage log"/]
+```
+
+Everything below applies whether you run FastAPI, Flask, or a managed backend on a single server.
 
 ## The latency reality check
 
-An LLM call is *slow* compared to any normal database query — first-token latency is often 300ms–1s, and full responses take seconds. Your entire architecture should be designed around that one fact. Two habits follow immediately:
+An LLM call is *slow* compared to any normal database query—**time to first token (TTFT)**, meaning how long a user waits before the very first word appears, is often 300ms–1s, and complete answers take seconds. Two architectural habits follow immediately:
 
-- **Never block a request on a call you could defer.** Compute things like analytics, summarization, or enrichment *after* the user gets their answer, not before.
-- **Stream every response that can stream.** Waiting for a complete answer before showing anything turns a 4-second experience into a broken one.
+- **Never block a request on work you can defer.** Run analytics, summarization, or enrichment *after* the user gets their answer, not before.
+- **Stream every response that can stream.** Waiting for a complete answer before showing anything turns a 4-second wait into what looks like a frozen screen.
 
-A rule of thumb: measure your p50 and p95 first-token latency in the environment you'll actually deploy to, and design your user experience around the p95 — that's what your users will remember, not the p50.
+Measure both **p50** (the median latency—half of requests are faster) and **p95** (the 95th percentile—the slowest 5% of requests) in your real deployment environment. Design your user experience around **p95**, because those slow tail requests are what users remember.
 
 ## Streaming: to the user and to yourself
 
-Streaming sends tokens as they're generated instead of making the browser stare at a blank spinner for 5 seconds.
+**Streaming** sends tokens as they are generated over **SSE (Server-Sent Events**—a standard HTTP mechanism using `text/event-stream` to push live text frames from server to browser) instead of holding the browser on a blank spinner for 5 seconds.
 
 ```mermaid
 sequenceDiagram
@@ -41,8 +55,8 @@ sequenceDiagram
 
 Two directions solve different problems:
 
-- **Stream to the user** via Server-Sent Events (`text/event-stream`, flushing `data: ...\n\n` frames) so perceived latency drops to **TTFT (~300ms–1s)**.
-- **Stream to yourself** means handling deltas on the server cleanly: e.g., flushing readable prose immediately while buffering partial JSON tool-call fragments until `finish_reason` arrives, and **propagating client disconnects** (`await request.is_disconnected()`) so closed tabs stop burning LLM tokens!
+- **Stream to the user** via **SSE** (flushing `data: ...\n\n` frames) so perceived wait time drops from total generation time down to **TTFT (~300ms–1s)**.
+- **Stream to yourself** means handling **deltas** (tiny incremental text pieces) cleanly on the server: flush readable prose right away while buffering partial JSON tool-call fragments until `finish_reason` arrives, and check for client disconnects (`await request.is_disconnected()`) so closed browser tabs stop burning paid tokens.
 
 ```python tabs
 # Backend: FastAPI + OpenAI SSE StreamingResponse
@@ -105,7 +119,7 @@ The classic mistake: buffering chunks inside an `await llm.stream()` list on the
 
 Two independent limits will bite you: **your provider's limits** (requests per minute, tokens per minute) and **your own budget** (what one user should be allowed to trigger, since every call costs money).
 
-Handle both with a few layers:
+A simple way to enforce limits locally is a **token bucket** limiter. Picture a bucket that holds up to `capacity` tokens and refills at a steady rate; each incoming request takes one token, and if the bucket is empty, the request is rejected immediately:
 
 ```python
 import time
@@ -128,9 +142,9 @@ class TokenBucket:
         return False
 ```
 
-Then in your route: if `not limiter.allow()`, return `429 Too Many Requests` *before* making the paid call. Throttling upstream is the cheapest form of rate limiting — a 429 to a misbehaving client beats a 429 from your provider at 2 AM.
+In your route, if `not limiter.allow()`, return **HTTP `429` (`Too Many Requests`)** *before* making the paid API call. Throttling inside your own server is far cheaper than getting blocked by your provider at 2 AM.
 
-When the provider does throttle you, **retry with exponential backoff and jitter** — but only for transient errors (rate limits, 5xx), never for 4xx like an auth failure or a malformed request.
+When the provider does throttle or fail transiently, retry with **exponential backoff and jitter**—waiting progressively longer (`1s`, `2s`, `4s`...) plus a small random offset (**jitter**) so many clients do not retry at the exact same instant. Only retry **transient errors** (`429` rate limits and **`5xx`** provider server errors like `502`/`503`), never **`4xx` client errors** (such as `401` invalid API key or `400` malformed JSON) that will fail identically every time.
 
 ## Caching: the biggest win per line of code
 
@@ -152,11 +166,17 @@ def cached_answer(messages: list[dict]) -> str:
 
 The production upgrades, in order of effort:
 
-1. **Shared cache** (Redis, or your DB) instead of an in-process dict — survives restarts and multiple servers.
-2. **Semantic cache** for RAG apps: cache on the *retrieved chunks* rather than the raw question, so reworded questions about the same content hit the cache.
-3. **Cache only at `temperature=0`** — caching creative output is caching luck.
+1. **Shared cache** (Redis, or your database) instead of an in-process dictionary—survives restarts and shares hits across multiple servers.
+2. **Semantic cache** for **RAG (Retrieval-Augmented Generation)** apps: cache on the *retrieved chunks* rather than the raw question, so slightly reworded questions using the exact same evidence hit the cache.
+3. **Cache only at `temperature=0`**—caching high-randomness creative output locks in one lucky or unlucky sample forever.
 
-Caching a hit rate of even 20% on a high-traffic endpoint often pays for the whole deployment.
+| Caching choice | Best use case | Trade-off |
+|---|---|---|
+| **Exact prompt hash** | Repeated system checks, FAQs, identical tool prompts | Zero false hits, misses slight rewording |
+| **Semantic / chunk-keyed cache** | RAG endpoints where users phrase the same question differently | Higher hit rate, risks returning stale wording if chunks shift |
+| **No cache** | Creative writing (`temperature > 0`) or user-private live state | Always fresh, pays full token cost every turn |
+
+Caching even 20% of traffic on a busy endpoint often pays for the entire deployment.
 
 ## Logging and observability: what to record on every call
 
@@ -166,7 +186,7 @@ You can't debug what you didn't record. For every LLM call, log at minimum:
 - **Input/output token counts** — your cost line item
 - **Latency**, split into time-to-first-token and total
 - **Retry count and final status**
-- **A trace id** linking this call to the user request that triggered it
+- **A trace ID** (a unique request tracking number linking this LLM call to the user turn that triggered it)
 
 ```python
 def logged_call(messages, model):
@@ -184,7 +204,7 @@ def logged_call(messages, model):
     return resp
 ```
 
-Logging prompts containing user data has privacy implications — scrub PII or log hashes in production. But logging *something* on every call is non-negotiable, because the alternative is debugging with guesswork.
+Logging prompts containing user data has privacy implications—scrub **PII (Personally Identifiable Information** like emails, phone numbers, or account IDs) or log hashes in production. But logging *something* on every call is non-negotiable, because the alternative is debugging with guesswork.
 
 ## Graceful degradation
 

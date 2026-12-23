@@ -1,133 +1,151 @@
 # Designing an AI System
 
-A prompt is a demo. A product is a system around it: authentication, retrieval, tools, queues, caches, retries, evaluation, and a plan for the moment the model is wrong. Most AI incidents are not model failures. They are design failures — the wrong workload shape, an unbounded cost, a missing fallback, or no baseline to compare against.
+A prompt is a demo. A product is a system built around it: identity checks, document search, tools, queues, caches, retries, automated evaluation, and a clear plan for when the model is wrong.
 
-This tutorial is the method. The three case studies that follow apply it to an interactive support assistant, a batch enrichment pipeline, and a personal coding agent.
+Most AI incidents are not model failures. They are design failures—the wrong workload shape, an unbounded cost, a missing fallback, or no baseline to compare against.
+
+This tutorial teaches the design method. The case studies that follow apply it to an interactive support assistant, a batch enrichment pipeline, a personal coding agent, and a multi-tenant enterprise search platform.
 
 ```callout
 **In one sentence:** design the workload before the model — who waits, how often, how wrong is acceptable, and what happens on failure — then choose the simplest architecture that meets those numbers.
 ```
 
+## Fundamentals: from prompt to production system
+
+Before drawing boxes and arrows, it helps to ground the building blocks of any production AI application:
+
+- **LLM (Large Language Model):** A neural network trained to predict and generate text, accessed via an **API (Application Programming Interface)**—a structured network endpoint your code calls.
+- **Gateway:** A single network front door that handles **authentication** (checking who the caller is) and **rate limits** (capping how much traffic a caller can send).
+- **Retrieval:** Fetching relevant facts or documents from your own data store and pasting them into the prompt before the model answers.
+- **Cache:** Fast temporary storage that remembers recent work—such as **prompt caching** (reusing processed static instructions so the model does not re-read them from scratch).
+- **Queue:** A waiting line for background tasks that do not need an immediate reply, processed by worker servers at a steady pace.
+
+Understanding these five pieces explains why the model itself is only a small part of the engineering work.
+
 ## The model is the smallest box
 
-The classic paper on machine learning technical debt made the point years before LLMs: the model is a small part of a real system, and the surrounding data dependencies, configuration, serving path, and monitoring are where the complexity lives. The same is true here. A production LLM feature is mostly plumbing:
+A classic 2015 paper on machine learning technical debt made this point years before LLMs: the model is a tiny fraction of a real system. Data pipelines, configuration, serving infrastructure, and monitoring are where most complexity lives.
 
-- a gateway that authenticates, rate-limits, and routes
+A production LLM feature is mostly plumbing around the model:
+
+- a gateway that authenticates, rate-limits, and routes requests
 - retrieval and prompt assembly
-- tool calls with their own permissions
-- validation of what comes back
+- tool calls (actions the model requests, such as reading a database) with their own permissions
+- validation of what comes back (checking that outputs match expected formats and rules)
 - caching, retries, and fallbacks
-- traces, evals, and a human escalation path
+- traces, **evals** (automated quality tests), and a human escalation path
 
-If your design discussion starts with "which model," you are optimising the smallest box first.
+If your design discussion starts with "which model should we pick?", you are optimizing the smallest box first.
 
 ```mermaid
 graph TD
-    C[/Request/] --> G(Gateway)
-    G --> T(Task<br/>router)
-    T --> K{{Retrieval}}
-    T --> M((Model))
-    T --> X(Tool<br/>call)
+    C[/"Request"/] --> G("Gateway")
+    G --> T("Task<br/>router")
+    T --> K{{"Retrieval"}}
+    T --> M(("Model"))
+    T --> X("Tool<br/>call")
     K --> M
     X --> M
-    M --> V(Validate)
-    V --> O[/Response/]
+    M --> V("Validate")
+    V --> O[/"Response"/]
 ```
 
 ## Four questions before architecture
 
-Write these down before you draw anything. They eliminate most architectures immediately.
+Write down answers to these four questions before drawing any diagram. They eliminate most mismatched architectures immediately.
 
 | Question | Why it decides the design |
 | --- | --- |
-| **Who is waiting?** A person, a batch job, or nobody | Sets the latency budget and whether streaming matters |
-| **What is the volume shape?** Steady, spiky, or nightly | Decides queueing, concurrency, and whether batch pricing applies |
-| **How wrong can it be?** Cost of a false positive vs a false negative | Sets the quality bar and where humans belong |
+| **Who is waiting?** A person, a batch job, or nobody | Sets the **latency budget** (maximum wait time) and whether **streaming** (sending text word-by-word as it generates) matters |
+| **What is the volume shape?** Steady, spiky, or nightly | Decides queueing, **concurrency** (requests running at once), and whether batch pricing applies |
+| **How wrong can it be?** Cost of a **false positive** (wrongly acting) vs. a **false negative** (missing a needed action) | Sets the quality bar and where humans must review |
 | **What happens when it fails?** Retry, degrade, queue, or refuse | Determines the failure path you must build on day one |
 
-The answers cluster into a few workload archetypes:
+The answers cluster into five common **workload archetypes**:
 
 | Archetype | Latency budget | Cost model | Failure strategy |
 | --- | --- | --- | --- |
-| Interactive assistant | First token under ~2s | Per request | Handoff or fallback answer |
+| Interactive assistant | First token under ~2s | Per request | Hand off to human or fallback answer |
 | Inline completion | Under ~300ms | Cached, small model | Silently show nothing |
-| Batch enrichment | Hours | Per record, batch discount | Dead-letter and retry |
-| Long-running agent | Minutes to hours | Token budget per run | Checkpoint and approval |
-| Embedded classifier | Under ~100ms | Per call, tiny model | Deterministic rule |
+| Batch enrichment | Hours | Per record, batch discount | Move to **dead-letter queue** (quarantine) and retry |
+| Long-running agent | Minutes to hours | Token budget per run | Save checkpoint and ask approval |
+| Embedded classifier | Under ~100ms | Per call, tiny model | Fall back to a deterministic code rule |
 
-A support assistant and a nightly enrichment job are different products even if they call the same model. Designing them the same way is how you get a chat UI bolted onto a batch workload, or a 24-hour SLA on a request a user is watching.
+A live support assistant and a nightly enrichment job are completely different products even if they call the same model. Designing them identically is how teams accidentally bolt a chat UI onto a batch job—or promise a 24-hour **SLA (Service Level Agreement)** (contractual uptime guarantee) on a screen a user is actively watching.
 
 ## Four budgets, one architecture
 
-Every design choice spends one budget to buy another.
+Every design choice spends one budget to buy another. Name all four budgets explicitly:
 
-- **Latency** — time to first token, and time to complete.
-- **Cost** — per request, per outcome, per tenant.
-- **Quality** — accuracy, faithfulness, coverage.
-- **Risk** — what happens when it is wrong, and who is exposed.
+- **Latency** — **TTFT (Time to First Token)**, how fast the first word appears, and total time to completion.
+- **Cost** — cost per request, cost per business outcome, and cost per **tenant** (an isolated customer organization).
+- **Quality** — accuracy, **faithfulness** (sticking strictly to retrieved facts without inventing details), and coverage.
+- **Risk** — what happens when the system is wrong, and who is exposed to the mistake.
 
-The levers move more than one budget at a time:
+Every architectural lever moves more than one budget at once:
 
 | Lever | Buys | Costs |
 | --- | --- | --- |
-| Bigger model | Quality | Latency and cost |
-| Retrieval | Freshness and grounding | Latency, plus a new failure mode |
-| Prompt caching | Cost and latency | Staleness; cache invalidation work |
-| Batch API | Up to 50% lower cost | No interactive latency |
-| Human review | Lower risk | Cost and throughput |
-| Routing to a small model | Cost and latency | Quality on hard cases |
-| Guardrails | Lower risk | False refusals, extra latency |
+| Bigger model | Higher quality | Higher latency and cost |
+| Retrieval | Fresh data and grounded facts | Extra latency, plus a new search failure mode |
+| Prompt caching | Lower cost and faster TTFT | Cache invalidation work if instructions change |
+| **Batch API** (asynchronous bulk endpoint) | Up to 50% lower cost | No interactive speed (up to 24h turnaround) |
+| Human review | Lower risk | Higher labor cost and lower throughput |
+| Routing to a small model | Lower cost and latency | Lower quality on rare, hard cases |
+| **Guardrails** (automated input/output safety checks) | Lower risk | False refusals and extra latency |
 
-If a proposal claims to improve everything at once, ask what it is spending. Usually it is spending engineering time, and that is a real budget too.
+If a proposal claims to improve every budget at once, ask what it is spending. Usually it is spending engineering time, which is a real budget too.
 
 ## Choose the simplest shape
 
-Anthropic's guidance from *Building effective agents* is the right default: find the simplest solution possible, and add complexity only when it demonstrably improves outcomes. They draw a useful line between **workflows** — LLMs orchestrated through predefined code paths — and **agents**, where the model directs its own process. Workflows are predictable; agents are flexible and more expensive.
+Anthropic's engineering guidance (*Building effective agents*) gives the right default: use the simplest architecture that solves the problem, and add complexity only when measurements prove it helps.
+
+They draw a clear line between **workflows**—where code controls the exact sequence of steps—and **agents**, where the model chooses its own next steps and tools in a loop. Workflows are predictable and cheap to test; agents are flexible but slower and harder to bound.
 
 | Shape | What it is | Use when | Main cost |
 | --- | --- | --- | --- |
-| Single call | One prompt, maybe with retrieval | The task fits one context | Quality ceiling |
-| Chain | Fixed steps, each feeding the next | The task decomposes cleanly | Added latency |
-| Router | Classify, then send to a specialist | Distinct query types | Misrouting |
-| Parallel | Independent calls, then aggregate | Speed or multiple checks | Token fan-out |
-| Orchestrator | A lead plans and delegates | Subtasks are unknown up front | Coordination |
-| Agent | Model loops with tools | Path cannot be hardcoded | Unpredictable cost |
+| Single call | One prompt, optionally with retrieval | The task fits inside one context | Quality ceiling on complex logic |
+| Chain | Fixed steps, each feeding the next | The task splits cleanly into known stages | Added end-to-end latency |
+| Router | Classify input, then send to a specialist path | Traffic splits into distinct query types | Misclassification errors |
+| Parallel | Independent calls run together, then combined | Speed or multiple independent checks matter | Multiplied **token** (text chunk) usage |
+| Orchestrator | A lead model plans and delegates subtasks | Subtasks are unknown before seeing the input | Coordination overhead |
+| Agent | Model loops with tools until done | Path cannot be hardcoded ahead of time | Unpredictable latency and cost |
 
-Most products need a router and a chain, not an agent. Agents earn their cost when the number of steps genuinely cannot be predicted — coding tasks, open-ended research — not because the demo looked better with a loop.
+**When to skip agents:** Most products need a router and a fixed chain, not an autonomous agent. Earn the extra cost of an agent only when the number of steps genuinely cannot be predicted up front—such as open-ended coding or deep research.
 
 ## Budget the request path
 
-Latency is a sum, not a feeling. Write the budget per hop:
+End-to-end latency is the sum of every step, not a vague guess. Write down a millisecond budget for each hop along the path:
 
 | Hop | Typical budget | Notes |
 | --- | --- | --- |
-| Auth and rate limit | 10–30ms | Keep it off the model path |
-| Retrieval | 50–150ms | Cache embeddings; cap top-k |
-| Model time to first token | 300–800ms | The number users feel |
-| Tool call | 100ms–2s | Often the hidden tail |
-| Validation | Under 10ms | Never call a model to validate JSON |
-| Streaming to completion | 1–10s | Depends on output length |
+| Authentication and rate limit | 10–30ms | Keep off the slow model path |
+| Retrieval (embedding + search) | 50–150ms | Cache frequent embeddings; cap `top_k` results |
+| Model TTFT | 300–800ms | The responsiveness number users actually feel |
+| Tool call | 100ms–2s | Often the hidden source of tail slowdowns |
+| Validation | Under 10ms | Never call an LLM just to validate **JSON (JavaScript Object Notation)** |
+| Streaming to completion | 1–10s | Depends on output token length |
 
-If the sum exceeds the budget, remove a hop before shrinking the model. A reranker that adds 200ms to save a marginal quality point is a bad trade for an interactive product and a fine trade for a batch job.
+If the sum exceeds your latency target, remove or parallelize a hop before swapping to a weaker model. For example, a **reranker** (a second-stage model that re-orders search results) adding `200ms` for a tiny accuracy gain is a bad trade in live autocomplete, yet a great trade in an offline batch job.
 
 ## Design the failure path first
 
-Every model call can time out, hit a rate limit, refuse, return invalid output, or return a confident wrong answer. Decide the response per feature:
+Every external model call can time out, hit a rate limit, refuse to answer, return malformed data, or return a confident wrong answer. Decide the exact response for every failure before writing prompts:
 
-| Failure | Detection | Response |
+| Failure | How to detect | Response |
 | --- | --- | --- |
-| Timeout | Deadline exceeded | Retry once with jitter, then fallback |
-| Rate limit | 429 | Queue with backoff, or route to a second provider |
-| Refusal | Explicit refusal field | Handoff or a safe canned response |
-| Invalid output | Schema validation | Repair once, then fail closed |
-| Wrong but valid | Evals, user feedback | Human review, not an automatic retry |
-| Provider outage | Health check | Cached answer or degraded mode |
+| Timeout | Deadline exceeded | Retry once with **jitter** (random delay), then fall back |
+| Rate limit | HTTP `429` ("Too Many Requests") | Queue with exponential backoff, or route to a backup provider |
+| Refusal | Explicit refusal field in response | Hand off to human or show a safe canned reply |
+| Invalid output | **Schema validation** (checking required JSON fields/types) | Attempt one deterministic repair, then **fail closed** |
+| Wrong but valid | Offline evals or user thumbs-down | Route to human review; never auto-retry blindly |
+| Provider outage | Health check or error spike | Serve a cached answer or enter degraded mode |
 
-The important decision is **fail open or fail closed**. A help-centre answer can fail open to search results. A refund action must fail closed and hand off to a person. Write this down per tool, not per system.
+The critical design decision is **fail open vs. fail closed**. A help-center search widget can **fail open** to plain keyword search results, whereas a customer refund tool must **fail closed**—blocking execution and escalating to a human rather than guessing. Write this boundary per tool, not once for the whole system.
 
 ## Do the cost arithmetic before you build
 
-A napkin model beats a surprise invoice. For a chat-shaped feature:
+A back-of-the-envelope calculation prevents surprise invoices. For a chat-shaped feature, model total monthly spend with one formula:
 
 ```text
 monthly_cost =
@@ -139,43 +157,45 @@ monthly_cost =
   + eval_cost
 ```
 
-Example: 30,000 tickets a month, 1.2 model calls per ticket, 5% retries, 2,000 input tokens and 300 output tokens per call. That is 37,800 calls. Plug your provider's current prices into the token terms, then add embeddings, reranking, and the eval sample. The absolute number matters less than the shape: calls per request and tokens per call are the two levers you control.
+Suppose a product handles `30,000` support tickets a month, averaging `1.2` model calls per ticket with `5%` retries, `2,000` input tokens, and `300` output tokens per call. That equals `37,800` total model calls (`30,000 × 1.2 × 1.05`). Plug in your provider's token prices, then add embedding and evaluation costs; calls per request and tokens per call are the two levers you control directly.
 
-Three costs people forget:
+Watch out for three hidden costs teams often overlook:
 
-- **Reasoning tokens** are billed as output even though you never see them.
-- **Cache reads** are much cheaper than fresh input, but only if the prefix is stable.
-- **Retries and evals** are real traffic. A 10% retry rate is a 10% cost increase.
+- **Reasoning tokens:** Internal "thinking" tokens generated by reasoning models are billed as output tokens even when hidden from users.
+- **Cache reads vs. fresh input:** Cached prompt prefixes cost a fraction of fresh input tokens, but only when the leading prompt text stays byte-for-byte identical.
+- **Retries and evaluations:** Automated retries and continuous eval sweeps are real billed traffic; a `10%` retry rate raises your token bill by `10%`.
 
-Then convert to the unit the business cares about: cost per resolved ticket, per 1,000 records, per active user. Token prices change; unit economics is the durable number.
+Convert the final bill into **unit economics**—cost per resolved ticket, per `1,000` records, or per active user. Token prices drop every year, but cost per business outcome is the durable metric.
 
 ## Define quality before you build
 
-"The model seems good" is not a quality bar. Write three things:
+"The demo feels pretty good" is not a quality bar. Write down three concrete definitions before writing code:
 
-1. **What good looks like** — a rubric or a labelled example.
-2. **What unacceptable looks like** — the failure you will not ship.
-3. **How you will measure it** — a golden set, an online metric, and a human review sample.
+1. **What good looks like:** A clear grading rubric or concrete labeled examples.
+2. **What unacceptable looks like:** Specific failures you refuse to ship (e.g., leaking tenant data or inventing refund rules).
+3. **How you will measure it:** A **golden set** (a fixed benchmark of curated inputs and expected outputs), live production metrics, and periodic human audits.
 
-A useful split is offline and online. Offline is a fixed dataset you run on every prompt or model change. Online is production behaviour: resolution rate, escalation rate, thumbs-down rate, edit distance on generated fields. The [golden datasets](../tutorials/eval-golden-datasets.md) and [eval harness](../tutorials/eval-harness-ci.md) tutorials cover the mechanics.
+Split measurement into **offline** (running your golden set before every prompt or model change) and **online** (tracking live resolution rate, escalation rate, thumbs-down rate, and user edits). See [Evaluating with Golden Datasets](../tutorials/eval-golden-datasets.md) and [CI Evaluation Harnesses](../tutorials/eval-harness-ci.md) for the mechanics.
 
-Set the ship gate before the first build, or the first build becomes the gate.
+Set your **ship gate** (minimum passing score) before the first build, or the first prototype inevitably becomes the bar.
 
 ## Roll out in stages
 
+Never flip `100%` of users onto a new AI workflow at once. Progress through five gates:
+
 | Stage | What you learn | What must be true |
 | --- | --- | --- |
-| Shadow | Does it agree with humans on real traffic? | No user sees the output |
-| Internal | Is it usable by people who will complain? | Feedback channel exists |
-| Canary | Does it hold at 5% of traffic? | Kill switch and dashboards |
-| Ramp | Does quality survive the long tail? | Cost per outcome is stable |
-| Default | Is it better than the old path? | Evals and support are staffed |
+| **Shadow mode** | Does it agree with humans on real traffic? | No end user sees the output |
+| **Internal** | Is it useful to staff who will report bugs? | Dedicated feedback channel exists |
+| **Canary** | Does it hold up on `5%` of live traffic? | Working **kill switch** (instant off toggle) and dashboards |
+| **Ramp** | Does quality survive rare edge cases? | Cost per outcome stays within budget |
+| **Default** | Is it strictly better than the old flow? | Ongoing evals and support escalation are staffed |
 
-Version prompts and model names together, and log both on every request. "It got worse last Tuesday" is unanswerable if you cannot tell which of the two changed.
+Always version prompts and model IDs together, and log both on every request. "Quality dropped last Tuesday" is impossible to debug if you cannot tell whether the prompt or the model changed.
 
 ## The one-page design doc
 
-The deliverable of this method is short:
+A clear AI system design should fit comfortably on one page:
 
 ```markdown
 ## Problem
@@ -203,48 +223,62 @@ Shadow → canary → ramp, with kill switch and owners.
 The three things that could invalidate the design.
 ```
 
-If it does not fit on a page, the design is not clear yet.
+If the plan cannot fit on a single page, the scope or architecture is not clear yet.
 
 ## Common failure modes
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Great demo, bad product | Only the happy path was designed | Add failure paths and a quality bar |
-| p95 latency is unacceptable | No per-hop budget | Measure each hop; cut or cache the worst |
-| Margin disappears at scale | Cost per token, not per outcome | Model the unit economics; route and cache |
-| Agent loops and bills | Agency used where a workflow fits | Replace with a router or fixed chain |
-| Provider outage takes the product down | No fallback or degraded mode | Cache, second provider, or fail gracefully |
-| Cannot tell if a change helped | No baseline or version logging | Golden set plus prompt/model versioning |
-| One tenant sees another's data | Retrieval scope is in the prompt, not the query | Enforce tenancy in code |
-| Long tail dominates cost | Average-case design | Segment traffic; route the tail differently |
+| Great demo, unreliable product | Only the happy path was designed | Add explicit failure paths and a numeric quality bar |
+| **p95** (95th-percentile) latency is unacceptable | No per-hop latency budget | Measure each hop separately; cut or cache the slowest |
+| Profit margin disappears at scale | Budgeted per token instead of per outcome | Model unit economics; route easy queries and cache prefixes |
+| Agent loops and burns budget | Autonomous loop used where a fixed workflow fits | Replace the loop with a router or deterministic chain |
+| Provider outage breaks the whole app | No fallback or degraded mode | Cache common answers, add a backup provider, or fail gracefully |
+| Cannot tell whether a change helped | No baseline dataset or version logging | Run a golden set and log prompt + model versions together |
+| One tenant sees another's data | Tenant scope written in prompt text instead of code | Enforce tenant ID filters inside database and index queries |
+| Rare long inputs dominate costs | Designed only for average request size | Cap context length and route complex inputs separately |
 
 ## A checklist
 
-- Can you state who waits and for how long?
-- Is there a cost ceiling per request and per outcome?
-- Did you choose the simplest shape that meets the bar?
-- Is there a latency budget per hop, not just end to end?
-- What happens on timeout, refusal, invalid output, and outage?
-- Which actions fail closed, and which may fail open?
-- Is the quality bar written down before launch?
-- Can you compare this week's quality to last week's?
-- Are prompt and model versions logged together?
-- Is there a kill switch, and has someone tested it?
+- Can you state exactly who waits and for how long (`TTFT` and total latency)?
+- Is there an explicit cost ceiling per request and per business outcome?
+- Did you choose the simplest shape (single call, chain, or router) that meets the bar?
+- Is there a latency budget per hop rather than just end-to-end?
+- Do you have defined responses for timeouts, refusals, invalid JSON, and provider outages?
+- Have you documented which tools fail closed and which may fail open?
+- Is the quality bar written down and backed by a golden set before launch?
+- Are prompt versions and model names logged together on every call?
+- Is there a tested kill switch?
 
 ## Worked example
 
-A product engineer applies the four questions to an inline email-reply suggestion feature before drawing any architecture.
+````worked
+title: Sizing an inline email-reply suggestion feature from the four questions
 
-**Input:** 50,000 daily active users × 8 suggestions each = 400,000 calls/day; p95 TTFT budget 300ms; a wrong suggestion that gets auto-sent is customer-visible.
-**Output:** Classified as inline completion → one small model with a cached prefix, no retrieval and no agent loop; p95 TTFT 240ms, $40/day, and low-confidence suggestions simply do not appear.
+### Problem
+A product engineer wants to add AI-powered inline email-reply suggestions (like gray ghost text as you type). Before drawing an architecture or picking a large reasoning model, they apply the four workload questions.
 
-- **IF** a person waits on every keystroke **THEN** the archetype is inline completion and the budget is 300ms to first token, not 2 seconds.
-- **IF** retrieval adds 120ms at p95 for a marginal quality gain **THEN** drop it — spend the budget on latency.
-- **IF** the output can be auto-applied **THEN** fail closed on low confidence; if the user must accept it, fail open by showing nothing.
-- **IF** volume passes 300,000 calls/day **THEN** use a stable cached prefix; do not trade cost for an agent loop.
-- **OUTCOME:** simplest shape that meets the bar is a single cached call; no diagram was needed until the workload was written down.
+### Given
+`50,000` daily active users × `8` suggestions each = `400,000` calls/day; **p95** (95th percentile) **TTFT** budget = `300ms`; users must press `Tab` to accept a suggestion (nothing auto-sends).
 
-Four questions picked the archetype, and the archetype picked the architecture — the order the method is built around.
+### Find
+The workload archetype, simplest architecture shape, failure policy, and whether to include retrieval.
+
+### Step: Classify the workload from who waits
+A human user is waiting on every keystroke (`300ms` p95 TTFT budget), placing the feature squarely in the **inline completion** archetype—not a `2s` interactive chat assistant or a multi-step agent loop.
+
+### Step: Spend budgets deliberately (cut retrieval)
+Adding vector retrieval takes `~120ms` at p95 and pushes total latency past `300ms`. Dropping retrieval and using one small model with a cached static system prefix keeps p95 TTFT at `~240ms` and costs roughly `$40/day`.
+
+### Step: Pick the failure posture
+Because suggestions require an explicit `Tab` keystroke to accept (low blast radius), the feature can **fail open**: on timeout, low confidence, or rate limit, silently display nothing instead of blocking typing. (If replies were auto-sent, it would have to **fail closed**.)
+
+### Answer
+Ship a **single cached small-model call** with no retrieval and no agent loop (`~240ms` p95 TTFT, `$40/day`), failing open by hiding low-confidence or timed-out suggestions.
+
+### Takeaway
+Answering the four workload questions eliminated retrieval and agent loops before a single box was drawn—the archetype dictated the architecture.
+````
 
 ## Check yourself
 
@@ -281,20 +315,20 @@ Four questions picked the archetype, and the archetype picked the architecture �
 
 ## Glossary
 
-- **Workload archetype** — the traffic and latency shape of a feature.
-- **Budget** — an explicit limit on latency, cost, quality, or risk.
-- **Workflow** — LLM steps orchestrated through predefined code paths.
-- **Agent** — a system where the model directs its own process and tool use.
-- **Fail open / fail closed** — degrade to a permissive path, or refuse safely.
-- **Unit economics** — cost per resolved ticket, record, or user.
-- **Ship gate** — the evaluation threshold a change must pass.
-- **Shadow mode** — running a new system on real traffic without showing its output.
+- **Workload archetype** — the traffic, latency, and risk profile of an AI feature.
+- **TTFT (Time to First Token)** — elapsed time from sending a request until the first streamed token arrives.
+- **p95 (95th percentile)** — the threshold that 95% of requests beat (only the slowest 5% exceed it).
+- **Workflow vs. agent** — fixed code-orchestrated LLM steps (workflow) vs. a model choosing its own tools in a loop (agent).
+- **Fail open / fail closed** — gracefully showing a fallback when uncertain (fail open) vs. blocking execution and escalating safely (fail closed).
+- **Unit economics** — total AI cost measured per business outcome (resolved ticket, processed record, active user).
+- **Ship gate** — the minimum evaluation score a change must pass before reaching users.
+- **Shadow mode** — running a new system on real production traffic without showing its output to users.
 
 ## Wrapping up
 
-Design the workload, set four budgets, pick the simplest shape, and write the failure path before the prompt. The model will change every few months; the shape of the problem will not. Get the shape right and swapping models is an afternoon. Get it wrong and every model upgrade is a redesign.
+Design the workload first, balance the four budgets, choose the simplest execution shape, and define failure paths before writing prompts. Models upgrade every few months, while the shape of your problem stays stable—get the system shape right and swapping models becomes an afternoon edit instead of a full rewrite.
 
-Next: apply this to an [interactive support assistant](../tutorials/design-support-agent.md), a [batch enrichment pipeline](../tutorials/design-batch-pipeline.md), or a [multi-tenant enterprise RAG platform](../tutorials/design-enterprise-rag.md). For the underlying infrastructure layers, continue to [API Gateways, Load Balancing & Streaming Protocols](../tutorials/ai-gateways-load-balancing.md), [Storage, Replication & Consistency](../tutorials/storage-consistency-ai-apps.md), [Resilience, Rate Limiting, Queues & Backpressure](../tutorials/resilience-queues-backpressure.md), and [SLOs, Capacity Planning & Multi-Tenant Reliability](../tutorials/slos-capacity-multi-tenant.md).
+Next, apply this method to an [interactive support assistant](../tutorials/design-support-agent.md), a [batch enrichment pipeline](../tutorials/design-batch-pipeline.md), a [personal coding agent](../tutorials/design-coding-agent.md), or a [multi-tenant enterprise RAG platform](../tutorials/design-enterprise-rag.md). For the underlying infrastructure layers, continue to [API Gateways, Load Balancing & Streaming Protocols](../tutorials/ai-gateways-load-balancing.md), [Storage, Replication & Consistency](../tutorials/storage-consistency-ai-apps.md), [Resilience, Rate Limiting, Queues & Backpressure](../tutorials/resilience-queues-backpressure.md), and [SLOs, Capacity Planning & Multi-Tenant Reliability](../tutorials/slos-capacity-multi-tenant.md).
 
 ## Sources
 

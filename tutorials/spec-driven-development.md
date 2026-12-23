@@ -2,7 +2,7 @@
 
 The most common failure in AI-assisted coding is not bad code. It is code that solves the wrong problem, confidently. You describe a feature, the agent produces something plausible, and only after review do you discover it guessed at a dozen requirements you never stated.
 
-Spec-driven development (SDD) is the response: write the intent down first, make it the reference artifact, and let the agent work from it.
+Spec-driven development (**SDD**) is the response: write the intent down first in a **specification** (a written contract describing what the software should do and why), make it the reference artifact, and let the agent work from it.
 
 ```callout
 **In one sentence:** SDD turns the specification into the source of truth — specify what and why, plan how, break it into testable tasks, implement, then converge the code back against the spec.
@@ -33,13 +33,13 @@ The constitution is created once per project. The remaining steps repeat for eac
 
 ```mermaid
 graph TD
-    C[/Constitution/] --> S[/Spec/]
-    S --> P[/Plan/]
-    P --> T[/Tasks/]
-    T --> I(Implement)
-    I --> V(Converge)
+    C[/"Constitution"/] --> S[/"Spec"/]
+    S --> P[/"Plan"/]
+    P --> T[/"Tasks"/]
+    T --> I("Implement")
+    I --> V("Converge")
     V -->|gaps| I
-    V -->|converged| D[/Done/]
+    V -->|converged| D[/"Done"/]
 ```
 
 The original GitHub announcement described four phases — **Specify, Plan, Tasks, Implement** — with the same rule: "you don't move to the next one until the current task is fully validated." The constitution and convergence steps are later additions that make the process repeatable across a project rather than a single feature.
@@ -58,7 +58,7 @@ Questions worth answering:
 - What is explicitly out of scope?
 - How will we know it works?
 
-A useful spec reads like acceptance criteria, not marketing copy. "A user can open a new chat, type a query, press enter, and see an AI response" is testable. "A great chat experience" is not.
+A useful spec reads like **acceptance criteria** (specific, pass-or-fail checks proving a feature works), not marketing copy. "A user can open a new chat, type a query, press enter, and see an AI response" is testable. "A great chat experience" is not.
 
 ### Plan: the how
 
@@ -85,9 +85,9 @@ The agent works through the tasks. Because the spec says what to build, the plan
 
 Convergence is the step that makes the loop honest. It checks whether the implementation actually satisfies the spec, rather than whether the agent believes it does. Gaps go back into implementation; a clean report ends the feature.
 
-## A worked example
+## Walkthrough: a photo organiser
 
-The Spec Kit README uses a photo organiser. Trimmed to the shape of the process:
+The Spec Kit README uses a photo organiser to illustrate the full sequence (targeting **Vite**, a fast frontend build tool, and **SQLite**, a lightweight file-based database):
 
 ```text
 /speckit-constitution Create principles focused on code quality, testing, and maintainability.
@@ -103,7 +103,7 @@ What you review, in order:
 1. **The spec** — does it capture albums, date grouping, previews, and the cases you care about? Add the missing edge cases now; it is cheap.
 2. **The plan** — is the stack right? Are images really local? Is SQLite the storage you want? Correct it before tasks are generated.
 3. **The tasks** — are they small enough to test? Does each one have a clear definition of done?
-4. **The implementation** — review the diffs task by task.
+4. **The implementation** — review the **diffs** (line-by-line code changes) task by task.
 5. **The convergence report** — are the remaining gaps real, or is the spec stale?
 
 The leverage is in the first three reviews. A bad line of spec becomes many bad lines of code.
@@ -118,11 +118,11 @@ The deeper claim is a shift in what counts as the source of truth. GitHub puts i
 
 GitHub names three scenarios:
 
-- **Greenfield** — prevents the agent from building a generic version of your idea.
+- **Greenfield** — brand-new projects built from scratch, where a spec prevents the agent from building a generic version of your idea.
 - **Feature work in existing systems** — the highest-value case, because the spec forces clarity on how the feature interacts with what already exists.
-- **Legacy modernisation** — capture the business logic in a new spec, design a fresh architecture, rebuild without inherited debt.
+- **Legacy modernisation** — rebuilding an old existing system by capturing its business logic in a new spec and designing a fresh architecture without inherited debt.
 
-The common thread is ambiguity. If the work is genuinely one line, or a throwaway spike, the ceremony costs more than it saves.
+The common thread is ambiguity. If the work is genuinely one line, or a **throwaway spike** (a quick experimental prototype built just to test an idea), the ceremony costs more than it saves.
 
 ## Costs and limits
 
@@ -158,19 +158,36 @@ The current toolkit acknowledges this by offering separate entry points: SDD for
 
 ## Worked example
 
-A team is adding CSV export to `/admin/reports` for support agents, and the first implementation passes its own tests while missing the stated behaviour.
+````worked
+title: Catching an unfiltered CSV export with convergence
 
-**Input:** The acceptance criterion "export only the visible date range, in UTC, as `orders-2026-11-23.csv`" written in `specs/report-export/spec.md`.
-**Output:** `/speckit-converge` first reports a gap — 2,418 rows exported instead of the 37 filtered rows — then `Converged` after one added task fixes the handler.
+### Problem
+A team is adding **CSV** (comma-separated values) export to `/admin/reports` for support agents, and the first implementation passes its own tests while missing the stated behaviour.
 
+### Given
+The acceptance criterion `"export only the visible date range, in UTC (Coordinated Universal Time), as orders-2026-11-23.csv"` written in `specs/report-export/spec.md`, including the **HTTP** (Hypertext Transfer Protocol) `content-disposition` download filename header.
+
+### Find
+How `/speckit-converge` catches the silent scope bug before release.
+
+### Step: Compare the initial implementation against `spec.md`
 ```text
 spec.md     Export only the visible date range; UTC timestamps; filename orders-2026-11-23.csv.
 tasks.md    T3: add /admin/reports/export; assert 37 rows and the content-disposition header.
 converge 1  GAP: handler exported 2,418 rows; spec says 37.
+```
+
+### Step: Close the gap and re-run convergence
+```text
 converge 2  Converged: 37 rows, UTC timestamps, orders-2026-11-23.csv.
 ```
 
-The gap is cheap to find because the spec named a number. Vague criteria would have let the 2,418-row export ship as "done."
+### Answer
+`/speckit-converge` first flags a `2,418`-row vs. `37`-row gap, then reports `Converged` after one added task fixes the date-range filter in the handler.
+
+### Takeaway
+The gap is cheap to find because the spec named an exact checkable number. Vague criteria would have let the `2,418`-row export ship as "done."
+````
 
 ## Check yourself
 

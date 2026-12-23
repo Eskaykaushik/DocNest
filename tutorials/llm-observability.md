@@ -1,16 +1,20 @@
 # LLM Observability
 
-A user reports that the assistant "gave a weird answer yesterday, around lunch." You open the logs and find a 200, a request ID, and 4.2 seconds of latency. No prompt, no retrieved chunks, no tool calls, no model version. You cannot reproduce it, because you cannot see it.
+A user reports that your assistant powered by a **Large Language Model (LLM)** "gave a weird answer yesterday, around lunch." You open the server logs and find an HTTP `200`, a request ID, and `4.2` seconds of latency. No prompt, no retrieved documents, no tool calls, and no model version—you cannot reproduce the bug because you cannot see what happened inside the request.
 
-That gap is what observability closes. For an LLM application, the unit of debugging is not a log line. It is a trace: the full tree of what went in, what the model did, what it retrieved, what it called, and what came out.
+That gap is what **observability** closes. For an LLM application, the unit of debugging is not a single log line. It is a **trace**: the full nested tree of what went in, what the model did, what documents it retrieved, which tools it called, and what came out.
 
 ```callout
 **In one sentence:** instrument every request as a trace with nested spans for retrieval, model calls, and tools — because "the model was bad" is almost never the whole story, and without a trace you cannot find the part that was.
 ```
 
+## Start here: why normal server logs fall short
+
+In a traditional web server, one HTTP request maps to one database query and one status code (`200 OK`). An AI request runs a multi-step chain: it fetches passages from a search index (**retrieval**), combines them into a prompt, calls an LLM, possibly executes **tools** (like a refund lookup), and passes the reply through safety filters (**guardrails**). If any single step fails silently—for example, search returns zero documents so the model falls back on **parametric memory** (facts baked into its weights during training) and guesses—normal server logs still report `200 OK`.
+
 ## What a trace contains
 
-A trace is one end-to-end request. Inside it, each meaningful step is a span with a start, an end, and attributes. For an LLM app, the useful shape is usually:
+A **trace** is the complete record of one end-to-end request. Inside it, each meaningful step is a **span**—one timed operation with a start time, end time, and key-value **attributes** (metadata tags). For an LLM app, the useful shape is usually:
 
 - **Request span** — the user turn, session, and application version.
 - **Retrieval span** — query, filters, number of chunks, scores, which documents came back.
@@ -18,24 +22,24 @@ A trace is one end-to-end request. Inside it, each meaningful step is a span wit
 - **Tool span** — tool name, arguments, result, error, duration.
 - **Guardrail span** — checks run, verdicts, and whether they changed the output.
 
-The point is not to log everything. It is to be able to answer: which step produced the bad output, and what did it see?
+The point is not to log everything. It is to answer: which step produced the bad output, and what did it see?
 
 ```mermaid
 graph TD
-    R[/User<br/>request/] --> T(Trace)
-    T --> P(Retrieval<br/>span)
-    T --> M(Model<br/>span)
-    T --> X(Tool<br/>span)
-    M --> G(Guardrail<br/>span)
-    P --> A[/Assembled<br/>context/]
+    R[/"User<br/>request"/] --> T("Trace")
+    T --> P("Retrieval<br/>span")
+    T --> M("Model<br/>span")
+    T --> X("Tool<br/>span")
+    M --> G("Guardrail<br/>span")
+    P --> A[/"Assembled<br/>context"/]
     A --> M
 ```
 
-Nesting matters. If retrieval and the model call are siblings with no shared parent, you cannot tell which chunks were in the prompt that produced the answer.
+Nesting matters. If retrieval and the model call are logged as unrelated events with no shared parent trace, you cannot tell which retrieved chunks fed the prompt that produced a bad answer.
 
 ## Use the standard, not a private format
 
-OpenTelemetry's GenAI semantic conventions define how to describe model calls, agents, tools, retrieval, and MCP in traces and metrics. They are still in **Development** status, and names have moved — the conventions now live in a separate repository, and older instrumentation may emit `gen_ai.system` where the current name is `gen_ai.provider.name`. Expect churn, but adopt the shape anyway: a standard schema means your traces survive a vendor switch.
+**OpenTelemetry** is an open-source, vendor-neutral standard for collecting traces, metrics, and logs across software systems. Its **GenAI semantic conventions** define standard names for model calls, agents, tools, retrieval, and **MCP (Model Context Protocol**—an open protocol for connecting AI models to external tools and data). They are still in **Development** status, and names have moved—older code may emit `gen_ai.system` where the current name is `gen_ai.provider.name`. Expect minor churn, but adopt the standard shape anyway: your traces survive a vendor switch.
 
 Attributes worth setting on a model span:
 
@@ -73,7 +77,15 @@ Instrument the framework you use if it already emits these spans — most agent 
 
 ## Sample traces, not spans
 
-Sampling individual spans destroys traces. If retrieval is sampled out and the model call is not, you have a record that proves nothing. Sample at the trace level, and use tail sampling when you can: decide after the request finishes, so you can keep all errors, all slow requests, and all expensive ones while dropping the boring successes.
+**Head sampling** decides randomly at the start of a request whether to keep it—often dropping rare errors. **Tail sampling** waits until the entire request finishes, then decides whether to keep the whole trace so you never miss an error, slow outlier, or safety block.
+
+Sampling individual spans destroys traces: if retrieval is dropped while the model call is kept, the trace proves nothing. Always sample at the whole-trace level:
+
+| Sampling / capture choice | Best use case | Trade-off |
+|---|---|---|
+| **Head sampling (e.g., random 10%)** | Lightweight baseline volume control | Drops 90% of rare production failures |
+| **Tail sampling (keep 100% errors + slow)** | Production debugging without exploding storage | Requires buffering spans briefly until trace finishes |
+| **Full content vs. redacted metadata** | Reproducing bad answers vs. strict **PII (Personally Identifiable Information)** compliance | Full text helps debug; must scrub emails/keys before export |
 
 A workable starting policy:
 
@@ -88,8 +100,8 @@ For high-volume systems, store full content only for kept traces and aggregate m
 
 | Metric | Why it matters |
 | --- | --- |
-| p50 / p95 latency | Averages hide the tail users feel |
-| Time to first token | The number that decides whether streaming feels fast |
+| **p50 / p95 latency** | **p50** (median) hides the slowest 5% (**p95**) that users complain about |
+| **TTFT (Time to First Token)** | How long users wait for the first word—decides whether streaming feels fast |
 | Tokens per request | Cost driver and context-pressure signal |
 | Cost per request | Attribute it by feature and tenant |
 | Error and timeout rate | Provider health and your own retry logic |
@@ -164,18 +176,30 @@ This table is the practical payoff. Without spans, every row collapses into "the
 
 ## Worked example
 
-A support lead investigates a "weird answer" complaint from 12:14 on 2026-11-18 using the nested spans the support agent already exports.
+````worked
+title: Isolating a silent retrieval bug inside trace `4bf92f10`
 
-**Input:** Trace `4bf92f10` for "Where is my refund?" — model span `gen_ai.response.model=gpt-4o-2026-03-01`, `output_tokens=142`; retrieval span `chunks=0` with filter `tenant=acme-corp`.
-**Output:** Root cause is empty retrieval, not the model; after normalizing the filter to `acme`, the trace records `chunks=3` and the answer cites the refund policy.
+### Problem
+A support lead investigates a `"weird answer"` complaint from `12:14` on `2026-11-18` using the nested spans exported by the support agent. Was the model broken, or did another step fail?
 
-- **IF** the retrieval span reports `chunks = 0` **THEN** inspect filters before the model span — the answer came from parametric memory.
-- **IF** `gen_ai.request.model` differs from `gen_ai.response.model` **THEN** blame routing or a version bump, not the prompt.
-- **IF** the `get_refund_status` tool span is absent **THEN** check the model span's input messages to see whether the tool was offered.
-- **IF** `gen_ai.usage.output_tokens` exceeds 1,000 with flat traffic **THEN** look at reasoning tokens, not response length.
-- **OUTCOME:** only the first condition fired, so the fix was the tenant filter, and this trace was promoted into the golden dataset.
+### Given
+Trace `4bf92f10` for `"Where is my refund?"` — model span shows `gen_ai.response.model=gpt-4o-2026-03-01`, `output_tokens=142`; retrieval span shows `chunks=0` with filter `tenant=acme-corp`.
 
-This is the payoff of nested spans: without them, every row in the debugging table collapses into "the model was weird."
+### Find
+Root cause in the trace and exact fix.
+
+### Step: Inspect spans using deterministic triage rules
+- **IF** the retrieval span reports `chunks = 0` **THEN** inspect filters before blaming the model — empty retrieval forced the model to answer from parametric memory.
+- **IF** `gen_ai.request.model` differs from `gen_ai.response.model` **THEN** blame routing or a silent version bump, not the prompt.
+- **IF** the `get_refund_status` tool span is absent **THEN** inspect the model span's input messages to verify whether the tool was offered.
+- **IF** `gen_ai.usage.output_tokens` exceeds `1,000` with flat traffic **THEN** check reasoning tokens, not visible response length.
+
+### Answer
+Only the first condition fired: normalizing the tenant filter from `acme-corp` to `acme` restores `chunks=3`, the answer cites the refund policy accurately, and trace `4bf92f10` is promoted into the golden evaluation dataset.
+
+### Takeaway
+Nested spans turn `"the model was weird"` into a 30-second root-cause fix—and every resolved trace feeds straight back into regression tests.
+````
 
 ## Check yourself
 

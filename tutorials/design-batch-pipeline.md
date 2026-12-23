@@ -1,104 +1,112 @@
 # Case Study: Batch Enrichment
 
-Not every AI workload has a user watching. Some of the most valuable ones run at night, over millions of records, with a deadline measured in hours rather than milliseconds. The design constraints are almost the inverse of a chat product: latency barely matters, throughput and cost per record dominate, and the failure mode is silent bad data rather than a bad reply.
+Not every AI workload has a user watching a spinner. Some of the highest-ROI jobs run overnight across millions of rows with a deadline measured in hours rather than milliseconds. Here the constraints flip upside down: speed per single call barely matters, cost per correct record dominates, and the worst failure is silent bad data rather than a slow chat reply.
 
-This case study applies the [design method](../tutorials/system-design-method.md) to a nightly enrichment job.
+This case study applies [Designing an AI System](../tutorials/system-design-method.md) to a nightly catalog enrichment pipeline.
 
 ```callout
-**In one sentence:** when nobody is waiting, optimise for cost per correct record — batch the calls, constrain the schema, make every step idempotent, and measure quality on a stratified sample every run.
+**In one sentence:** when nobody is waiting, optimize for cost per correct record — batch the calls, lock the output schema, make every step idempotent, and measure quality on a stratified sample every run.
 ```
+
+## Fundamentals: why batch pipelines differ from live chat
+
+Before designing the stages, ground three concepts that make large-scale offline AI work reliably:
+
+- **Idempotency:** Designing every job so running it twice (after a crash or retry) produces the exact same database state without duplicate rows or double charges.
+- **Strict schema:** A rigid **JSON (JavaScript Object Notation)** template defining exact field names, allowed values (**enums**), and types so downstream databases never receive surprise formats.
+- **Stratified sample:** Drawing a small review set proportionally from every category (apparel, electronics, beauty) rather than taking the first 300 rows, so rare categories still get audited.
+
+When no human is waiting in real time, calling synchronous chat endpoints wastes `50%` of your budget and collides with live customer rate limits.
 
 ## The situation
 
-A marketplace has 2 million product records. Sellers write free-text descriptions; the catalogue team needs structured attributes: category, material, colour, size class, and a compliance flag for restricted goods.
+An e-commerce marketplace holds `2 million` product listings. Sellers write messy free-text descriptions, while the catalog team needs five clean attributes per item: `category`, `material`, `colour`, `size_class`, and a `restricted` compliance flag.
 
-Today, a team of eight annotators handles about 40,000 records a month. The backlog grows. The goal is to enrich all 2 million monthly, flag the uncertain 5% for human review, and keep the cost under a fixed budget.
+Eight human annotators currently label `40,000` records a month, leaving a growing backlog. The goal is to enrich all `2 million` items monthly, route the uncertain `5%` to humans, and stay under a fixed cost per `1,000` records.
 
 The constraints:
 
-- **Deadline:** finish within 24 hours of the nightly export.
-- **Cost:** a fixed cost per 1,000 records, reviewed monthly.
-- **Quality:** field-level accuracy measured against human labels; no silent regressions.
-- **Audit:** every field must trace back to the model version, prompt version, and source record.
-- **Safety:** descriptions are seller-written and therefore untrusted.
+- **Deadline:** finish within `24` hours of each nightly export.
+- **Cost:** fixed budget per `1,000` records, audited monthly.
+- **Quality:** field-level accuracy verified against human labels, with zero silent regressions.
+- **Auditability:** every enriched field must trace back to the exact model version, prompt version, and source record.
+- **Safety:** product text is seller-written and therefore untrusted input.
 
-Nobody is waiting, which means the design can spend latency to buy cost and quality. That is the first decision.
+Because nobody is waiting interactively, we gladly trade `12–24` hours of latency for a `50%` API discount and higher accuracy checks.
 
 ## The architecture
 
 ```mermaid
 graph TD
-    S[(Product<br/>table)] --> E(Exporter)
-    E --> J[/JSONL<br/>shards/]
-    J --> Q(Submitter)
-    Q --> B(Batch<br/>API)
-    B --> R(Result<br/>reader)
-    R --> V(Validator)
-    V --> A[(Accepted<br/>table)]
-    V --> D[(Dead<br/>letter)]
-    A --> M(Sample<br/>eval)
-    M --> H[/Human<br/>review/]
+    S[("Product<br/>table")] --> E("Exporter")
+    E --> J[/"JSONL<br/>shards"/]
+    J --> Q("Submitter")
+    Q --> B("Batch<br/>API")
+    B --> R("Result<br/>reader")
+    R --> V("Validator")
+    V --> A[("Accepted<br/>table")]
+    V --> D[("Dead<br/>letter")]
+    A --> M("Sample<br/>eval")
+    M --> H[/"Human<br/>review"/]
 ```
 
-Each stage is a separate job with its own retry policy:
+Each box runs as an independent stage writing **JSONL (JSON Lines—one JSON object per line)** files split into manageable **shards** (smaller partitions of the full dataset):
 
-| Stage | Responsibility | Failure behaviour |
+| Stage | Responsibility | Failure behavior |
 | --- | --- | --- |
-| Exporter | Select unenriched records, write JSONL | Re-run is safe; same IDs |
-| Submitter | Upload and create batches | Idempotent by content hash |
-| Result reader | Join results by `custom_id` | Re-read is safe |
-| Validator | Schema plus business rules | Invalid goes to dead letter |
-| Sample eval | Stratified human review | Blocks promotion if below bar |
+| **Exporter** | Select unenriched records and write JSONL shards | Safe to re-run; produces identical IDs |
+| **Submitter** | Upload shards and launch batch jobs | **Idempotent** via **content hash** (input + schema fingerprint) |
+| **Result reader** | Match completed outputs back by `custom_id` | Safe to re-read anytime |
+| **Validator** | Check JSON schema plus business rules | Invalid records route to **dead letter** (quarantine) |
+| **Sample eval** | Stratified human review of outputs | Blocks table promotion if accuracy drops |
 
-The key property is that every stage can run twice without changing the outcome. That is what makes a 24-hour pipeline operable.
+Because every stage can be re-run safely without duplicating outputs, a mid-night crash becomes a routine resume rather than a data cleanup emergency.
 
-## Why batch, specifically
+## Why Batch API (and when to skip it)
 
-The Batch API is built for exactly this shape. OpenAI's documentation describes a 50% cost discount versus synchronous calls, a separate pool of higher rate limits, and a completion window of up to 24 hours. It is explicitly intended for jobs that do not need an immediate response: evaluations, classification of large datasets, and embedding repositories.
+Model providers offer a **Batch API**—an asynchronous bulk endpoint—built specifically for offline workloads. OpenAI's Batch API provides a `50%` cost discount over live calls, a separate pool of higher rate limits, and a `24`-hour completion window.
 
-That matches this workload precisely. Three consequences follow:
+Three operational rules follow from choosing batch:
 
-- **You stop competing with interactive traffic for rate limits.** The batch pool is separate, so a nightly job does not degrade the product.
-- **You accept a 24-hour tail.** A batch can end in `expired` if it does not finish in the window, and unfinished requests are cancelled. The pipeline must handle partial completion.
-- **You pay for what ran.** Completed requests are charged even if the batch later expires, so retries need to be targeted, not a full resubmit.
+- **Zero impact on interactive traffic:** Batch uses a separate rate-limit pool, so a 2-million-row job never throttles live user chat.
+- **Partial completion happens:** A batch ends in `expired` if items remain unfinished after `24` hours; your reader must collect completed items and resubmit only the missing IDs.
+- **You pay for completed items:** Completed requests are billed even if the batch expires partway through, so never resubmit an entire shard blindly.
 
-If the requirement were "enrich this record when a seller saves it," batch would be wrong. The workload decides the API.
+**Trade-off (when to skip Batch API):** If a seller expects attributes extracted the instant they click "Save listing," batch is the wrong tool—use a synchronous queue worker or small real-time model instead.
 
 ## The record contract
 
-Every input line carries a stable `custom_id` and a body:
+Every line inside a JSONL input shard carries a caller-supplied `custom_id` and a strict JSON schema:
 
 ```json
 {"custom_id":"prod_88412:v3","method":"POST","url":"/v1/responses","body":{"model":"your-model","input":[{"role":"system","content":"..."},{"role":"user","content":"..."}],"text":{"format":{"type":"json_schema","name":"attributes","strict":true,"schema":{"type":"object","properties":{"category":{"type":"string","enum":["apparel","electronics","home","beauty","other"]},"material":{"type":["string","null"]},"colour":{"type":["string","null"]},"size_class":{"type":["string","null"]},"restricted":{"type":"boolean"},"confidence":{"type":"number"}},"required":["category","material","colour","size_class","restricted","confidence"],"additionalProperties":false}}}}}
 ```
 
-Three details are doing real work:
+Three details protect data integrity:
 
-- **`custom_id` includes the record and the schema version.** Output order is not guaranteed to match input order, so the join must use the ID, not the line number.
-- **The schema is closed.** Enums for category, `null` unions for genuinely optional fields, and `additionalProperties: false`. The validator can reject anything that does not fit.
-- **There is a `confidence` field.** It is not a guarantee, but it gives the review queue a ranking signal.
-
-The `confidence` value is model-reported, so calibrate it against human labels before trusting it. A useful pattern is to bucket by confidence and measure accuracy per bucket; if the top bucket is not clearly better, the score is decoration.
+- **`custom_id` encodes record + schema version:** Batch outputs do not guarantee the same line order as inputs, so always join results by `custom_id`, never by line number.
+- **Closed schema:** Fixed `enum` lists for categories, explicit `null` unions for optional fields, and `additionalProperties: false` (blocking unexpected extra keys).
+- **`confidence` score for triage:** Not a calibrated probability out of the box, yet useful for ranking uncertain records into the human review queue once you **calibrate** it (verify that higher confidence buckets truly correlate with higher human-verified accuracy).
 
 ## Idempotency is the design
 
-At 2 million records, a re-run that duplicates work is a budget incident. Three rules prevent it:
+At `2 million` records, accidentally running a job twice costs real money. Three mechanisms prevent duplicate spend:
 
-1. **Deterministic IDs.** `custom_id = record_id + ":" + schema_version`. The same record and schema always produce the same key.
-2. **Content hash.** The submitter stores a hash of the prompt and schema per record. If the hash is unchanged and the record is already enriched, skip it.
-3. **Upsert, not insert.** The accepted table is keyed by `record_id`; a second successful run overwrites rather than duplicates.
+1. **Deterministic keys:** `custom_id = record_id + ":" + schema_version`.
+2. **Content hashing:** Store a cryptographic fingerprint of `(description + prompt_version + schema_version)` per record; skip any record whose hash already succeeded.
+3. **Upsert, not insert:** Write accepted rows via **upsert** (*update if the primary key exists, insert if new*) keyed by `record_id` so retries never create duplicate product rows.
 
-The pipeline also keeps a manifest per batch: batch ID, input file, record count, prompt version, model, and status. Without it, you cannot answer "which records came from the run that used the bad prompt?"
+Also store a **manifest** (a tracking ledger) per batch recording `batch_id`, input shard path, record count, `prompt_version`, `model`, and status—otherwise you can never trace which records came from a buggy prompt.
 
 ## Sharding and limits
 
-Batch APIs impose per-batch limits — OpenAI's docs list up to 50,000 requests and a 200 MB input file per batch, with 2,000 batch creations per hour. Two million records therefore means roughly 40 batches at the request limit, and likely more at the size limit.
+Batch APIs enforce per-batch caps (for example, OpenAI caps each batch at `50,000` requests and `200 MB` file size). Two million records therefore require at least `40` batches.
 
-Shard by a stable key, not by export order. Product category is a good choice: it keeps similar records together, which helps with prompt caching and makes partial failures easier to reason about. Write one manifest per shard, and track completion per shard rather than per run.
+Shard by a meaningful key such as `product_category` rather than arbitrary row order. Grouping similar items keeps shared context coherent for caching and isolates failures to one category at a time.
 
 ## The cost model
 
-The arithmetic is simple; the discipline is in the retry and cache terms.
+Model total monthly spend including retries:
 
 ```text
 2,000,000 records
@@ -109,93 +117,94 @@ per call: ~900 input tokens, ~120 output tokens
 batch discount: 50%
 ```
 
-Then:
+Three optimizations keep unit cost low:
 
-- **Cache the shared prefix.** The system prompt, label definitions, and few-shot examples are identical across every record. A stable prefix turns most of the input into cache reads, which cost a fraction of fresh input tokens. The cache must be structured so the per-record text comes last; putting a timestamp or record ID before the static block defeats it.
-- **Do not re-embed what has not changed.** If the pipeline uses embeddings for deduplication or retrieval, batch those separately and only for new records.
-- **Escalate sparingly.** Send low-confidence records to a stronger model rather than running everything through it. A 5% escalation rate is a very different bill from 100%.
+- **Cache the static prompt prefix:** Put the system prompt, category definitions, and **few-shot examples** (sample input-output demonstrations) *before* the variable product description. Keeping that leading prefix identical converts most input tokens into cheap **cache reads**.
+- **Do not re-embed unchanged text:** If generating **embeddings** (numeric vectors for similarity search or deduplication), compute them only when the product text hash changes.
+- **Escalate sparingly:** Send only the `5%` lowest-confidence records to a larger model instead of running 100% on the flagship tier.
 
-Convert the result to cost per 1,000 records and compare it to the human annotation cost. That is the number the budget owner cares about.
+Express the final budget as **cost per `1,000` enriched records** and compare directly to manual annotation cost.
 
 ## Validation is the quality gate
 
-Schema validity is necessary and nowhere near sufficient. The validator runs three layers:
+Valid JSON can still contain wrong answers. Run three validation layers before promoting results into the live catalog:
 
 | Layer | Checks | On failure |
 | --- | --- | --- |
-| Schema | Types, enums, required fields | Repair once, then dead letter |
-| Business rules | Category and material compatibility, restricted-goods rules | Dead letter with reason |
-| Distribution | Field mix vs the previous run, null rate, confidence mix | Alert; block promotion if shifted |
+| **Schema** | Types, enums, required keys | Attempt one repair, then dead letter |
+| **Business rules** | Allowed `category` + `material` pairs, restricted flags | Move to dead letter with failure reason |
+| **Distribution** | Null rate and category mix vs. previous run | Alert and block promotion if shifted |
 
-The distribution check catches the failure that schema validation cannot: a model that returns perfectly valid but systematically wrong labels. If `material` suddenly becomes `null` for 40% of apparel, the schema is happy and the catalogue is not.
-
-A nightly sample closes the loop. Pull 300 records stratified by category and confidence bucket, have a human label them, and compute per-field accuracy. Store the result with the run manifest. A drop below the bar should stop the next promotion, not just send an alert nobody reads.
+Distribution checks catch silent failures—such as `material` suddenly becoming `null` on `40%` of apparel items—that pass JSON Schema cleanly. Pair that with a nightly stratified sample of `300` human-reviewed records stored beside the run manifest.
 
 ## Failure paths
 
 | Failure | Detection | Response |
 | --- | --- | --- |
-| Batch expires | Status `expired` | Read completed results, resubmit only the unfinished IDs |
-| Individual request fails | Error file entry | Retry once, then dead letter |
-| Output order differs | Join by `custom_id` | Already handled by design |
-| Schema invalid | Validator | One repair attempt, then dead letter |
-| Duplicate submission | Content hash matches | Skip the record |
-| Provider outage | Submit error | Back off and retry next window |
-| Quality drift | Sample eval below bar | Block promotion; keep last good enrichment |
-| Cost spike | Per-run budget alert | Cap records per run; investigate retries |
-
-Two of these are easy to get wrong. Expired batches need a per-request resubmit, not a full re-run. And a failed batch should not block the accepted records from earlier shards; partial progress is the point of sharding.
+| Batch expires at `24h` | Status `expired` | Collect completed rows; resubmit only unfinished `custom_id`s |
+| Single item errors | Error file entry | Retry once, then route to dead letter |
+| Out-of-order output | Join by `custom_id` | Already safe by design |
+| Invalid JSON output | Schema validator | Repair once, then dead letter |
+| Duplicate submission | Content hash matches | Skip record before upload |
+| Quality drift | Sample eval drops below bar | Block promotion; keep yesterday's good labels |
+| Cost spike | Per-run spend alert | Cap batch submission and inspect retry rate |
 
 ## Rollout
 
-1. **Pilot** on 10,000 records from one category. Compare against human labels.
-2. **One category** in production, writing to a shadow table.
-3. **All categories** with a 5% human review sample and promotion gated on the eval.
-4. **Automate promotion** only after several runs hold the bar.
+1. **Pilot** on `10,000` items in one category and score against human annotators.
+2. **Shadow table** for one full category in production.
+3. **All categories** with `5%` human review and eval-gated table promotion.
+4. **Automated promotion** only after several consecutive runs clear the quality bar.
 
-Keep the human annotators during the transition. They become the evaluation set and the review queue, which is a better use of their time than labelling everything.
+Repurpose human annotators from bulk labeling to building golden eval sets and adjudicating the `5%` uncertain tail—far higher leverage per hour.
 
 ## What changes at 10× volume
 
-At 20 million records a month, three things change:
+At `20 million` records a month, the architecture holds while three operational practices mature:
 
-- **Orchestration moves into the warehouse.** Exporting to files and tracking manifests in application code stops scaling; a scheduler with lineage does not.
-- **Model distillation becomes attractive.** A smaller model fine-tuned on the accepted labels can handle the easy majority, with the larger model only for the uncertain tail.
-- **Quality sampling becomes statistical.** You cannot review 300 records and call it representative at that volume without stratification and confidence intervals.
-
-The architecture holds. The operational tooling gets more serious.
+- **Warehouse orchestration:** Move shard export and lineage tracking into your data warehouse scheduler instead of ad-hoc Python scripts.
+- **Model distillation:** Train a tiny open model on verified batch labels (**model distillation**—teaching a small student model from a large teacher's outputs) to process easy records cheaply, reserving big APIs for edge cases.
+- **Statistical sampling:** Size review samples per category with explicit confidence intervals rather than a flat `300`-row check.
 
 ## Common failure modes
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Duplicate enrichments | Re-run without content hashing | Deterministic IDs plus upsert |
-| Half the batch missing | Expired window, full resubmit | Resume by `custom_id` from the error file |
-| Valid JSON, wrong labels | No distribution or sample check | Add drift alerts and human review |
-| Cost double the estimate | Retries, cache misses, no batch discount | Track retries per run; verify cache hits |
-| Results joined to wrong records | Matching by output line order | Join by `custom_id` |
-| Silent quality regression | Prompt or model changed without a gate | Version both; gate promotion on evals |
-| Seller text triggers odd output | Untrusted input treated as instructions | No tools, constrained schema, validate output |
+| Duplicate enrichments or double billing | Re-runs without content hashing | Deterministic `custom_id` + content hash + upsert |
+| Half a batch lost on expiration | Resubmitted all `50,000` rows instead of missing ones | Subtract completed `custom_id`s and resubmit only unfinished rows |
+| Valid JSON, wrong product labels | Relying solely on schema validation | Add distribution drift checks and stratified human audits |
+| Bill is `2×` higher than estimate | Unnoticed retries, cache misses, or sync calls | Track retries per manifest and verify prefix ordering for cache hits |
+| Results attached to wrong products | Joining output lines by position | Join strictly by `custom_id` |
+| Silent accuracy drop after prompt tweak | Unversioned prompt or model edits | Log both versions in every manifest and gate promotion on evals |
+| Seller text produces weird outputs | Untrusted text interpreted as instructions | Zero tools, strict closed schema, and business-rule checks |
 
 ## A checklist
 
-- Is this workload genuinely asynchronous?
-- Does every request have a deterministic `custom_id`?
-- Can every stage run twice without duplicating work?
-- Is the schema closed, with enums and explicit nulls?
-- Are shared instructions placed before per-record text for caching?
-- Is there a validator beyond schema checking?
-- Is quality measured on a stratified sample every run?
-- Are prompt and model versions stored with the results?
-- Does an expired batch resume only the unfinished requests?
-- Is there a per-run cost cap and an alert?
+- Is the workload genuinely asynchronous (`24h` tolerance)?
+- Does every request carry a deterministic `custom_id` (`record_id:schema_version`)?
+- Can every stage re-run twice without duplicating rows or spend?
+- Is the JSON schema closed with `enums`, explicit nulls, and `additionalProperties: false`?
+- Are shared instructions placed *before* per-record descriptions to maximize cache hits?
+- Do you validate business rules and distribution drift—not just JSON syntax?
+- Are prompt and model versions recorded in a batch manifest?
+- Does an expired batch resume only the unfinished `custom_id`s?
 
 ## Worked example
 
-The beauty-category shard submits 50,000 records at 21:00; the 24-hour window expires with 2,200 requests unfinished.
+````worked
+title: Resuming a partially expired 50,000-record batch without double billing
 
-**Input:** manifest `beauty-v3`, 50,000 `custom_id`s, 47,800 completed results, 2,200 IDs in the error file.
-**Output:** 2,200 resubmitted instead of 50,000; the accepted table holds at 47,800 rows with no duplicates.
+### Problem
+The `beauty` category shard submits `50,000` product records at `21:00`. After `24` hours, the Batch API marks the job `expired` with `47,800` records completed and `2,200` unfinished. Resubmitting the entire `50,000`-row shard would pay twice for `47,800` completed items. How do you recover cleanly?
+
+### Given
+Manifest `beauty-v3`, `50,000` submitted `custom_id`s, `47,800` results in `beauty-v3.jsonl`, `2,200` uncompleted IDs.
+
+### Find
+The idempotent set-difference query that retries only unfinished records.
+
+### Step: Subtract completed `custom_id`s from the shard manifest
+Load the completed keys from the output file and subtract them from the original shard ID list:
 
 ```python
 completed = {row["custom_id"] for row in read_results("beauty-v3.jsonl")}
@@ -204,7 +213,15 @@ unfinished = requested - completed
 submit_batch("beauty-v3-retry", [build_request(cid) for cid in sorted(unfinished)])
 ```
 
-Only the unfinished IDs are charged again, because completed requests are billed even when the batch expires.
+### Step: Upsert completed rows safely
+Upsert the `47,800` completed records into the accepted table immediately by `record_id`, then upsert the remaining `2,200` once `beauty-v3-retry` completes.
+
+### Answer
+Only `2,200` unfinished requests are resubmitted and re-billed, while the accepted table stays clean at `50,000` unique rows with zero duplicates.
+
+### Takeaway
+Completed batch items are already billed when a job expires—deterministic `custom_id`s plus set-subtraction make partial failure recovery cheap and exact.
+````
 
 ## Check yourself
 
@@ -241,18 +258,20 @@ Only the unfinished IDs are charged again, because completed requests are billed
 
 ## Glossary
 
-- **Batch API** — an asynchronous endpoint for large request sets, usually cheaper and slower than synchronous calls.
-- **`custom_id`** — a caller-supplied identifier used to join results back to inputs.
-- **Idempotent** — safe to run more than once with the same result.
-- **Dead letter** — a queue for records that failed validation or retries.
-- **Stratified sample** — a review sample drawn proportionally across categories.
-- **Distribution drift** — a change in the mix of output values between runs.
-- **Cache read** — input tokens served from a cached prefix at reduced cost.
-- **Manifest** — the record of what ran, with which versions and inputs.
+- **Batch API** — asynchronous bulk endpoint offering ~50% lower cost and separate rate limits with up to 24-hour turnaround.
+- **`custom_id`** — caller-supplied deterministic key (`record_id:schema_version`) used to match out-of-order results.
+- **Idempotent** — safe to run repeatedly without creating duplicate records or extra charges.
+- **Dead letter** — quarantine table or queue holding items that failed validation or exhausted retries.
+- **Stratified sample** — review subset drawn proportionally across categories so rare groups are represented.
+- **Distribution drift** — unexpected shift in output field mixes or null rates between pipeline runs.
+- **Cache read** — reused static prompt prefix billed at a steep discount compared to fresh input tokens.
+- **Manifest** — run ledger recording batch IDs, input shards, prompt version, and model version.
 
 ## Wrapping up
 
-Batch enrichment is where AI engineering looks most like data engineering: idempotent stages, manifests, dead letters, and a quality sample. Choose batch pricing because nobody is waiting, constrain the output because the schema is your contract, and measure accuracy per field because valid JSON can still be wrong. The pipeline should be boring. Boring is what lets it run every night for a year.
+Batch enrichment is where AI engineering mirrors solid data engineering: idempotent stages, manifests, dead letters, and stratified quality checks. Choose batch pricing when nobody is waiting, enforce closed schemas as your data contract, and verify field accuracy against human labels because valid JSON can still be wrong. A good nightly pipeline should be boring enough to run reliably all year.
+
+Next: apply the design method to an open-ended local workflow—[Case Study: Build Your Own Personal Coding Agent](../tutorials/design-coding-agent.md).
 
 ## Sources
 

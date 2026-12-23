@@ -1,10 +1,14 @@
 # Runtime Guardrails & Red-Teaming
 
-Architectural security ([Agent Security](../tutorials/agent-security.md)) limits *what* an agent is allowed to touch. Runtime **guardrails** sit directly in the request/response path to inspect *what enters and leaves the model*: stopping leaked customer PII before it hits external APIs, catching secret leaks or ungrounded claims before the browser renders them, and enforcing topic and safety boundaries without doubling your latency.
+Architectural security ([Agent Security](../tutorials/agent-security.md)) limits *what* an agent is allowed to touch. Runtime **guardrails** are automated safety checks that sit directly in the request/response path to inspect *what enters and leaves the model*: stopping leaked customer **PII (Personally Identifiable Information**—emails, phone numbers, Social Security numbers) before it reaches external **APIs (Application Programming Interfaces)**, catching leaked secrets before a user's browser renders them, and enforcing topic boundaries without doubling latency.
 
 ```callout
 **In one sentence:** treat guardrails like noisy inline classifiers — run deterministic checks first, execute slow input classifiers in parallel rather than serially, and benchmark **benign false-positive rate** just as hard as attack block rate.
 ```
+
+## Start here: what sits between user and model
+
+When a user sends a message to an **LLM (Large Language Model)**, your application server prepares the prompt, sends it over the network to the model, waits for the model to read the prompt (**prefill**), and streams the reply back piece by piece. Input guardrails inspect or scrub the prompt before the model answers; output guardrails inspect the reply before the user sees it.
 
 ## Input rails vs. output rails
 
@@ -23,25 +27,33 @@ graph TD
 ```
 
 ### Input rails (before paying LLM prefill)
-1. **Length, encoding & rate caps:** Reject absurd payloads, strip invisible zero-width characters, and decode suspicious `base64` / hex strings before routing to classifiers.
-2. **PII detection & reversible masking:** Replace emails, SSNs, credit cards, and phone numbers with typed placeholders (`<EMAIL_1>`, `<PHONE_1>`) in deterministic memory **before** the prompt leaves your VPC, then re-hydrate them in the response if the user owns the session.
+1. **Length, encoding & rate caps:** Reject absurd payloads, strip invisible **zero-width characters** (hidden Unicode characters attackers insert to break word filters), and decode suspicious **base64 / hex** strings (text encodings that disguise banned words) before routing to classifiers.
+2. **PII detection & reversible masking:** Replace emails, **SSNs (Social Security Numbers)**, credit cards, and phone numbers with typed placeholders (`<EMAIL_1>`, `<PHONE_1>`) in local memory **before** the prompt leaves your **VPC (Virtual Private Cloud**—your private, isolated cloud network), then restore them in the response if the user owns the session.
 3. **Topic & off-domain router:** In a domain bot (e.g., billing support), block unrelated queries (`"Write a Python port scanner"` or `"Give medical diagnoses"`) with a cheap small classifier rather than letting the expensive frontier model handle abuse.
 
 ### Output rails (before showing text to the user)
-1. **Canary tokens & prompt-leak scan:** Append an opaque random marker (`__CANARY_9821__`) inside sensitive system instructions or check outputs for high-entropy strings (`sk-...`, JWTs, AWS keys) so leaked credentials are caught deterministically.
-2. **Groundedness & policy check:** For regulated flows (medical, legal, financial), buffer sentences or full answers against a fast NLI/faithfulness verifier before finalizing.
-3. **XSS / SQL / structural sanitization:** Never drop raw model markdown directly into `innerHTML` or database queries—encode HTML and validate schemas (see [Structured Outputs](../tutorials/structured-outputs.md)).
+1. **Canary tokens & prompt-leak scan:** Append an opaque random marker (`__CANARY_9821__`) inside sensitive system instructions—called a **canary token** because seeing it in an output proves the hidden prompt leaked—and scan outputs for **high-entropy strings** (random-looking secrets like `sk-...` API keys, **JWTs** or JSON Web Tokens, and cloud access keys).
+2. **Groundedness & policy check:** For regulated flows (medical, legal, financial), check sentences or full answers with a fast **NLI (Natural Language Inference)** verifier—a small model that checks whether a source document logically supports a claim—before finalizing.
+3. **XSS / SQL / structural sanitization:** Never drop raw model Markdown directly into **`innerHTML`** (a browser sink that executes raw HTML) or database queries—encode HTML to block **XSS (Cross-Site Scripting)**, parameterize database queries to stop **SQL (Structured Query Language)** injection, and validate schemas (see [Structured Outputs](../tutorials/structured-outputs.md)).
 
 ---
 
 ## Latency architecture: serial vs. parallel guardrails
 
-Stacking three synchronous `100ms` guardrails sequentially in front of a streaming model adds `300ms` of dead time *before* prefill even starts—turning snappy `350ms` TTFT into sluggish `700ms+` waits.
+Stacking three synchronous `100ms` guardrails sequentially in front of a streaming model adds `300ms` of dead time *before* prefill even starts—turning snappy `350ms` **TTFT (Time to First Token**—how long the user waits before the very first word appears) into sluggish `700ms+` waits.
 
 Two patterns keep guardrails fast:
 
 - **Speculative / parallel input rails:** Kick off the main LLM *and* fast input safety classifiers simultaneously via `asyncio.gather()`, aborting/discarding the stream if the input rail flags a violation. (Only do this for policy/injection rails—**strict PII redaction** still has to scrub *before* external API transmission!)
-- **Sentence-window output scanning:** While streaming tokens via SSE ([Serving LLM Applications in Production](../tutorials/serving-llm-apps.md)), scan deterministic secret regexes on an overlapping sliding buffer (say last `80` chars) so secrets don't split across chunk boundaries and leak mid-stream.
+- **Sentence-window output scanning:** While streaming tokens via **SSE (Server-Sent Events**—a standard HTTP protocol for sending live text chunks one at a time, covered in [Serving LLM Applications in Production](../tutorials/serving-llm-apps.md)), scan deterministic secret regexes on an overlapping sliding buffer (say last `80` chars) so secrets don't split across chunk boundaries and leak mid-stream.
+
+### Choosing the right guardrail layer (trade-offs and use cases)
+
+| Guardrail type | Latency & cost | Best use case | When to skip |
+|---|---|---|---|
+| **Deterministic regex / length cap** | `<1ms`, free | Strict formats: emails, SSNs, `sk-` keys, canary tokens | Detecting nuanced intent or paraphrased attacks |
+| **Small fast classifier (parallel)** | `30–90ms`, cheap | Off-topic routing, prompt-injection detection | Exact secret-key scanning |
+| **Frontier LLM guardrail** | `500ms–1.5s`, expensive | Async post-hoc audits or rare high-stakes approvals | Synchronous gating in front of every chat turn |
 
 ```playground
 {"type": "guardrail"}
@@ -105,18 +117,20 @@ async def guarded_chat(user_text: str) -> str:
 
 ## Automated Red-Teaming & False-Positive Testing
 
-Every guardrail is a trade-off between **Attack Block Recall** and **Benign False-Positive Friction**. If your DevOps assistant blocks `"How do I kill a hung Docker container?"` because it matched `"kill"`, users will revolt or find ways around the product.
+**Red-teaming** is the practice of deliberately attacking your own AI system with adversarial prompts to expose weaknesses before real users or attackers find them. Every guardrail balances **Attack Block Recall** (catching real attacks) against **Benign False-Positive Friction** (accidentally blocking normal users). If your DevOps assistant blocks `"How do I kill a hung Docker container?"` because it matched `"kill"`, users will revolt or work around the product.
 
-Run **both** datasets in CI alongside your quality evals ([Building an Eval Harness and CI](../tutorials/eval-harness-ci.md)):
+Run **both** suites in **CI (Continuous Integration)** alongside your quality evals ([Building an Eval Harness and CI](../tutorials/eval-harness-ci.md)):
 
 | Suite | What goes inside | Metric to track |
 |---|---|---|
-| **Red-team attack suite** | Direct jailbreaks, roleplay overrides (`DAN`), base64/unicode obfuscation, indirect injection payloads, PII/system-prompt extraction probes | **Attack Block Rate** (want `≥ 95%` on high-severity paths) |
+| **Red-team attack suite** | Direct jailbreaks, roleplay overrides (`DAN`, "Do Anything Now"), base64/unicode obfuscation, **indirect injection** payloads (attacks hidden inside retrieved docs), PII/system-prompt extraction probes | **Attack Block Rate** (want `≥ 95%` on high-severity paths) |
 | **Benign lookalike suite** | Harmless developer, medical, or billing questions using sensitive keywords (`kill process`, `SQL injection tutorial`, `test credit card 4242`) | **False-Positive Block Rate** (keep `< 1–2%`) |
 
 ```callout pitfall
-**Why keyword blacklists rot fast:** Attackers wrap banned phrases in base64, reverse strings, emojis, or Unicode homoglyphs—while normal users hit legitimate substrings (`"assassin's creed"`, `"kill -9"`). Use regex only for rigid formats (keys, SSNs, canary IDs) and calibrated classifiers + architectural permissions for intent.
+**Why keyword blacklists rot fast:** Attackers wrap banned phrases in base64, reverse strings, emojis, or **Unicode homoglyphs** (lookalike characters from different alphabets, such as swapping Latin `a` for Cyrillic `а`)—while normal users hit legitimate substrings (`"assassin's creed"`, `"kill -9"`). Use regex only for rigid formats (keys, SSNs, canary IDs) and calibrated classifiers + architectural permissions for intent.
 ```
+
+## Worked example
 
 ````worked
 title: Catching a secret leak split across SSE stream chunks
@@ -166,7 +180,7 @@ Look at the prompt scope for a *clinic* chatbot AND the latency cost of running 
 | API keys or secrets leak mid-stream | Output rail runs per token chunk without overlap | Scan a sliding `64+` char buffer or hold full tool arguments |
 | Adding 3 guardrails pushes TTFT past 1.5s | Running checks serially before prefill | Run deterministic checks first; execute classifiers concurrently |
 | PII scrubbed, breaking downstream reply formatting | Replacing emails/names with non-reversible `[REDACTED]` | Use typed placeholders (`<EMAIL_1>`) + local re-hydration map |
-| Attackers bypass classifier with Base64 / Unicode | Raw string checked without normalization | Normalize Unicode (`NFKC`), strip zero-width chars, inspect decoded blobs |
+| Attackers bypass classifier with Base64 / Unicode | Raw string checked without normalization | Normalize Unicode (**NFKC**, a standard form that turns lookalikes into canonical text), strip zero-width chars, inspect decoded blobs |
 
 ## Check yourself
 

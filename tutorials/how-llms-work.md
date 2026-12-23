@@ -1,17 +1,20 @@
 # How LLMs Actually Work
 
-Chatbots feel like they understand you. They don't — not the way you or I understand a conversation. An LLM (large language model) is a very large neural network that has learned one statistical task extremely well: *predict the next token*. Everything impressive — and everything misleading — about these models follows from that single fact. This tutorial connects the pieces you've already studied — Transformers, neural networks, training — into a complete mental model of what happens when you send a prompt and get an answer.
+Chatbots feel like they understand you. They don't — not the way you or I understand a conversation. An **LLM (Large Language Model)** is a very large neural network that has learned one statistical task extremely well: *predict the next **token*** (the next word or subword text piece). Everything impressive — and everything misleading — about these models follows from that single fact.
 
-If you've done the Transformers tutorial, you know the architecture. Here's what it *does*.
+This tutorial connects Transformers, neural networks, and training into a complete mental model of what happens when you send a prompt and get an answer.
 
-## Prerequisites
+## Before we start
 
-- The Transformers tutorial (architecture) and Neural Networks tutorial (training)
-- No code required — this is a concepts page
+No code is required here — this is a concepts page. Two foundational ideas from earlier tutorials are all you need:
+- **Neural networks learn by adjusting weights:** a model stores patterns inside millions or billions of tunable numbers (**weights**) adjusted during training.
+- **Transformers relate tokens via attention:** a Transformer processes a sequence of text pieces in parallel and uses **attention** to figure out which earlier tokens matter for predicting the next one.
+
+Everything else — tokenization, logits, training phases, and sampling — is explained step by step below.
 
 ## Tokenization: the model doesn't read words
 
-The first thing to internalize: the model doesn't see characters or whole words. It sees **tokens** — pieces of text of varying length, produced by a tokenizer.
+The first thing to internalize: the model doesn't see characters or whole words. It sees **tokens** — pieces of text of varying length, produced by a **tokenizer** (the splitter that converts text into integer IDs and back).
 
 ```text
 "DocNest is a study place for AI enthusiasts"
@@ -20,7 +23,7 @@ The first thing to internalize: the model doesn't see characters or whole words.
 
 "DocNest" is rare, so it splits into two common pieces. Common words often stay whole. Each token maps to a number, and that number becomes the input to the network. Two consequences follow:
 
-- **The context window is measured in tokens**, not words. "DocNest" costing 2 tokens is why long, exotic vocabulary eats your context budget faster than plain prose.
+- **The context window is measured in tokens**, not words. The **context window** is the maximum number of tokens the model can hold in view at once — so "DocNest" costing 2 tokens means rare vocabulary eats your budget faster than plain prose.
 - **Rare words are split into pieces the model knows well.** This is why the model can write about topics never spelled out in its training data — it's assembling known fragments.
 
 ## The core operation: predict the next token
@@ -37,16 +40,16 @@ output:   " Paris"     (probability 0.62)
 
 ```mermaid
 graph TD
-    P[/Prompt/] --> TK(Tokenize)
-    TK --> E(Embed)
-    E --> L((Transformer<br/>Layers))
-    L --> G(Logits)
-    G --> S(Sample)
-    S --> N[/Next<br/>Token/]
-    N -.->|append| TK
+    P[/"Prompt"/] --> TK("Tokenize")
+    TK --> E("Embed")
+    E --> L(("Transformer<br/>Layers"))
+    L --> G("Logits")
+    G --> S("Sample")
+    S --> N[/"Next<br/>Token"/]
+    N -.->|"append"| TK
 ```
 
-It assigns a probability to every possible next token, and picks one. That's a **probability distribution over the vocabulary** — typically 50,000–100,000 tokens. The entire model is a machine for turning a string of tokens into "what's the most likely token to come next?"
+Each token ID is first looked up in an **embedding** table (turning the ID into a vector of numbers), passed through Transformer layers, and turned into **logits** (raw, unnormalized scores for every token in the vocabulary — typically 50,000–100,000 options). Softmax turns those logits into a **probability distribution**, and the sampler picks one token.
 
 Everything else is built on this loop:
 
@@ -55,10 +58,10 @@ Everything else is built on this loop:
 
 ## Why it sounds so smart: training on the internet
 
-A model with random weights would predict garbage. LLMs learn the next-token distribution by training on an enormous corpus — a large fraction of the public internet. The training loop is the one you saw in the Neural Networks tutorial, at epic scale:
+A model with random weights would predict garbage. LLMs learn the next-token distribution by training on an enormous **corpus** (a massive collection of text from books, code, and the public web). The training loop is the same gradient-descent loop from Neural Networks, run at epic scale in two stages:
 
 - **Pretraining** — predict the next token over trillions of tokens, adjusting weights to improve the prediction. This is where the model's vast "knowledge" is stored — not in a database, but *in the weights*.
-- **Post-training** — after pretraining, the model is further tuned (with carefully curated data and human or AI feedback) to be helpful, honest, and safe — which is why it answers questions rather than just completing text statistically.
+- **Post-training** — after pretraining, the model is tuned further on curated Q&A examples and human or AI feedback so it becomes helpful, honest, and safe instead of just auto-completing web pages.
 
 That second step is why the model *behaves* like an assistant. But underneath, it never stopped being a next-token predictor.
 
@@ -67,7 +70,7 @@ That second step is why the model *behaves* like an assistant. But underneath, i
 Understanding "it's a next-token predictor" explains every famous failure mode:
 
 - **Hallucination.** The model isn't retrieving a fact from a database — it's generating the *most statistically plausible* continuation. If a plausible-sounding claim is common in its training data, or if the pattern fits, it will produce it with total confidence. It has no internal "check the facts" step.
-- **No real knowledge of your world.** Its knowledge froze at the end of pretraining. New products, recent events, your internal documents — none of it exists in the weights. This is exactly why RAG exists (the RAG tutorial: retrieve the facts and hand them to the model, rather than expecting it to know them).
+- **No real knowledge of your world.** Its knowledge froze at the end of pretraining. New products, recent events, and your internal documents do not exist in the weights — which is why **RAG (Retrieval-Augmented Generation)** exists: look up the real facts first and paste them into the prompt instead of expecting the model to remember them.
 - **Length and repetition.** Because it commits token by token, a wrong early decision compounds — the model can go down a confident, wrong path and never correct itself.
 
 None of this makes LLMs less useful. It just means the correct mental model is: *an extremely capable text-pattern engine, not a truth engine.* You verify its facts, and you give it the data it needs — the way every reliable LLM application does.
@@ -80,7 +83,15 @@ Prediction returns a probability distribution. How do you pick a token from it? 
 - **Temperature** — divide the logits by a temperature before taking probabilities. Low temperature (≈0) sharpens the distribution → predictable, near-greedy. High temperature flattens it → varied, creative, occasionally nonsense.
 - **Top-p (nucleus)** — pick randomly, but only among the smallest set of tokens whose combined probability exceeds `p`. A practical randomness dial.
 
-This is why setting `temperature=0` during evaluation matters (from the Evaluation tutorial) — it makes the randomness collapse and results comparable.
+This is why setting `temperature=0` during **evals** (automated model evaluations) matters — it removes randomness so test runs can be compared fairly.
+
+## Trade-offs: when to use an LLM vs. plain code
+
+| Task | Use an LLM when | Skip an LLM when |
+|---|---|---|
+| **Language & synthesis** | Summarizing tickets, drafting replies, extracting fields from messy prose | Exact deterministic templates or fixed string formatting suffice |
+| **Facts & arithmetic** | Combined with **RAG** or calculator/database tools that supply real values | You need guaranteed exact math or private live facts from memory alone |
+| **Routing & classification** | Categories depend on nuance and phrasing | Simple keyword, regex, or classical ML rules already solve it at 100× lower cost |
 
 ## The map of everything you've learned
 
@@ -167,4 +178,6 @@ Nothing in that loop checks a database; "42" is just the most probable-looking c
 
 ## Wrapping up
 
-Everything an LLM does reduces to one loop: tokenize, predict the next token, sample, append, repeat. The knowledge is in the weights, the behavior comes from training, and the failures come from being a pattern engine asked to behave like a fact engine. Carry that model forward and the entire rest of the curriculum — prompting, RAG, agents, evaluation — becomes engineering around a next-token predictor. A good next step: dive into BPE merges, KV cache VRAM math, and interactive sampling in [Under the Hood of LLM Inference](../tutorials/llm-inference-internals.md), or tackle confabulation defenses in [Hallucinations & Reliability](../tutorials/hallucinations-and-reliability.md).
+Everything an LLM does reduces to one loop: tokenize, predict the next token, sample, append, repeat. The knowledge is in the weights, the behavior comes from training, and the failures come from being a pattern engine asked to behave like a fact engine. Carry that model forward and the entire rest of the curriculum — prompting, RAG, agents, evaluation — becomes engineering around a next-token predictor.
+
+A good next step: explore **Byte-Pair Encoding (BPE)** merges and **Key-Value (KV) cache** GPU memory (**VRAM**) math in [Under the Hood of LLM Inference](../tutorials/llm-inference-internals.md), or tackle confabulation defenses in [Hallucinations & Reliability](../tutorials/hallucinations-and-reliability.md).

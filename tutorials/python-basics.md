@@ -1,6 +1,6 @@
 # Python Basics for AI Work
 
-Most beginner Python material teaches you to print a triangle. AI code asks for something narrower: build a list of message dicts, call an HTTP endpoint, handle a failure, parse JSON, and keep an API key out of git. This page covers exactly that slice of Python, in the order you meet it.
+Most beginner Python material teaches you to print a triangle. Artificial intelligence (AI) code asks for something narrower: build a list of message dictionaries, call a web endpoint over **HTTP** (Hypertext Transfer Protocol, the web's request-and-reply protocol), handle a failure, parse **JSON** (JavaScript Object Notation, a plain-text format for structured data), and keep an **API** (Application Programming Interface — a way for programs to talk to a service) key out of **git** (version-control software for tracking code). This page covers exactly that slice of Python, in the order you meet it.
 
 If you have never written Python, start here. If you have written a little, use it as a gap check. [Python Fundamentals for Building with LLMs](../tutorials/python.md) picks up where this leaves off with type hints, `TypedDict`, decorators, and async.
 
@@ -8,11 +8,13 @@ If you have never written Python, start here. If you have written a little, use 
 **In one sentence:** the Python basics that matter for AI are values and collections, functions and classes, and the three edges where your code meets the world — errors, files, and HTTP.
 ```
 
-## Prerequisites
+## Before we start
 
-- Python 3.10 or newer installed (`python3 --version` to check)
-- A terminal and a text editor
-- No prior Python required
+You do not need any prior programming experience to read this page. A **script** is just a plain text file containing Python instructions, a **terminal** is the command-line window where you run that file, and a **variable** is a named label pointing to a piece of data.
+
+Before running the code snippets, make sure you have:
+- Python 3.10 or newer installed (`python3 --version` in your terminal to check)
+- A text editor (such as VS Code) and a terminal window
 
 ## Values, types, and truthiness
 
@@ -20,15 +22,15 @@ Python is dynamically typed: a variable is just a name bound to a value, and the
 
 | Type | Example | Typical AI use |
 |---|---|---|
-| `int` | `42` | token counts, dimensions |
+| `int` | `42` | **token** (text chunk) counts, vector dimensions |
 | `float` | `0.0035` | prices, probabilities, temperatures |
-| `str` | `"hello"` | prompts, model names, API keys |
+| `str` | `"hello"` | **prompts** (input text), model names, API keys |
 | `bool` | `True` | feature flags, `should_answer` |
 | `None` | `None` | "no value yet" — often `email = None` |
-| `list` | `["a", "b"]` | messages, batches, chunks |
+| `list` | `["a", "b"]` | ordered messages, batches, chunks |
 | `tuple` | `(3, 1)` | fixed shapes, coordinates |
-| `dict` | `{"role": "user"}` | API payloads, config, state |
-| `set` | `{"rag", "eval"}` | deduplication, membership tests |
+| `dict` | `{"role": "user"}` | API payloads (request/response data), config, state |
+| `set` | `{"rag", "eval"}` | deduplication, fast membership checks |
 
 ```python
 name = "Aisha"
@@ -129,7 +131,7 @@ def add_tag_safe(tag, tags=None):
 
 Never use a mutable value as a default argument. Use `None` and create the container inside the function.
 
-The `*args` / `**kwargs` syntax (`def f(*args, **kwargs)`) collects extra positional or keyword arguments. It shows up constantly in decorators and SDK wrappers; the next tutorial covers it in detail.
+The `*args` / `**kwargs` syntax (`def f(*args, **kwargs)`) collects extra positional or keyword arguments. It shows up constantly in **decorators** (wrappers around functions) and **SDK** (Software Development Kit — a ready-made code library for calling a service) wrappers; the next tutorial covers it in detail.
 
 ## Collections: a chat is a list of dicts
 
@@ -146,7 +148,16 @@ last = conversation[-1]["content"]      # index from the end, then key lookup
 safe = conversation[-1].get("name", "") # .get avoids a KeyError
 ```
 
-Lists preserve order, which is why messages are a list: the model reads them in sequence. Dicts are how one message carries named fields. Everything here is JSON-serializable, which is exactly why it can be sent over HTTP. The next tutorial goes deep on dicts and `TypedDict`; for now, the rule is: **list for order, dict for named fields.**
+Lists preserve order, which is why messages are a list: the model reads them in sequence. Dicts are how one message carries named fields. Everything here is **JSON-serializable** (meaning Python can cleanly convert it into JSON text and back), which is exactly why it can be sent over HTTP. The next tutorial goes deep on dicts and `TypedDict`; for now, the rule is: **list for order, dict for named fields.**
+
+### Choosing the right collection (trade-offs)
+
+| Collection | Ordered? | Mutable? | Use when | Skip when |
+|---|---|---|---|---|
+| `list` | Yes | Yes | You need an ordered sequence that grows (messages, chunks) | You need fast lookup by unique name or ID |
+| `tuple` | Yes | No | Values belong together and should never change (e.g., `(rows, cols)`) | You need to append or remove items later |
+| `dict` | Key order | Yes | Data has named fields (`role`, `content`) or key-to-value lookup | You only need a flat sequence without labels |
+| `set` | No | Yes | You want unique items and fast `"is x in here?"` checks | Order or duplicate counts matter |
 
 ## Classes: why SDKs look like `client.chat(...)`
 
@@ -199,13 +210,13 @@ def extract_text(payload: dict) -> str:
         raise ModelError("unexpected response shape") from exc
 ```
 
-- `try` runs the risky code; `except` catches specific exceptions.
+- `try` runs the risky code; `except` catches specific **exceptions** (Python's error objects, such as `KeyError` when a dictionary key is missing or `IndexError` when a list index is out of range).
 - `else` runs only if no exception occurred; `finally` always runs (good for cleanup).
 - `raise ... from exc` preserves the original cause, which makes debugging far easier.
-- Never use a bare `except:` — it hides bugs and swallows `KeyboardInterrupt`.
-- Catch the narrowest exception you can. `KeyError` and `IndexError` above are precise; `Exception` is a last resort.
+- Never use a bare `except:` — it hides bugs and even swallows `KeyboardInterrupt` (the signal sent when you press Ctrl+C to stop a script).
+- Catch the narrowest exception you can. `KeyError` and `IndexError` above are precise; catching broad `Exception` is a last resort.
 
-Retries belong at the call site, not inside every helper. A simple loop with exponential backoff is enough:
+Retries belong at the call site, not inside every helper. A simple loop with **exponential backoff** (doubling the wait time between failed attempts — 1s, 2s, 4s — so you do not hammer an overloaded server) is enough:
 
 ```python
 import time
@@ -245,7 +256,9 @@ if not api_key:
 
 ## Calling an API
 
-An SDK is a convenience wrapper around HTTP. Knowing the raw shape means you can debug what the SDK is doing, and you can call any provider that speaks the same pattern. Install the client once with `pip install requests`.
+An SDK is a convenience wrapper around HTTP. Knowing the raw shape means you can debug what the SDK is doing, and you can call any provider that speaks the same pattern. Install the HTTP client library once with **`pip`** (Python's package installer): `pip install requests`.
+
+**When to use raw `requests` vs. an official SDK:** use raw `requests` when learning, debugging exact payloads, or calling a lightweight endpoint with zero extra dependencies; use a provider's SDK in production when you want automatic retries, typed response objects, and built-in streaming helpers.
 
 ```python
 import requests
@@ -274,21 +287,21 @@ Status codes matter: `2xx` means success, `4xx` means your request was wrong (ba
 
 ```mermaid
 graph TD
-    S[/Script/] --> C(Load<br/>config)
-    C --> R(Build<br/>request)
-    R --> API((Model<br/>API))
-    API --> K(Check<br/>status)
-    K -->|2xx| J(Parse<br/>JSON)
-    K -.->|429| W(Wait,<br/>retry)
+    S[/"Script"/] --> C("Load<br/>config")
+    C --> R("Build<br/>request")
+    R --> API(("Model<br/>API"))
+    API --> K("Check<br/>status")
+    K -->|"2xx"| J("Parse<br/>JSON")
+    K -.->|"429"| W("Wait,<br/>retry")
     W -.-> R
-    J --> A[/Answer/]
+    J --> A[/"Answer"/]
 ```
 
-This is the loop behind every chatbot. The tutorials on RAG, function calling, and agents all assume you can make this call and read the response.
+This is the loop behind every chatbot. The tutorials on **RAG** (Retrieval-Augmented Generation — fetching external facts and adding them to a prompt), function calling, and agents all assume you can make this call and read the response.
 
 ## Modules, environments, and the `__main__` guard
 
-As code grows, split it into modules and isolate its dependencies.
+As code grows, split it into **modules** (separate `.py` files you can reuse) and isolate its dependencies.
 
 ```python
 # app.py

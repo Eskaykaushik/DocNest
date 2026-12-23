@@ -1,25 +1,28 @@
 # Python Fundamentals for Building with LLMs
 
-You don't need to be a Python expert to use LangChain or LangGraph, but a handful of Python concepts show up constantly in that code — type hints, decorators, dictionaries, and async functions being the big ones. This tutorial covers exactly those, in the context of why they matter for AI tooling specifically, rather than as an abstract "intro to Python."
+You don't need to be a Python expert to use **LangChain** or **LangGraph** (popular frameworks for building applications with **LLMs**, or Large Language Models — AI systems trained to read and generate text). However, a handful of Python concepts show up constantly in that code: type hints, decorators, dictionaries, and async functions. This tutorial covers those exact tools in the context of why they matter for AI tooling, rather than as an abstract language tour.
 
-If you've written basic Python before (variables, `if` statements, `for` loops, functions) but haven't used the concepts below, this tutorial fills that gap. If you want a refresher on the language itself first, [Python Basics for AI Work](../tutorials/python-basics.md) covers types, functions, classes, errors, files, and a first API call.
+If you've written basic Python before, this tutorial fills the gap between beginner scripts and real LLM frameworks. If you've never touched Python, read [Python Basics for AI Work](../tutorials/python-basics.md) alongside this page.
 
-## Prerequisites
+## Before we start
 
-- Python 3.10 or newer installed (`python --version` to check)
-- Basic familiarity with variables, functions, and loops — or the [Python Basics for AI Work](../tutorials/python-basics.md) tutorial
-- No prior experience with type hints, decorators, or async needed — we build them from scratch here
+Everything below builds on three basic Python ideas:
+- **Variables and types:** named boxes holding values like strings (`"hello"`), integers (`42`), or lists (`["a", "b"]`).
+- **Functions:** reusable blocks defined with `def name(arg):` that take inputs and `return` an output.
+- **Dictionaries (`dict`):** key-value lookup tables written with curly braces, such as `{"role": "user"}`.
+
+To try the examples locally, you only need Python 3.10 or newer (`python3 --version` to check). No prior experience with type hints, decorators, or async is needed — we build each one from scratch here.
 
 ## Part 1: Type hints
 
-Type hints are optional annotations that describe what type a variable, argument, or return value is expected to be. Python doesn't strictly enforce them at runtime — but tools like LangChain read them to understand your code, which is exactly why they matter here.
+Type hints are optional annotations that describe what type a variable, argument, or return value is expected to be. Python doesn't enforce them at **runtime** (while the program is actually executing) — but tools like LangChain read them to understand your code, which is exactly why they matter here.
 
 ```python
 def greet(name: str) -> str:
     return f"Hello, {name}!"
 ```
 
-Reading this signature: `name: str` says the `name` argument should be a string. `-> str` says the function returns a string. Without running the function, anyone reading this (a human, or in LangChain's case, an LLM inspecting your tool) immediately knows what to pass in and what to expect back.
+Reading this **signature** (the function's name, inputs, and return type): `name: str` says the `name` argument should be a string, and `-> str` says the function returns a string. Without running the function, anyone reading this — a human, or in LangChain's case, an LLM inspecting your tool — immediately knows what to pass in and what to expect back.
 
 Common type hints you'll see constantly:
 
@@ -38,11 +41,11 @@ def maybe_find(name: str) -> str | None:
     return None
 ```
 
-**Why this matters for LangChain specifically:** when you write a `@tool`-decorated function, LangChain inspects its type hints to tell the LLM what shape of input it expects. If you write `product_name: str`, the model knows to send a string. If you wrote no hint at all, LangChain has to guess — which leads to unreliable tool calls. Precise type hints are one of the highest-leverage things you can do to make an agent behave predictably.
+**Why this matters for LangChain specifically:** when you write a `@tool`-decorated function, LangChain inspects its type hints to tell the LLM what shape of input it expects. If you write `product_name: str`, the model knows to send a string to this **agent** (a program where an LLM decides which tools to call in a loop). If you write no hint at all, LangChain has to guess — which leads to unreliable tool calls. Precise type hints are one of the highest-leverage things you can do to make an agent behave predictably.
 
 ## Part 2: Dictionaries, deeply
 
-Dictionaries (`dict`) store key-value pairs, and they are *everywhere* in LLM application code — API responses, tool outputs, and state objects (like the `SupportState` you'll build later with LangGraph) are all dictionaries or dictionary-like structures.
+Dictionaries (`dict`) store key-value pairs, and they are *everywhere* in LLM application code. **API** (Application Programming Interface — a network doorway for talking to a model) responses, tool outputs, and workflow state objects (like the `SupportState` you'll build later with LangGraph) are all dictionaries or dictionary-like structures.
 
 ```python
 user = {"name": "Alice", "age": 30}
@@ -65,7 +68,7 @@ user.update(updates)                  # merge another dict's keys in
 merged = {**user, **updates}          # create a new merged dict without changing the originals
 ```
 
-That last pattern — `{**dict1, **dict2}` — is called dictionary unpacking, and it's exactly what LangGraph uses conceptually when merging a node's returned dict back into the overall state: newer values overwrite older ones for matching keys, everything else is preserved.
+That last pattern — `{**dict1, **dict2}` — is called dictionary unpacking, and it's exactly what LangGraph uses conceptually when merging a **node's** (one step or function in a workflow graph) returned dict back into the overall state: newer values overwrite older ones for matching keys, and everything else is preserved.
 
 ## Part 3: `TypedDict`
 
@@ -118,7 +121,22 @@ What's happening: `@timed` above `slow_add` is exactly equivalent to writing `sl
 
 ## Part 5: Async functions (why they show up in AI code)
 
-LLM API calls are slow relative to normal code — they can take several seconds. If your program calls three different LLMs one after another *synchronously*, you wait for each one to finish before starting the next, even though they don't depend on each other. Async code lets you start all three at once and wait for whichever finishes, without blocking.
+LLM API calls are slow relative to normal code — they can take several seconds over the network. If your program calls three different LLMs one after another **synchronously** (waiting for each call to finish before starting the next), you sit idle for ~6 seconds even when the three calls don't depend on each other. **Async** (asynchronous) code lets you start all three at once and wait without **blocking** (freezing the rest of the program while waiting).
+
+```mermaid
+flowchart LR
+    subgraph SEQ["Sequential (sync): ~6 seconds"]
+        S1["Call 1 (2s)"] --> S2["Call 2 (2s)"] --> S3["Call 3 (2s)"]
+    end
+    subgraph CON["Concurrent (asyncio.gather): ~2 seconds"]
+        G["asyncio.gather()"] --> C1["Call 1 (2s)"]
+        G --> C2["Call 2 (2s)"]
+        G --> C3["Call 3 (2s)"]
+        C1 --> J["All ready"]
+        C2 --> J
+        C3 --> J
+    end
+```
 
 ```python
 import asyncio
@@ -149,7 +167,16 @@ Key vocabulary:
 - **`await`** pauses execution at that line until the awaited call finishes, *without blocking the rest of the program* — other async work can proceed while it waits.
 - **`asyncio.gather(...)`** runs multiple coroutines concurrently and waits for all of them to finish, which is why the second block above is roughly 3x faster than the first.
 
-You don't need async for a simple learning script. But once you're building something like a server (recall the `/ask` endpoint from the LangChain tutorial) handling multiple users' requests at once, async becomes important — it's what allows one slow LLM call from one user to not freeze the entire server for everyone else.
+You don't need async for a simple learning script. But once you're building something like a web server (recall the `/ask` endpoint from the LangChain tutorial) handling multiple users' requests at once, async becomes important — it's what allows one slow LLM call from one user to not freeze the entire server for everyone else.
+
+## Trade-offs: when to use vs. skip these patterns
+
+| Pattern | Use when | Skip or keep simple when |
+|---|---|---|
+| `TypedDict` vs. plain `dict` | Passing shared state across multiple functions or LangGraph nodes | Writing a quick 10-line one-off script |
+| Custom `@decorator` | Adding cross-cutting behavior (timing, logging, retries) to many functions | Wrapping only one call — a plain helper function is clearer |
+| `async` / `await` | Making multiple independent LLM/network calls or serving concurrent users | Running a sequential notebook or CPU-bound math (async doesn't speed up pure math) |
+| Type hints everywhere | Defining agent `@tool` inputs, team codebases, and public APIs | Prototyping tiny throwaway snippets (still add hints before turning into a tool!) |
 
 ## Common pitfalls
 
@@ -163,7 +190,7 @@ You don't need async for a simple learning script. But once you're building some
 
 ## Worked example
 
-Mina is wiring a `lookup_user` tool for an agent; the CRM sometimes omits the optional `email` field.
+Mina is wiring a `lookup_user` tool for an agent; the **CRM** (Customer Relationship Management) database sometimes omits the optional `email` field.
 
 **Input:** `{"name": "Aisha", "age": 31}` — no `email` key.
 **Output:** `{'name': 'Aisha', 'age': 31, 'email': 'not provided'}` — no `KeyError`, and the hint still describes the shape.
@@ -190,7 +217,7 @@ The annotation tells the agent what to send; `.get()` keeps a missing field from
 {
   "questions": [
     {
-      "q": "When reading an optional field from an LLM JSON dictionary `data`, what happens if you write `data['email']` instead of `data.get('email')` when `'email'` is missing?",
+      "q": "When reading an optional field from an LLM JSON (JavaScript Object Notation) dictionary `data`, what happens if you write `data['email']` instead of `data.get('email')` when `'email'` is missing?",
       "options": ["Returns `None`", "Returns `\"\"`", "Raises a `KeyError`", "Creates the key automatically"],
       "answer": 2,
       "why": "Square-bracket lookup raises `KeyError` on missing keys; `.get('email', default)` safely falls back to `None` or your default value."

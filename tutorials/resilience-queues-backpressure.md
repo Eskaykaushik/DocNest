@@ -1,87 +1,98 @@
 # Resilience, Rate Limiting, Queues & Backpressure
 
-An AI backend sits in front of fragile, expensive, slow dependencies: external LLM providers with strict RPM/TPM caps, internal GPU pools with finite VRAM, and external SaaS tools that time out or return `503`. Without queues, backpressure, rate limits, and circuit breakers, a single traffic burst or provider slowdown cascades into exhausted workers, retry storms, and blown budgets.
+An AI backend sits in front of fragile, expensive, slow dependencies: external model providers with strict **RPM (Requests Per Minute)** and **TPM (Tokens Per Minute)** caps, internal GPU pools with finite **VRAM (Video RAM—GPU memory)**, and external **SaaS (Software as a Service)** APIs that time out or return HTTP `503` (*Service Unavailable*).
 
-This tutorial connects the token-bucket and retry basics in [Serving LLM Applications](../tutorials/serving-llm-apps.md) to asynchronous messaging and resilience engineering.
+Without queues, backpressure, rate limits, and circuit breakers, a single traffic burst or provider slowdown cascades into exhausted workers, retry storms, and blown budgets. This tutorial connects the rate-limiting basics in [Serving LLM Applications](../tutorials/serving-llm-apps.md) to asynchronous messaging and resilience engineering.
 
 ```callout
 **In one sentence:** decouple slow work with queues, enforce backpressure before queues overflow, smooth traffic with token-aware rate limits, and isolate failing dependencies with jittered retries and circuit breakers.
 ```
 
+## Fundamentals: why AI dependencies fail in cascades
+
+In normal web apps, a failed database query finishes in milliseconds. In AI apps, a single slow call holds a worker open for `10–30` seconds—and if `100` callers blindly retry at once while an upstream provider is struggling, they amplify traffic `5×` and turn a 10-second hiccup into a full outage (**retry storm**).
+
+Resilient AI backends prevent cascades with four complementary ideas:
+
+- **Queues:** Buffers that hold background tasks safely in line so worker servers pull work only as fast as they have capacity.
+- **Backpressure:** Saying "slow down" (`429` or `503`) early at the front door when queues fill up, rather than letting latency grow to infinity.
+- **Rate limiting:** Enforcing explicit request and token caps per minute so one user or background job cannot starve everyone else.
+- **Circuit breakers:** Automatic trip-switches that stop calling a broken dependency temporarily instead of wasting time waiting for guaranteed timeouts.
+
 ## Synchronous vs. asynchronous communication
 
-Not every user action deserves a synchronous HTTP wait:
+Not every user action deserves a **synchronous** wait (where the caller blocks until the work finishes):
 
-- **Synchronous (request–reply / SSE):** User waits for chat replies, inline autocomplete, or live tool status. Bound the request with strict timeouts and fail fast if capacity is gone.
-- **Asynchronous (queue-backed):** Document ingestion, nightly enrichment, eval sweeps, background memory consolidation, and multi-minute agent tasks. Return `202 Accepted` + `job_id` immediately and process off-thread.
+- **Synchronous (request–reply / SSE streaming):** Best when a human is actively watching—chat replies, inline autocomplete, or live status. Enforce strict timeouts and fail fast if capacity is gone.
+- **Asynchronous (queue-backed):** Best for document ingestion, nightly enrichment, eval sweeps, and multi-minute agent runs. Return HTTP `202 Accepted` (*"received and queued"*) with a `job_id` immediately and process off the request thread.
 
-Moving slow work off the request thread turns a `30s` HTTP timeout hazard into a smooth, retryable pipeline.
+Moving slow work off the HTTP request thread turns a `30`-second timeout hazard into a smooth, retryable pipeline.
 
 ## Message queues, Pub/Sub, and Kafka-style logs
 
-Three messaging shapes appear repeatedly in production AI stacks:
+Three messaging patterns appear repeatedly in production AI stacks, each with clear trade-offs:
 
-| Pattern | Delivery model | Best fit in AI systems | Example |
+| Pattern | Delivery model | Best fit in AI systems | Trade-off / when to skip |
 | --- | --- | --- | --- |
-| **Work queue** (SQS, Redis/BullMQ, RabbitMQ) | Competing consumers; each message processed once (at-least-once) and deleted on `ACK` | Document chunking, batch jobs, distributed agent tasks | 10 workers pulling `embed_doc` tasks |
-| **Pub/Sub** (SNS, Redis Pub/Sub, GCP Pub/Sub) | Fan-out topics; each subscriber group gets its own copy | Broadcasting events to multiple independent consumers | `doc.uploaded` → triggers both search indexer + audit logger |
-| **Event log** (Kafka, Redpanda) | Append-only partitioned log with consumer offsets and **replay** | High-volume telemetry, eval trace streams, replaying pipelines after a bug fix | Re-running last 7 days of trace events through a new guardrail |
+| **Work queue** (`SQS` [Simple Queue Service], Redis/BullMQ, RabbitMQ) | Competing workers pull jobs; each processed **at-least-once** (duplicates possible) and deleted on **ACK** (acknowledgement) | Document chunking, batch enrichment, background agent steps | Skip if multiple independent teams need copies of the same event or historical replay |
+| **Pub/Sub** (`SNS`, Redis Pub/Sub, GCP Pub/Sub) | **Publish-Subscribe** topics fan out a copy of each event to every subscriber group | Broadcasting `doc.uploaded` to both a search indexer and an audit logger | Not built for durable multi-day event replay |
+| **Event log** (`Kafka`, `Redpanda`) | Append-only partitioned log tracking **consumer offsets** (read bookmarks) with full **replay** | High-volume traces, eval streams, re-running last week's events after a guardrail fix | Overkill operational weight for simple background job queues |
 
-Rule of thumb: reach for a **work queue** first for background AI jobs; reach for **Kafka/event logs** when you need high-throughput streaming plus the ability to rewind and replay historical events.
+**Rule of thumb:** Start with a **work queue** for background AI jobs; adopt **Kafka/event logs** only when you need high-throughput event streaming plus historical replay.
 
 ## Backpressure: failing early beats drowning slowly
 
-When producers enqueue tasks faster than LLM workers or GPU pools can drain them, an **unbounded queue** hides the overload until memory fills up or tasks sit for 45 minutes and expire uselessly.
+When producers push jobs faster than LLM workers can drain them, an **unbounded queue** hides overload until worker memory crashes (**OOM [Out of Memory]**) or queued jobs wait `45` minutes and expire uselessly.
 
-**Backpressure** pushes load back to the caller before the system collapses:
+**Backpressure** rejects or sheds excess load at the edge before internal queues collapse:
 
 ```mermaid
 graph TD
-    REQ[/Incoming<br/>requests/] --> RL(Rate limiter<br/>RPM + TPM)
-    RL -->|over quota| R429[/429 Retry-After/]
-    RL -->|allowed| AC(Admission<br/>queue cap)
-    AC -->|queue full| SHED[/Shed low-priority<br/>traffic/]
-    AC -->|slot free| W(Worker +<br/>circuit breaker)
-    W -->|success| OK[/Completed/]
-    W -->|max retries| DLQ[(Dead-letter<br/>queue)]
+    REQ[/"Incoming<br/>requests"/] --> RL("Rate limiter<br/>RPM + TPM")
+    RL -->|"over quota"| R429[/"429 Retry-After"/]
+    RL -->|"allowed"| AC("Admission<br/>queue cap")
+    AC -->|"queue full"| SHED[/"Shed low-priority<br/>traffic"/]
+    AC -->|"slot free"| W("Worker +<br/>circuit breaker")
+    W -->|"success"| OK[/"Completed"/]
+    W -->|"max retries"| DLQ[("Dead-letter<br/>queue")]
 ```
 
-Three concrete backpressure controls:
+Three practical backpressure controls:
 
-1. **Bounded queue depth:** Cap waiting jobs (e.g., reject new non-critical jobs with `429` or `503 Retry-After` once queue wait time exceeds your SLO).
-2. **Priority lanes & load shedding:** Separate interactive chat from background re-indexing. Under load, shed or pause background ingestion first so interactive users keep their latency budget.
-3. **Consumer pull limits (prefetch = 1):** Let GPU/LLM workers pull one job only when ready, rather than buffering 50 jobs inside each worker's memory.
+1. **Bounded queue depth:** Cap waiting jobs and return HTTP `429` or `503 Retry-After` (telling clients how long to wait) once estimated queue wait exceeds your **SLO (Service Level Objective)**—your internal latency target.
+2. **Priority lanes and load shedding:** Separate live chat from background re-indexing. Under pressure, pause or shed background ingestion first so interactive users keep their latency budget.
+3. **Consumer pull limits (`prefetch = 1`):** Configure workers to **prefetch** (pull ahead into local memory) only one job when idle rather than hoarding `50` queued jobs inside one worker process.
 
 ## Rate limiting, retries, and circuit breakers
 
-AI systems face **two-dimensional rate limits**: Requests Per Minute (**RPM**) and Tokens Per Minute (**TPM**). A single 30,000-token RAG call consumes 100× more TPM quota than a 300-token classifier call, so rate limiters for LLM gateways must reserve estimated input + max output tokens up front and reconcile actual `usage` afterward.
+AI gateways must enforce **two-dimensional rate limits**: **RPM** and **TPM**. A single `30,000`-token RAG query consumes `100×` more TPM quota than a `300`-token classifier call, so gateways reserve estimated input + max output tokens up front and reconcile actual `usage` once the stream finishes.
 
-When downstream calls fail, pair three resilience primitives:
+When downstream calls fail, combine three resilience primitives:
 
 | Primitive | Purpose | Rule for AI workloads |
 | --- | --- | --- |
-| **Exponential backoff + full jitter** | Space out retries so 1,000 clients don't retry at the exact same millisecond (thundering herd) | `sleep = random(0, min(cap, base * 2**attempt))`; retry `429` / `5xx` / timeouts only, **never** `400`/`401` |
-| **Circuit breaker** | Stop calling a dead provider or tool after `N` consecutive failures (`Closed → Open → Half-Open`) | Trip on high `5xx`/timeout rates; immediately route to fallback model or degraded response instead of burning latency and retry budget |
-| **Dead-letter queue (DLQ)** | Quarantine messages that fail after `max_attempts` (bad UTF-8, oversized PDF, schema refusal) | Never infinitely requeue poison messages; alert on DLQ depth and support manual/scripted replay |
+| **Exponential backoff + full jitter** | Add **jitter** (random delay) to growing wait times so `1,000` clients do not retry at the exact same millisecond (**thundering herd**) | `sleep = random(0, min(cap, base * 2**attempt))`; retry `429`, `5xx`, and timeouts only—**never** `400`/`401` client errors |
+| **Circuit breaker** | State machine (`Closed` = normal → `Open` = fail fast → `Half-Open` = test probe) that stops calling a dead dependency | Trip on high `5xx`/timeout rates; immediately route to a fallback model or degraded reply instead of burning latency |
+| **Dead-letter queue (DLQ)** | Quarantine queue for **poison messages** (corrupt PDF, bad UTF-8, permanent refusal) after `max_attempts` | Never infinitely requeue failing jobs; alert on DLQ depth and fix/replay later |
 
 ## Common failure modes
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Provider outage freezes every app worker | Retries without timeouts or circuit breaker | Set per-call deadlines + open circuit breaker to fallback/degrade |
-| All clients fail together right after a brief blip | Fixed-interval retries creating a thundering herd | Add **exponential backoff + full jitter** |
-| Background PDF uploads take down interactive chat | Shared provider quota and single unprioritized queue | Separate interactive vs. batch queues and enforce TPM budgets |
-| Single corrupt document crashes workers in an endless loop | Infinite queue redelivery with no retry cap | Set `max_receive_count` (e.g., `3–5`) and route failures to a **DLQ** |
-| Memory OOMs during traffic spike | Unbounded in-memory task queue | Bound queue depth, apply admission control (`429`), and shed load |
+| Provider outage freezes every app worker | Retries running without per-call timeouts or a circuit breaker | Set strict call deadlines and trip a circuit breaker to fallback/degrade |
+| Traffic spikes right after a brief blip | Fixed-interval retries creating a synchronized thundering herd | Add **exponential backoff + full jitter** |
+| Background PDF uploads take down interactive chat | Shared provider quota and a single unprioritized queue | Split interactive vs. batch queues with dedicated TPM budgets |
+| One corrupt PDF crashes workers in an endless loop | Infinite queue redelivery with no retry cap | Cap `max_receive_count` (e.g., `3–5`) and move failures to a **DLQ** |
+| Workers crash with Out of Memory during bursts | Unbounded in-memory task queue | Bound queue depth, return `429`/`503` at admission, and shed low-priority jobs |
 
 ## A checklist
 
 - Are slow tasks (ingestion, batch enrichment, multi-minute agents) offloaded to async work queues?
 - Does your rate limiter enforce **both** RPM and TPM (with per-tenant caps)?
 - Are queues bounded with explicit load shedding (`429`/`503 Retry-After`) and priority lanes?
-- Do retries use exponential backoff + jitter and exclude permanent `4xx` errors?
+- Do retries use exponential backoff + full jitter and exclude permanent `4xx` errors (`400`/`401`/`403`)?
 - Is there a circuit breaker around flaky external tools and primary LLM providers?
-- Do failed async jobs land in an inspected, replayable dead-letter queue?
+- Do failed async jobs land in a monitored, replayable dead-letter queue?
 
 ## Worked example
 
@@ -89,7 +100,7 @@ When downstream calls fail, pair three resilience primitives:
 title: Stopping a retry storm and protecting interactive chat during an outage
 
 ### Problem
-An AI platform runs both **interactive support chat** (`SLO < 2s TTFT`) and **background document indexing** against one provider account (`1,000 RPM` / `2M TPM`). At 10:00 AM, a large customer uploads `5,000` PDFs while the provider suffers a `45`-second partial outage (`50%` `503` errors). Within 2 minutes, interactive chat fails for all customers even after the provider recovers. Why, and how do you fix it?
+An AI platform runs both **interactive support chat** (`SLO < 2s TTFT`) and **background document indexing** against one provider account (`1,000 RPM` / `2M TPM`). At 10:00 AM, a large customer uploads `5,000` PDFs while the provider suffers a `45`-second partial outage (`50%` `503` errors). Within 2 minutes, interactive chat fails for every customer even after the provider recovers. Why, and how do you fix it?
 
 ### Given
 Shared `1,000 RPM` cap; `50` indexing workers retrying immediately (`sleep=0`) up to `10` times; no circuit breaker; single shared queue.
@@ -98,19 +109,19 @@ Shared `1,000 RPM` cap; `50` indexing workers retrying immediately (`sleep=0`) u
 Root causes of the cascade and the three architectural changes to prevent it.
 
 ### Step: Diagnose the cascade
-`5,000` PDFs flooded the shared queue. When `50%` of provider calls returned `503`, `50` workers retried immediately in tight loops (`0ms` delay × `10` retries), multiplying outbound RPM by `5×–10×`. Even after the provider recovered, the backlog of retries + queued PDFs saturated the `1,000 RPM` limit and starved interactive chat.
+The `5,000` PDFs flooded the shared queue. When `50%` of provider calls returned `503`, `50` workers retried immediately in tight loops (`0ms` delay × `10` retries), multiplying outbound RPM by `5×–10×`. Even after the provider recovered, the backlog of retries plus queued PDFs saturated `1,000 RPM` and starved interactive chat.
 
 ### Step: Isolate quotas and add backpressure
-Split into two queues and reserve **70% of RPM/TPM (`700 RPM` / `1.4M TPM`)** exclusively for interactive chat, capping background indexing at `300 RPM`. Add bounded queue admission so bursts enqueue smoothly without touching chat tokens.
+Split into two priority queues and reserve **70% of RPM/TPM (`700 RPM` / `1.4M TPM`)** exclusively for interactive chat, capping background indexing at `300 RPM`. Add bounded queue admission so upload bursts wait safely without touching chat tokens.
 
 ### Step: Add jittered backoff, a circuit breaker, and a DLQ
-Replace immediate retries with **exponential backoff + full jitter** (max `3` attempts for background, `1` fast retry or model fallback for chat). Add a **circuit breaker** that opens when `5xx` error rate exceeds `40%` over `20` requests—pausing indexing workers for `30s` and routing interactive chat to a secondary provider—plus a **DLQ** for documents that fail `3` attempts.
+Replace immediate retries with **exponential backoff + full jitter** (max `3` attempts for background, `1` fast retry or model fallback for chat). Add a **circuit breaker** that trips to `Open` when `5xx` errors exceed `40%` over `20` calls—pausing indexing workers for `30s` and routing chat to a backup provider—plus a **DLQ** for documents failing `3` attempts.
 
 ### Answer
-Quota isolation (interactive priority lane), exponential backoff with jitter, a circuit breaker with fallback, and a DLQ prevent background spikes or blips from taking down interactive chat.
+Quota isolation (interactive priority lane), exponential backoff with full jitter, a circuit breaker with fallback, and a DLQ stop background bursts and blips from taking down live chat.
 
 ### Takeaway
-Without isolation, jitter, and circuit breakers, retries turn a temporary hiccup into a self-inflicted denial-of-service attack.
+Without isolation, jitter, and circuit breakers, blind retries turn a minor hiccup into a self-inflicted denial-of-service attack.
 ````
 
 ## Check yourself
@@ -143,16 +154,16 @@ Without isolation, jitter, and circuit breakers, retries turn a temporary hiccup
 ## Glossary
 
 - **Work queue** — broker delivering each task to one competing worker for asynchronous background execution.
-- **Pub/Sub** — publish-subscribe messaging broadcasting an event to multiple independent subscriber groups.
+- **Pub/Sub** — publish-subscribe messaging broadcasting an event copy to multiple independent subscriber groups.
 - **Event log** — durable partitioned stream (e.g., Kafka) supporting high-throughput ingestion and offset replay.
-- **Backpressure** — rejecting, delaying, or throttling upstream work when downstream queues or workers saturate.
+- **Backpressure** — rejecting, delaying, or shedding upstream work when downstream queues or workers saturate.
 - **Jitter** — randomized delay added to exponential backoff to desynchronize client retries.
 - **Circuit breaker** — state machine (`Closed/Open/Half-Open`) that fails fast during sustained downstream outages.
-- **Dead-letter queue (DLQ)** — holding queue for tasks that fail beyond the maximum retry limit.
+- **Dead-letter queue (DLQ)** — quarantine queue for tasks that fail beyond the maximum retry limit.
 
 ## Wrapping up
 
-Resilient AI systems expect downstream slowdowns and failures: keep interactive paths separate from batch queues, enforce TPM/RPM limits and bounded backpressure at the edge, add jitter to every retry, trip circuit breakers during outages, and isolate poison jobs in a DLQ. Next, tie these guarantees to measurable targets and capacity math in [SLOs, Capacity Planning & Multi-Tenant Reliability](../tutorials/slos-capacity-multi-tenant.md).
+Resilient AI systems treat downstream slowdowns and failures as normal: keep interactive paths separate from batch queues, enforce RPM and TPM limits with bounded backpressure at the edge, add jitter to retries, trip circuit breakers during outages, and isolate poison jobs in a DLQ. Next, tie these guarantees to measurable targets and capacity math in [SLOs, Capacity Planning & Multi-Tenant Reliability](../tutorials/slos-capacity-multi-tenant.md).
 
 ## Sources
 

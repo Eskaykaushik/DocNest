@@ -1,10 +1,20 @@
 # Hallucinations & Reliability: Grounding, Abstention & Verification
 
-A model tells your customer, with total poise and clean grammar, that your refund window is 60 days when your policy says 14. Nobody tripped a syntax error. JSON parsed fine. Latency was 400ms. That quiet confidence is why **hallucination**—producing statements that sound statistically plausible while contradicting ground truth or source context—is the central reliability bug of LLM systems.
+A model tells your customer, with total poise and clean **JSON** (structured data) grammar, that your refund window is 60 days when your policy says 14. Nobody tripped a syntax error. **Latency** (wait time) was 400ms. That quiet confidence is why **hallucination**—producing statements that sound statistically plausible while contradicting truth or provided sources—is the central reliability bug of LLM systems.
 
 ```callout
 **In one sentence:** next-token predictors optimize fluency over truth, so stopping hallucinations requires engineering **three layers**—grounded inputs, explicit abstention contracts, and deterministic/model verification before the user sees the answer.
 ```
+
+## Fundamentals: why models invent things & key terms
+
+Before picking defenses, five plain-English concepts define how reliability controls work:
+
+- **Next-token predictor & pretraining weights:** an LLM is trained to predict the next sub-word chunk (**token**) from billions of training examples baked into its **pretraining weights** (frozen parameter memory). It optimizes for plausible phrasing, not database factuality.
+- **Grounding & RAG:** **grounding** anchors answers in verified source documents or live tool results passed directly into the prompt—typically via **RAG (Retrieval-Augmented Generation)**, fetching the **`top-k`** (`k` closest) passages instead of trusting memory.
+- **Abstention:** designing your prompt and output format so the model explicitly reports *"I don't know"* or `null` when evidence is missing.
+- **Temperature ($T$):** a decoding knob (`0` to `1+`) controlling sampling randomness; higher values flatten word probabilities (**logits**), increasing factual errors.
+- **NLI (Natural Language Inference):** checking whether a source passage logically proves (**entails**), contradicts, or ignores a specific claim.
 
 ## Two fundamentally different kinds of hallucination
 
@@ -26,8 +36,8 @@ Most teams lump every wrong answer under "hallucination," then pick the wrong fi
 Three structural forces push an LLM toward inventing details:
 
 1. **Pretraining rewards fluency, not epistemic humility.** On the internet, incomplete answers like `"I don't know which paper you mean"` are rarer than fluent completions.
-2. **RLHF / helpfulness bias penalizes saying "I don't know."** Models tuned to satisfy users will stretch partial hints into complete, confident guesses unless rewarded for calibrated abstention.
-3. **Decoding commitment cannot backtrack.** As seen in [LLM Inference Internals](../tutorials/llm-inference-internals.md), once a token like `" 1998"` is sampled early in a sentence, every subsequent token conditions on `" 1998"` being true and invents supporting details around it.
+2. **RLHF / helpfulness bias penalizes saying "I don't know."** During **RLHF (Reinforcement Learning from Human Feedback)**, human raters reward polite, complete replies—accidentally teaching models to stretch partial hints into confident guesses unless explicitly trained to abstain.
+3. **Decoding commitment cannot backtrack.** During **decoding** (picking output tokens one at a time, as seen in [LLM Inference Internals](../tutorials/llm-inference-internals.md)), once a token like `" 1998"` is sampled early in a sentence, every subsequent token conditions on `" 1998"` being true and invents supporting details around it.
 
 ---
 
@@ -35,13 +45,13 @@ Three structural forces push an LLM toward inventing details:
 
 ```mermaid
 graph TD
-    Q[/User Query/] --> R(1. Grounding:<br/>RAG + Tools)
-    R --> A{2. Evidence<br/>sufficient?}
-    A -->|no| AB[/Abstain cleanly:<br/>"Not in docs"/]
-    A -->|yes| G(3. Generate with<br/>Verbatim Quote IDs)
-    G --> V{4. Verify:<br/>Deterministic + Claim NLI}
-    V -->|supported| O[/Deliver Answer/]
-    V -->|unsupported claim| F["Strip, Regenerate,<br/>or Escalate"]
+    Q[/"User Query"/] --> R("1. Grounding:<br/>RAG + Tools")
+    R --> A{"2. Evidence<br/>sufficient?"}
+    A -->|"no"| AB[/"Abstain cleanly:<br/>'Not in docs'"/]
+    A -->|"yes"| G("3. Generate with<br/>Verbatim Quote IDs")
+    G --> V{"4. Verify:<br/>Deterministic + Claim NLI"}
+    V -->|"supported"| O[/"Deliver Answer"/]
+    V -->|"unsupported claim"| F["Strip, Regenerate,<br/>or Escalate"]
 ```
 
 ### Defense 1: Grounded Inputs (RAG + Tool Calls)
@@ -51,12 +61,12 @@ Never rely on weights for volatile, private, or exact-number facts. Pass authori
 Instead of asking *"Answer the question from the docs"*, force the model to **extract verbatim evidence strings and chunk IDs *before* writing the final claim**. Checking whether an exact substring `quote` exists in `chunks[chunk_id]` is **deterministic, free (`0` LLM cost), and instantaneous**!
 
 ### Defense 3: Calibrated Abstention ("Allow `I don't know`")
-Give the model an explicit escape hatch in your prompt and schema (`"answerable": bool`, `"missing_info": str | None`) alongside 1–2 **negative few-shot examples** demonstrating abstention when context doesn't match. Measure this in evals via **unanswerable recall** (see [Evaluating RAG Systems](../tutorials/evaluating-rag.md)).
+Give the model an explicit escape hatch in your prompt and schema (`"answerable": bool`, `"missing_info": str | None`) alongside 1–2 **negative few-shot examples** demonstrating abstention when context doesn't match. Measure this in evals via **unanswerable recall**—the fraction of unanswerable test questions on which the bot properly abstains instead of guessing (see [Evaluating RAG Systems](../tutorials/evaluating-rag.md)).
 
 ### Defense 4: Independent Post-Generation Verification
 Verify high-stakes answers before returning them:
-- **Deterministic checks:** verify URLs, SQL syntax/tables, regex IDs, arithmetic (`sum == total`), and exact quoted substrings in Python.
-- **Claim-level NLI / LLM-Judge:** decompose the draft into atomic claims and check whether the retrieved context **entails** every claim (the `Faithfulness` metric).
+- **Deterministic checks:** verify URLs, **SQL** (database query) syntax/tables, **regex** (exact pattern) IDs, arithmetic (`sum == total`), and exact quoted substrings in Python.
+- **Claim-level NLI / LLM-Judge:** use a dedicated verification pass (**LLM-as-Judge** or an NLI classifier) to decompose the draft into atomic claims and check whether the retrieved context **entails** every claim (the **Faithfulness** metric).
 
 ### Quote-verified grounded extraction in code
 
@@ -142,6 +152,13 @@ Look at rule #2 when a question goes outside the retrieved medical docs, and che
 2. **`temperature = 0.8` adds unnecessary sampling noise** on factual claims, flattening logits between true numbers/entities and plausible alternatives. Drop to `temperature = 0` (`0–0.2`) and rely on system style prompts for warmth rather than high sampling variance.
 3. **Bonus fix:** Rule #1 ("never hallucinate") has zero verification teeth—pair it with quote-IDs or a post-check.
 ````
+
+## Choosing your reliability stack (trade-offs)
+
+Every verification layer trades latency and token spend against hallucination risk:
+
+- **Always enable (zero extra cost):** low temperature (`0–0.2`), tight `top-k` grounding, explicit abstention schemas, and deterministic Python quote/regex/arithmetic checks.
+- **Add selectively (extra latency & cost):** synchronous NLI or LLM-Judge gating before returning a reply is worth the `+300–800ms` wait only in high-stakes domains (medical, legal, financial actions); for general support bots, run NLI/Faithfulness asynchronously on sampled traffic and offline evals.
 
 ## Common pitfalls
 

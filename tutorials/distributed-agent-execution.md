@@ -1,8 +1,14 @@
 # Distributed Agent Execution & Durable Workflows
 
-The minimal orchestrator in [Multi-Agent Orchestration](../tutorials/multi-agent-orchestration.md) uses `asyncio.gather` inside one Python process. That works for a 5-second research fan-out, and breaks the moment an agent runs for 20 minutes, waits three hours for human approval, hits a server deploy, or fires a non-idempotent API twice after a timeout.
+The minimal orchestrator in [Multi-Agent Orchestration](../tutorials/multi-agent-orchestration.md) uses `asyncio.gather` (running concurrent tasks inside one Python process). That works for a 5-second research fan-out, and breaks the moment an agent runs for 20 minutes, waits three hours for human approval, hits a server deploy, or fires a **non-idempotent API** (an external service where repeating the same request causes a duplicate side effect, like charging a card twice) after a timeout.
 
-Long-running production agents are **distributed workflows**. They need durable state, worker queues, idempotency, backpressure, and dead-letter recovery.
+Long-running production agents are **distributed workflows**. They need five building blocks:
+
+- **Durable state** — saving progress in external storage (like a database) rather than temporary memory, so restarts don't erase work.
+- **Worker queues** — shared waiting lines that hand pending tasks to whichever background server is free.
+- **Idempotency** — ensuring that repeating the same operation produces the exact same result as running it once.
+- **Backpressure** — slowing down or rejecting new incoming jobs when workers fall behind, before memory fills up.
+- **Dead-letter queue (DLQ)** — a quarantine queue where tasks that fail repeatedly are parked for human inspection instead of looping forever.
 
 ```callout
 **In one sentence:** treat every agent step—LLM calls, tool invocations, and human approvals—as a checkpointed, idempotent task dispatched over durable queues so a worker crash never loses progress or repeats side effects.
@@ -10,7 +16,7 @@ Long-running production agents are **distributed workflows**. They need durable 
 
 ## Why in-process loops fail in production
 
-An in-memory `while not done:` loop couples **agent state** to **one OS process**:
+An in-memory `while not done:` loop couples **agent state** to **one OS process** (a single running program whose memory vanishes the instant it restarts or crashes):
 
 - **Deployments and crashes wipe progress.** A container restart at step 14 throws away 13 paid LLM turns and restarts from zero.
 - **Idle waiting wastes compute.** Blocking a web worker while waiting 4 hours for a human refund approval ties up memory and connections.
@@ -19,30 +25,30 @@ An in-memory `while not done:` loop couples **agent state** to **one OS process*
 
 ## Durable execution: state outside the process
 
-Durable workflow engines (LangGraph checkpointers, Temporal, Inngest, DBOS) separate the **orchestrator state** from **stateless workers**:
+Durable workflow engines (LangGraph **checkpointers**, Temporal, Inngest, DBOS) separate the **orchestrator state** from **stateless workers** (interchangeable background servers that hold no long-lived progress in RAM):
 
 ```mermaid
 graph TD
-    API[/Trigger<br/>request/] --> Q[(Task<br/>queue)]
-    Q --> W(Stateless<br/>worker)
-    W --> CP[(Checkpoint<br/>store)]
-    W --> LLM((LLM<br/>API))
-    W --> T(Idempotent<br/>tool)
-    W -.->|wait for human| H[/Approval<br/>pause/]
+    API[/"Trigger<br/>request"/] --> Q[("Task<br/>queue")]
+    Q --> W("Stateless<br/>worker")
+    W --> CP[("Checkpoint<br/>store")]
+    W --> LLM(("LLM<br/>API"))
+    W --> T("Idempotent<br/>tool")
+    W -.->|wait for human| H[/"Approval<br/>pause"/]
     H -.->|resume event| Q
-    W -->|poison task| DLQ[(Dead-letter<br/>queue)]
+    W -->|poison task| DLQ[("Dead-letter<br/>queue")]
 ```
 
-Every turn executes as a deterministic sequence of **activities (steps)**:
+Every turn executes as a **deterministic** (repeatable and predictable) sequence of **activities (steps)**:
 
-1. **Load checkpoint** for `run_id` from durable storage (Postgres/Redis/S3).
+1. **Load checkpoint** (the saved state snapshot) for `run_id` from durable storage (Postgres/Redis/S3).
 2. **Execute next step** (one LLM call or one tool call) with an explicit timeout.
 3. **Persist result + step index** atomically before advancing.
-4. **Release the worker** whenever the run pauses (waiting for a webhook, rate-limit backoff, or human approval). When the resume signal arrives, any healthy worker picks up from step `N+1`.
+4. **Release the worker** whenever the run pauses (waiting for a **webhook** — an automated HTTP callback from an external service — rate-limit backoff, or human approval). When the resume signal arrives, any healthy worker picks up from step `N+1`.
 
 ## Idempotent tools and side-effect boundaries
 
-In a distributed system, **at-least-once delivery** is the norm: a worker can execute a tool, crash before recording the checkpoint, and get retried by another worker.
+In a distributed system, **at-least-once delivery** is the norm: a queue guarantees a task runs until acknowledged, which means a worker can execute a tool, crash before recording the checkpoint, and get retried by another worker.
 
 Protect every external write with two rules:
 
@@ -53,12 +59,12 @@ Never combine an LLM call and an irreversible database mutation inside the same 
 
 ## Queues, backpressure, and circuit breakers
 
-When subagents or background agents execute concurrently across workers, you need three safety valves:
+When **subagents** (isolated helper agents) or background agents execute concurrently across workers, you need four safety valves (including a **circuit breaker** — a safety switch, modeled after an electrical breaker, that stops sending traffic to a broken service until it recovers):
 
 | Mechanism | What problem it solves | How to configure for agents |
 | --- | --- | --- |
-| **Bounded worker queues** | Unbounded fan-out exhausting memory or RPM/TPM quotas | Cap active workers per tenant and global concurrency per model provider |
-| **Backpressure** | Producers enqueuing jobs faster than LLMs/tools drain them | Reject or defer low-priority runs (`429` / queue depth cap) before latency balloons |
+| **Bounded worker queues** | Unbounded fan-out exhausting memory or **RPM/TPM quotas** (Requests Per Minute and Tokens Per Minute limits) | Cap active workers per tenant and global concurrency per model provider |
+| **Backpressure** | Producers enqueuing jobs faster than LLMs/tools drain them | Reject or defer low-priority runs (`429` "Too Many Requests" / queue depth cap) before latency balloons |
 | **Circuit breakers** | Retrying a dead tool or provider outage across thousands of tasks | Open the breaker after `N` consecutive failures; fail fast or route to fallback model |
 | **Dead-letter queue (DLQ)** | Poison tasks looping forever and burning tokens | After `max_attempts`, move `run_id` + trace state to DLQ for inspection |
 
@@ -69,10 +75,18 @@ Notice how **circuit breakers** differ from retries: retries help transient blip
 When a lead agent spawns parallel subagents across a worker fleet:
 
 1. **Parent checkpoints the plan** (`[task_1, task_2, task_3]`) and emits child jobs onto the queue with a shared `parent_run_id` and `trace_id`.
-2. **Each child runs independently** with its own token cap, retry limit, and deadline—returning a small structured artifact (or writing a large output to Object Storage and returning only the URI + summary).
+2. **Each child runs independently** with its own token cap, retry limit, and deadline—returning a small structured artifact (or writing a large output to **Object Storage** such as Amazon S3 and returning only its **URI**, a storage address, plus a summary).
 3. **Barrier / fan-in:** Once all child jobs reach a terminal state (`ok` or `failed`)—or the parent's wall-clock deadline fires—a resume event triggers the synthesis step with partial-result handling.
 
-Passing 100 KB transcripts through message queues bloats broker memory; pass **references (URIs)** in queue messages and keep the payload lean.
+Passing 100 KB transcripts through message queues bloats **broker memory** (the RAM of the queue server itself); pass **references (URIs)** in queue messages and keep the payload lean.
+
+## Trade-offs: when to use durable execution (and when to skip it)
+
+| Architecture | Best for | Trade-off |
+| --- | --- | --- |
+| **In-process `asyncio`** | Interactive requests under ~30 seconds with read-only tools | Simplest to build and debug, but loses progress on any restart |
+| **Work queue + idempotent steps** | Background document processing or batch jobs | Survives worker crashes; requires queue infra and idempotency keys |
+| **Durable workflow engine** | Multi-hour runs, human approvals, multi-step financial mutations | Highest operational complexity, but prevents lost state and duplicate side effects |
 
 ## Common failure modes
 
@@ -81,7 +95,7 @@ Passing 100 KB transcripts through message queues bloats broker memory; pass **r
 | Duplicate emails or refunds after worker restart | Retrying non-idempotent tool calls | Key every write on `(run_id, step_id, tool_call_id)` |
 | Container deploy kills 30-minute agent runs | State held only in process RAM | Persist per-step checkpoints to Postgres/workflow engine |
 | Queue depth grows until everything times out | No admission control or tenant concurrency cap | Apply backpressure and per-tenant queue limits |
-| Outage triggers 10,000 paid retries per minute | No circuit breaker on provider/tool errors | Trip circuit breaker on sustained 5xx/timeouts; route or pause |
+| Outage triggers 10,000 paid retries per minute | No circuit breaker on provider/tool errors | Trip circuit breaker on sustained **5xx** (server error) timeouts; route or pause |
 | One malformed payload crashes workers repeatedly | No retry cap or dead-letter routing | Cap attempts and quarantine poison runs in a DLQ |
 | Child subagent outputs overflow broker limit | Returning raw multi-page logs in queue messages | Store large artifacts in Object Storage; return summary + URI |
 
@@ -109,7 +123,7 @@ A distributed support agent runs a 3-step workflow: (1) inspect order in CRM, (2
 How durable checkpointing + idempotency prevents double charges and completes step 3 cleanly.
 
 ### Step: Worker 1 dies after payment, before checkpoint
-`run_918` remains at `last_completed_step = 1` in the checkpoint store. After the queue visibility timeout expires, Worker 2 claims `run_918` and replays/resumes from step 2.
+`run_918` remains at `last_completed_step = 1` in the checkpoint store. After the queue **visibility timeout** (the window a queue waits before assuming a silent worker crashed and reassigning the job) expires, Worker 2 claims `run_918` and replays/resumes from step 2.
 
 ### Step: Worker 2 invokes `issue_refund` with deterministic key
 Worker 2 computes `idempotency_key = "run_918:step_2:issue_refund"` and calls `payments_api`. Because `payments_api` already recorded that key, it does **not** charge/refund again—it returns the original `200 OK` receipt (`refund_id = "re_772"`).

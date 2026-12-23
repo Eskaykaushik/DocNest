@@ -6,14 +6,12 @@ This tutorial builds understanding from the ground up: what an agent actually is
 
 > This is a conceptual, hands-on walkthrough aimed at beginners. It is not a production deployment guide. Treat the code as a foundation to build on, not a finished product.
 
-## Prerequisites
+## Setup and what you'll need
 
-Before starting, you should have:
+You don't need prior LangChain experience to follow along. Every concept is built from scratch, starting with the two tools required to run the examples:
 
-- Python 3.10 or newer installed
-- An API key for a model provider (e.g. OpenAI)
-- Basic familiarity with Python functions, classes, and dictionaries
-- No prior LangChain experience needed
+- **Python 3.10 or newer** — we'll use basic Python functions (reusable blocks of code) and dictionaries (key-value lookup maps like `{"gizmo": "$8.75"}`).
+- **An API key** — an **API** (Application Programming Interface) is how your script talks to a remote AI service over the internet, and an **API key** is the secret password tied to your account for billing and access.
 
 Install the packages you'll need:
 
@@ -21,7 +19,7 @@ Install the packages you'll need:
 pip install langchain langchain-openai
 ```
 
-Set your API key as an environment variable so your code never has it hardcoded:
+Set your API key as an **environment variable** (a named setting stored in your operating system outside your source code so secrets are never hardcoded in files):
 
 ```bash
 # macOS/Linux
@@ -47,6 +45,14 @@ An **agent** changes this by putting the LLM in a loop with access to **tools** 
 
 The LLM itself doesn't execute any code — it only *decides* which tool to call and with what arguments. LangChain is the layer that actually runs the Python function, hands the result back to the model, and manages this loop for you.
 
+```mermaid
+graph TD
+    Q[/"User<br/>question"/] --> M(("LLM<br/>decides"))
+    M -->|tool needed| T("Run Python<br/>@tool function")
+    T -->|observation| M
+    M -->|ready| A[/"Final<br/>answer"/]
+```
+
 This distinction matters: if you understand that the model is just choosing actions in a loop (not magically "doing" things), debugging agents becomes far more intuitive.
 
 ## Step 1: Define a tool
@@ -69,9 +75,9 @@ def get_price(product_name: str) -> str:
 
 A few things to notice, since each one matters:
 
-- **The `@tool` decorator** turns a normal function into something LangChain can hand to the model as an available action.
+- **The `@tool` decorator** (a Python wrapper placed above `def` that attaches extra metadata to a function) turns a normal function into something LangChain can hand to the model as an available action.
 - **The docstring is not optional documentation — it's functional.** LangChain sends this docstring to the LLM as the tool's *description*. The model decides whether and when to call `get_price` based only on this text and the function's name. A vague docstring like `"""Gets stuff."""` will cause the model to either never use the tool, or use it incorrectly.
-- **Type hints matter too.** `product_name: str` tells the model what kind of input to send. If your tool needs a number, type it as `int` or `float` so the model formats its call correctly.
+- **Type hints matter too.** Annotations like `product_name: str` tell both Python and the model what kind of input to send. If your tool needs a number, type it as `int` or `float` so the model formats its call correctly.
 - **The return value must be a string** (or something convertible to one) — this is what gets fed back into the model's next reasoning step.
 
 Think of writing a tool the same way you'd write an API endpoint for a new intern to use without ever explaining it to them verbally: the docstring is the *entire* explanation they get.
@@ -145,7 +151,7 @@ This is the core skill to build as a beginner: instead of memorizing agent code,
 
 ## Step 4: Expose the agent over a small API
 
-So far the agent only runs inside a Python script. To call it from a browser or any external client, wrap it in a minimal HTTP endpoint. The specific web framework doesn't matter much at this stage — the important part is the shape: a single `POST /ask` route that accepts a question and returns text.
+So far the agent only runs inside a Python script. To call it from a browser or any external client, wrap it in a minimal **HTTP** (Hypertext Transfer Protocol — standard web request/response) endpoint. The specific web framework doesn't matter much at this stage — the important part is the shape: a single `POST /ask` route that accepts a question and returns text.
 
 Conceptually:
 
@@ -160,11 +166,11 @@ def ask(question: str):
 Two things worth keeping in mind once you get here:
 
 - **Re-initializing the agent on every request is wasteful.** Create it once when your server starts, and reuse the same `agent` object across requests.
-- **`agent.run()` is synchronous and can take a few seconds**, especially with multiple tool calls. For real applications, you'd typically run this in an async-friendly way so one slow request doesn't block others — but that's a topic for a more advanced tutorial.
+- **`agent.run()` is synchronous (blocking one request until it finishes) and can take a few seconds**, especially with multiple tool calls. For real applications, you'd typically run this asynchronously (`async`) so one slow request doesn't block other users.
 
 ## Step 5: Call it from JavaScript
 
-On the client side, a small `fetch` wrapper is all you need — no framework required:
+On the client side, a small `fetch` wrapper (the browser's built-in HTTP request function) sends the question and reads **JSON** (JavaScript Object Notation — a lightweight text format for structured data):
 
 ```javascript
 async function askAgent(question) {
@@ -184,6 +190,17 @@ async function askAgent(question) {
 ```
 
 This function sends the user's question to your `/ask` endpoint, waits for the JSON response, and returns just the `answer` field. From a UI's perspective, this is indistinguishable from calling any other backend API — all the agent complexity is hidden behind that one route.
+
+## Trade-offs: when to use an agent (and when to skip it)
+
+Putting an LLM in a tool-calling loop trades predictability and speed for flexibility:
+
+| Approach | Best for | Trade-off |
+| --- | --- | --- |
+| **Plain Python code** | Known fixed rules (like looking up a price by exact ID) | Fast, free, and 100% deterministic, but cannot understand natural language |
+| **Single LLM call** | Summarizing, classifying, or rewriting text you already have | One fast round trip, but cannot fetch live external data |
+| **LangChain tool-calling agent** | Open-ended questions where the model chooses 1–3 tools dynamically | Flexible, but slower and costs multiple LLM calls per question |
+| **Stateful graph (LangGraph)** | Multi-step branching, bounded retries, or pause/resume workflows | More setup code, but far stronger control over complex flows |
 
 ## Common pitfalls (and why they happen)
 
@@ -258,3 +275,5 @@ The verbose trace is the point: the model picked both tools and their arguments 
 ## Wrapping up
 
 You now have a working tool-using agent, an understanding of *why* each piece of code exists (not just that it works), and a client that can talk to it over HTTP. From here, a good next exercise is to intentionally write a vague tool docstring, run the agent, and watch it fail to call the tool — then fix the docstring and watch it succeed. That single exercise will teach you more about how agents "think" than reading ten more code samples.
+
+Next: [Building Stateful Workflows with LangGraph](../tutorials/langgraph.md) — when your application outgrows a single linear tool loop and needs explicit branching, bounded retries, or saved state.

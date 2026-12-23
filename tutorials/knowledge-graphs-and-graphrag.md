@@ -1,12 +1,21 @@
 # Knowledge Graphs & GraphRAG: From Triples to Multi-Hop Retrieval
 
-Vector search excels at finding a single paragraph that sounds like your question. It breaks the moment your question spans three relationships across four documents—like *"Which suppliers sell parts containing restricted chemicals to products launched after 2025?"* or *"What are the top recurring themes across 10,000 customer escalation tickets?"*
+**Vector search** (finding text chunks whose numerical embeddings are closest to your question) excels at locating a single paragraph that sounds like your query. It breaks the moment your question spans three relationships across four documents—like *"Which suppliers sell parts containing restricted chemicals to products launched after 2025?"* or *"What are the top recurring themes across 10,000 customer escalation tickets?"*
 
-A **Knowledge Graph (KG)** stores facts as **typed entities connected by explicit relationships** instead of disconnected text chunks. Paired with an [Ontology](../tutorials/ontology-driven-architecture.md) and [Hybrid Search](../tutorials/hybrid-search-reranking.md), KGs power **GraphRAG**—combining multi-hop traversal with vector similarity.
+A **Knowledge Graph (KG)** stores facts as **typed entities connected by explicit relationships** instead of disconnected text chunks. Paired with an [Ontology](../tutorials/ontology-driven-architecture.md) (a formal blueprint defining allowed entity types and relationships) and [Hybrid Search](../tutorials/hybrid-search-reranking.md), KGs power **GraphRAG**—a retrieval pattern combining **multi-hop traversal** (walking step by step across linked facts) with vector similarity.
 
 ```callout
 **In one sentence:** a Knowledge Graph turns buried facts into an explicit network of `(Entity)-[RELATION]->(Entity)` links with provenance and timestamps, letting LLMs traverse multi-hop paths and corpus-wide themes instead of guessing across isolated chunks.
 ```
+
+## Fundamentals: nodes, edges, hops, and provenance
+
+If you have never built a graph database before, four concepts explain how Knowledge Graphs work:
+
+- **Entities (nodes) and relationships (edges):** an entity is a real-world noun (`Acme Polymers`, `MedPump Pro`), and a relationship is a directed verb link connecting two entities (`SUPPLIES`, `PART_OF`).
+- **Multi-hop traversal:** following one relationship edge from node A to node B is `1 hop`; chaining multiple links across separate documents (`Supplier → Material → Component → Product`) is a **multi-hop** path.
+- **Provenance:** metadata attached to every entity or edge recording *where* the fact came from (source file, row, page number, and timestamp).
+- **GraphRAG vs. plain vector RAG:** plain vector search treats every chunk as an isolated island and only retrieves top-`k` local matches; GraphRAG retrieves connected subgraphs (for multi-hop lookups) or precomputed cluster summaries (for corpus-wide questions).
 
 ## Anatomy of a Knowledge Graph (Click nodes to trace)
 
@@ -54,7 +63,9 @@ Notice three properties that plain vector chunks lack:
 
 ## RDF Triples vs. Labeled Property Graphs (LPG)
 
-Two data models dominate Knowledge Graphs. Choosing the right one early saves months of migration pain:
+Two data models dominate Knowledge Graphs. **RDF (Resource Description Framework)** is a W3C web standard that stores every fact as a three-part **triple** `(subject, predicate, object)`—typically written in **Turtle** syntax and queried with **SPARQL** (a SQL-like graph query language). A **Labeled Property Graph (LPG)**—used by databases like Neo4j and Memgraph and queried with **Cypher** (an ASCII-art pattern-matching language)—lets both nodes and edges directly carry type labels and key-value attribute maps.
+
+Choosing the right model early saves months of migration pain:
 
 ```mermaid
 graph TD
@@ -72,9 +83,9 @@ graph TD
 | Dimension | RDF Triplestore (`Turtle` / `SPARQL`) | Labeled Property Graph (`Neo4j` / `Cypher`) |
 | --- | --- | --- |
 | **Core primitive** | Atomic `(subject, predicate, object)` triples | Nodes with labels/properties + edges with properties |
-| **Metadata on edges** | Needs **reification** or `RDF-star` (`<<s p o>>`) | Native key-value maps directly on every edge (`{since: 2024}`) |
-| **Schema & reasoning** | Built-in `OWL 2` inference & `SHACL` validation | Lightweight node/edge constraints; logic lives in app code |
-| **Global identifiers** | Dereferenceable IRIs (`https://...`) for cross-org linking | Internal/custom string IDs (`tenant:entity_id`) |
+| **Metadata on edges** | Needs **reification** (a helper node representing the link itself) or `RDF-star` (`<<s p o>>` nested triples) | Native key-value maps directly on every edge (`{since: 2024}`) |
+| **Schema & reasoning** | Built-in **OWL 2** (logical inference rules) & **SHACL** (shape validation) | Lightweight node/edge constraints; logic lives in app code |
+| **Global identifiers** | Dereferenceable **IRIs** (`https://...` web-style global IDs) for cross-org linking | Internal/custom string IDs (`tenant:entity_id`) |
 | **Best fit** | Linked open data, life sciences, strict W3C ontologies | Product GraphRAG, fraud/ops/supply-chain apps, fast multi-hop traversals |
 
 ```cypher tabs
@@ -120,8 +131,8 @@ graph TD
 
 Four engineering steps keep an LLM-built KG healthy:
 
-1. **Constrain extraction to your ontology:** Pass the allowed node labels, relation types, and Pydantic/JSON Schema ([Structured Outputs](../tutorials/structured-outputs.md)) instead of open-ended extraction.
-2. **Resolve entities before inserting:** Never insert raw surface strings as IDs. Run **blocking** (normalized lowercase/acronym match) + **embedding similarity** over existing canonical entities (`cosine > 0.88`), and run a quick LLM/rule disambiguation check when ambiguous. Store `"ACME Polymers Inc."` in an `aliases` list pointing to canonical node `sup_acme_polymers`.
+1. **Constrain extraction to your ontology:** Pass the allowed node labels, relation types, and a strict **JSON Schema** or **Pydantic** model (Python typed data classes—see [Structured Outputs](../tutorials/structured-outputs.md)) instead of open-ended extraction.
+2. **Resolve entities before inserting:** Never insert raw surface strings as IDs. Run **blocking** (grouping likely matches using cheap rules like lowercasing or acronym checks) plus **embedding cosine similarity** (checking whether two entity descriptions sit close in vector space, e.g., `> 0.88`), and run a quick LLM/rule disambiguation check when ambiguous. Store `"ACME Polymers Inc."` in an `aliases` list pointing to canonical node `sup_acme_polymers`.
 3. **Model time explicitly (`valid_from`, `valid_to`):** Facts change (`Alice` moves from `Auth Team` to `Billing Team`). Instead of deleting old edges or keeping contradictory active edges, close the old edge (`valid_to = 2026-10-01`) and insert the new edge (`valid_from = 2026-10-01, valid_to = null`).
 4. **Attach provenance & confidence to every edge:** Save `source_doc_id`, `chunk_id`, and `extracted_at` on edges so stale extractions can be cleanly deleted or re-verified when a source document changes.
 
@@ -151,8 +162,15 @@ graph TD
 | Retrieval mode | How it works | Questions it solves | Latency / cost profile |
 | --- | --- | --- | --- |
 | **Local GraphRAG** | Link entities in the query → expand `1–2` hops → fetch linked source chunks | Multi-hop lookups (*"Which P1 incidents hit services owned by Alice's team?"*) | Low (`20–80ms` graph query + 1 LLM call) |
-| **Global GraphRAG** | Cluster the KG offline (Leiden algorithm) into hierarchical communities and pre-summarize each cluster; map-reduce summaries at query time | Corpus-wide sensemaking (*"What are the top 5 architectural risks across 3,000 postmortems?"*) | High (fan-out map-reduce over community reports; best with caching) |
+| **Global GraphRAG** | Cluster the KG offline using the **Leiden algorithm** (which groups densely connected nodes into communities) and pre-summarize each cluster; **map-reduce** (summarize each report in parallel, then merge) at query time | Corpus-wide sensemaking (*"What are the top 5 architectural risks across 3,000 postmortems?"*) | High (fan-out map-reduce over community reports; best with caching) |
 | **Hybrid Graph + Vector + BM25** | Run vector/BM25 chunk search alongside 1–2 hop graph neighborhood expansion; fuse with [RRF](../tutorials/hybrid-search-reranking.md) | Everyday enterprise QA mixing structured facts and prose | Fast (`~50–150ms`) and highest practical precision |
+
+## When to use GraphRAG vs. plain vector RAG
+
+GraphRAG adds real engineering weight—ontology design, entity resolution, and graph maintenance—so do not adopt it by default.
+
+- **Use plain Hybrid RAG** when answers live inside single paragraphs, documents are independent, and queries are direct lookups or paraphrases.
+- **Use GraphRAG** when questions routinely span `2–4` linked documents (supply chains, incident ownership, org charts), when facts change over time (`valid_from` / `valid_to`), or when users ask thematic questions spanning thousands of records.
 
 Try switching to **`2-hop`** and clicking **Alice Chen** or **AuthAPI** below to see how **temporal edges** (`valid_to`) and **Leiden community nodes** connect people, incidents, and summaries in one graph:
 
@@ -225,7 +243,7 @@ seed_ids = [ALIASES[k] for k in ["acme corp"] if k in ALIASES]
 print("\n".join(two_hop_context(seed_ids)))
 ```
 
-Notice the `max_edges = 25` cap: **super-nodes** (e.g., `"United States"` or `"Python"` connected to 50,000 nodes) can explode a 2-hop expansion into millions of tokens unless you bound degree, filter by edge type, or rank neighbor edges by vector similarity to the query.
+Notice the `max_edges = 25` cap: this example runs a **Breadth-First Search (BFS)**—exploring all 1-hop neighbors before moving to 2-hop neighbors. Without a cap, **super-nodes** (high-**degree** hubs, meaning nodes connected to tens of thousands of edges like `"United States"` or `"Python"`) can explode a 2-hop expansion into millions of tokens unless you bound degree, filter by edge type, or rank neighbor edges by vector similarity to the query.
 
 ## Common failure modes
 
@@ -236,7 +254,7 @@ Notice the `max_edges = 25` cap: **super-nodes** (e.g., `"United States"` or `"P
 | Graph returns outdated relationships | Facts overwritten or appended with no time bounds | Add `valid_from` / `valid_to` temporal qualifiers on edges |
 | LLM invents relation names (`"IS_RELATED_TO"`) | Open-ended prompt instead of ontology schema | Enforce fixed relation enum + `SHACL`/Pydantic validation gate |
 | Global GraphRAG queries cost $2 each | Map-reducing hundreds of community summaries per turn | Reserve Global search for thematic queries; route lookups to Local/Vector |
-| Deleted documents leave ghost facts in KG | Edges lack `source_doc_id` provenance | Store `doc_id` + `chunk_id` on every edge; cascade deletes via outbox |
+| Deleted documents leave ghost facts in KG | Edges lack `source_doc_id` provenance | Store `doc_id` + `chunk_id` on every edge; cascade deletes via an **outbox** (pending-update queue) |
 
 ## A checklist
 

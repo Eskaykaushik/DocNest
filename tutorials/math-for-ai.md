@@ -1,18 +1,16 @@
 # The Math Behind the Models
 
-A model looks like software. Underneath, it is arithmetic: vectors, matrices, slopes, and probability distributions arranged in a loop. Four ideas carry almost everything you will meet for the rest of this track, and you do not need a math degree to hold them — you need shape intuition, one formula for similarity, one for a slope, and one for turning scores into chances.
+A model looks like software. Underneath, it is arithmetic: **vectors** (ordered lists of numbers), **matrices** (2D grids of numbers), **slopes** (how fast an output changes), and **probability distributions** (chances that add up to 1) arranged in a loop. Four ideas carry almost everything you will meet for the rest of this track, and you do not need a math degree to hold them — just shape intuition and three simple formulas.
 
 This is the on-ramp between "I can move data around in NumPy" and "I understand what a neural network is doing." We stay application-first: each idea shows up at the moment a model actually uses it. If you want the formal treatment, the GATE notes linked at the end go deeper.
 
 ```callout
-**In one sentence:** a model is a chain of matrix multiplies and nonlinearities whose error is a slope we can follow downhill, and whose outputs are a probability distribution over choices.
+**In one sentence:** a model is a chain of matrix multiplies and nonlinearities (curved functions that go beyond straight lines) whose error is a slope we can follow downhill, and whose outputs are a probability distribution over choices.
 ```
 
-## Prerequisites
+## Before we start
 
-- Python Data Essentials — arrays, `.shape`, slicing, element-wise math
-- Basic algebra — substituting numbers into a formula
-- No calculus required; we build the derivative from a slope
+You do not need calculus or linear algebra before reading this page — we build every idea from basic arithmetic. It helps to know two Python ideas from [Python Data Essentials](../tutorials/python-data.md): an **array** is a grid of numbers, and **`.shape`** tells you its dimensions (such as `(3, 4)` for 3 rows and 4 columns). Everything else is introduced step by step below.
 
 ## Four ideas, one forward pass
 
@@ -20,21 +18,21 @@ Every model in this curriculum — a decision tree, a neural network, a Transfor
 
 | Idea | What it is | Where you meet it |
 |---|---|---|
-| **Vector** | An ordered list of numbers with meaning | Embeddings, attention scores |
+| **Vector** | An ordered list of numbers with meaning | **Embeddings** (meaning vectors), **attention scores** (relevance weights) |
 | **Matrix** | A batch of dot products, or a linear map | Layer weights, projections |
-| **Derivative / gradient** | A slope; the direction of steepest increase | Backprop, gradient descent |
+| **Derivative / gradient** | A slope; the direction of steepest increase | **Backprop** (passing error backward), gradient descent |
 | **Probability** | A distribution over outcomes | Softmax, sampling, loss |
 
-Here is the loop they form. Read it left to right, then follow the dashed edge back:
+Here is the loop they form. Read it top to bottom, then follow the dashed edge back:
 
 ```mermaid
 graph TD
-    X[/Input<br/>vector/] --> L(Linear<br/>layer)
-    L --> A(Activation)
-    A --> S(Softmax)
-    S --> P[/Probabilities/]
-    P --> LOSS(Loss vs.<br/>target)
-    LOSS -.->|gradient| L
+    X[/"Input<br/>vector"/] --> L("Linear<br/>layer")
+    L --> A("Activation")
+    A --> S("Softmax")
+    S --> P[/"Probabilities"/]
+    P --> LOSS("Loss vs.<br/>target")
+    LOSS -.->|"gradient"| L
 ```
 
 The forward pass is vectors and matrices. The backward pass is calculus. The output is probability. That is the whole page in one picture.
@@ -69,7 +67,7 @@ $$
 \cos(\mathbf{a},\mathbf{b}) = \frac{\mathbf{a}\cdot\mathbf{b}}{\lVert\mathbf{a}\rVert\,\lVert\mathbf{b}\rVert}.
 $$
 
-Cosine similarity always lands between $-1$ and $1$: $1$ means the same direction, $0$ means perpendicular (unrelated), $-1$ means opposite. That is exactly the number a search engine computes when it asks whether two embeddings are about the same thing. It is also the number behind attention scores in a Transformer: a query vector dotted with key vectors tells the model which tokens are relevant to which.
+Cosine similarity always lands between $-1$ and $1$: $1$ means the same direction, $0$ means perpendicular (unrelated), $-1$ means opposite. That is exactly the number a search engine computes when it asks whether two **embeddings** (vectors encoding text meaning) are about the same thing. It is also the number behind attention scores in a **Transformer** (the neural architecture behind modern language models): a "looking-for" vector (**query**) dotted with "available-here" vectors (**keys**) tells the model which tokens are relevant to which.
 
 > An embedding is a vector where *direction* encodes meaning. "How do I reset my password?" and "I forgot my login" should point in nearly the same direction, even though they share few words.
 
@@ -101,6 +99,13 @@ $$
 
 The transpose $W^\top$ just swaps rows and columns so the inner dimensions line up. When a neural network throws a shape error, this is the rule it is complaining about — not the maths, the bookkeeping. The Neural Networks tutorial's shape-debugging example is entirely this paragraph in practice.
 
+### Trade-offs: dot product vs. cosine similarity
+
+| Measure | What it captures | Use when | Skip when |
+|---|---|---|---|
+| **Raw dot product** ($\mathbf{a}\cdot\mathbf{b}$) | Direction **and** vector length | Inside Transformer attention scores or neural layers where magnitude carries confidence | Comparing documents of different lengths (longer vectors get unfairly high scores) |
+| **Cosine similarity** | Direction **only** (always $-1$ to $1$) | Semantic search and matching text embeddings regardless of length | Vector magnitude itself encodes importance (such as word counts) |
+
 ## Calculus: the slope tells you which way to move
 
 Training a model means making its error smaller. To do that you need to know which direction makes the error go *up*, so you can walk the other way.
@@ -127,7 +132,7 @@ $$
 \frac{\partial L}{\partial w} = \frac{\partial L}{\partial g}\cdot\frac{\partial g}{\partial w}.
 $$
 
-**Backpropagation** is the chain rule applied layer by layer: each layer multiplies the gradient arriving from above by its own local slope. You do not need to derive it by hand to use PyTorch, but you should recognize that no magic is happening — the slope is being passed backward through the same graph used in the forward pass.
+**Backpropagation** is the chain rule applied layer by layer: each layer multiplies the gradient arriving from above by its own local slope. You do not need to derive it by hand to use **PyTorch** (a popular Python library for training neural networks), because PyTorch computes it automatically — the slope is simply passed backward through the same graph used in the forward pass.
 
 ## Probability: scores become choices
 
@@ -145,7 +150,9 @@ $$
 
 The highest score wins most of the probability mass, but every option keeps a nonzero chance. That is exactly how a language model picks the next token: one softmax over the vocabulary, then sample from the distribution. **Temperature** divides the logits before softmax — a low temperature sharpens the distribution toward the top choice, a high one flattens it toward randomness.
 
-Two summary statistics matter as much as the distribution itself. **Expectation** is the weighted average outcome, $E[X]=\sum_i x_i P(x_i)$. **Variance** is the average squared distance from that average. They matter because a model's score is itself a random variable: run the same evaluation twice and it will wobble. Knowing the variance tells you whether a two-point improvement is real or noise.
+Two summary statistics matter as much as the distribution itself. **Expectation** is the weighted average outcome, $E[X]=\sum_i x_i P(x_i)$.
+
+**Variance** is the average squared distance from that average. Both matter because a model's score is itself a random variable: run the same evaluation twice and it will wobble. Knowing the variance tells you whether a two-point improvement is real or noise.
 
 The loss that trains a classifier is built from probability too. **Cross-entropy** for the correct class $c$ is:
 
@@ -163,7 +170,7 @@ Trace one forward pass and name the idea at each step:
 |---|---|---|
 | 1 | Text becomes an embedding vector | Vector |
 | 2 | A layer computes $W\mathbf{x}+\mathbf{b}$ | Matrix |
-| 3 | A nonlinearity keeps the representational power | Activation |
+| 3 | A nonlinearity keeps **representational power** (ability to bend beyond straight lines) | Activation |
 | 4 | Logits become probabilities via softmax | Probability |
 | 5 | Loss measures distance from the target | Probability + calculus |
 | 6 | Gradients flow back through the chain rule | Derivative |
@@ -178,7 +185,7 @@ Nothing here is specific to Transformers or even to deep learning. A linear regr
 | Multiplying arrays element-wise when you meant a dot product | Used `*` instead of `@` or `np.dot` | `A @ x` for matrix math, `A * x` for element-wise |
 | Similarity scores outside $[-1,1]$ | Forgot to normalize by the norms | Divide by $\lVert a\rVert\lVert b\rVert$ for cosine |
 | Loss increases after an update | Added the gradient instead of subtracting it | Gradient points uphill; descend with $w-\eta\nabla L$ |
-| Loss explodes or becomes `nan` | Learning rate too large | Lower $\eta$ by 10× and retry |
+| Loss explodes or becomes `nan` (Not a Number — numeric overflow) | Learning rate too large | Lower $\eta$ by 10× and retry |
 | Probabilities do not sum to 1 | Used scores directly instead of softmax | Apply softmax over the full logit vector |
 | Comparing logits across two models | Logits are unnormalized and model-specific | Compare probabilities or losses, not raw logits |
 | A small metric gain disappears on rerun | Ignored variance / sampling noise | Repeat runs and report spread, not one number |

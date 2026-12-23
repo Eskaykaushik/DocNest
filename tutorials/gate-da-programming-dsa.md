@@ -1,72 +1,113 @@
 # GATE DA: Programming, Data Structures & Algorithms Notes
 
-Programming, Data Structures and Algorithms is the largest subject block in the GATE DA paper — roughly 21 of the 85 subject marks. The questions reward two things: knowing the cost of an operation and reaching for the right Python structure without over-engineering.
+A **data structure** is a way of organizing data in memory (like a list, dictionary, or graph) so certain lookups or updates stay fast. An **algorithm** is a step-by-step recipe that transforms input data into a desired output.
+
+Programming, Data Structures, and Algorithms (**DSA**) is the largest subject block in GATE DA—roughly **21 of the 85 subject marks**. Questions reward knowing how fast operations scale and picking the right Python structure without over-engineering.
 
 ```callout
-**In one sentence:** choose the data structure that matches the access pattern, then prove the loop does not accidentally become quadratic.
+**In one sentence:** pick the data structure that matches how you access the data, then check that your loops do not accidentally turn linear work into quadratic work.
 ```
 
-## Python primitives worth memorising
+## Fundamentals: Big-O notation and hashing
 
-| Need | Use | Cost |
+**Big-O notation** describes how an algorithm's runtime or memory grows as input size `n` gets large, ignoring constant multipliers and small terms. `O(1)` means constant time (same work whether `n = 10` or `n = 10,000,000`), `O(log n)` halves the problem each step, `O(n)` visits each item once, and `O(n²)` compares roughly every pair of items.
+
+A **hash table** (used by Python `dict` and `set`) converts each key into an array slot index using a hash function, giving `O(1)` average lookup. A **hash collision** happens when two different keys land on the same slot; if many keys collide, lookup degrades toward `O(n)` in the worst case.
+
+## Python primitives and when to reach for them
+
+Choosing the right built-in container solves most Python coding questions cleanly:
+
+| Need | Python structure | Cost & plain-English why |
 | --- | --- | --- |
-| Indexed sequence | `list` | O(1) access, O(n) insert in the middle |
-| Key lookup | `dict` | O(1) average |
-| Unique set | `set` | O(1) average membership |
-| Count frequencies | `collections.Counter` | O(n) build |
-| Default buckets | `collections.defaultdict` | Avoids "key not found" branches |
-| Top `k` items | `heapq.nlargest` | O(n log k) |
-| Queue with pop-left | `collections.deque` | O(1) at both ends |
+| Indexed sequence | `list` | `O(1)` index lookup; `O(n)` to insert or delete at the front because items shift |
+| Key-to-value lookup | `dict` | `O(1)` average lookup via hashing |
+| Unique membership | `set` | `O(1)` average `x in s` check (avoids scanning a list) |
+| Frequency counts | `collections.Counter` | `O(n)` single-pass tally of items |
+| Default buckets | `collections.defaultdict` | Auto-creates missing keys (great for adjacency lists) |
+| Top `k` largest/smallest | `heapq` (`nlargest` / `heappush`) | **Heap**: a binary tree where parent ≤ children (or ≥), giving `O(n log k)` top-`k` |
+| Queue / double-ended | `collections.deque` | **Deque** (double-ended queue): `O(1)` append and `popleft()` at both ends |
 
-A comprehension is not just style. `sum(x*x for x in xs)` streams values; `[x*x for x in xs]` builds a second list you may not need.
+Even small syntax choices affect memory. A **generator expression** like `sum(x * x for x in xs)` streams values one at a time in `O(1)` extra space, whereas a **list comprehension** `[x * x for x in xs]` builds an entire second `O(n)` list first.
 
-## Complexity table
+## Decision map: matching a problem to a structure or algorithm
 
-| Operation | Cost |
+```mermaid
+graph TD
+    Q["What does the<br/>question ask?"] -->|"Fast membership<br/>or counting"| H("dict / set /<br/>Counter — O(1)")
+    Q -->|"FIFO queue or<br/>sliding window"| D("collections.deque<br/>O(1) both ends")
+    Q -->|"Top-k items or<br/>priority order"| HP("heapq min-heap<br/>O(n log k)")
+    Q -->|"Graph shortest path<br/>or dependencies"| G("Check graph<br/>edges & cycles")
+    G -->|"Unweighted<br/>edges"| B[/"BFS — O(V + E)"/]
+    G -->|"Weights >= 0"| DJ[/"Dijkstra —<br/>O((V+E) log V)"/]
+    G -->|"No cycles<br/>(DAG)"| TS[/"Topological Sort<br/>via DFS/Kahn"/]
+```
+
+## Graphs, trees, and DAGs
+
+A **graph** models connections using **vertices** (`V`, nodes) linked by **edges** (`E`). A **tree** is a connected graph with no cycles, and a **DAG (Directed Acyclic Graph)** is a directed graph with one-way arrows and zero cycles—the standard shape for task dependencies, course prerequisites, and ML compute pipelines.
+
+Because a DAG has no cycles, you can arrange its vertices in a **topological order** so every prerequisite appears before the tasks that depend on it. On general graphs, two foundational traversals visit vertices in `O(V + E)` time:
+
+- **BFS (Breadth-First Search)** explores neighbors layer by layer using a queue (`deque`), guaranteeing the fewest-edge path in an unweighted graph.
+- **DFS (Depth-First Search)** follows one branch as deep as possible before backtracking (using recursion or an explicit stack), ideal for cycle detection and topological sorting.
+
+For weighted graphs with non-negative edge costs, **Dijkstra's algorithm** uses a priority queue (heap) to expand the closest unvisited vertex first. For grouping connected clusters or spotting cycles in undirected edges, **Union-Find** (Disjoint Set Union) merges and checks sets in nearly `O(1)` **amortised** time (average cost per step across a sequence of operations).
+
+## Complexity reference table
+
+| Operation | Time complexity |
 | --- | --- |
-| Binary search in a sorted array | O(log n) |
-| Hash lookup, average case | O(1) |
-| Hash lookup, worst case | O(n) |
-| Merge sort / quicksort average | O(n log n) |
-| Quicksort worst case | O(n²) |
-| BFS / DFS on a graph | O(V + E) |
-| Dijkstra with a binary heap | O((V + E) log V) |
-| Matrix multiplication, plain | O(n³) |
+| Binary search in a sorted array | `O(log n)` |
+| Hash lookup (`dict`/`set`), average case | `O(1)` |
+| Hash lookup, worst case (all keys collide) | `O(n)` |
+| Merge sort / Quicksort average | `O(n log n)` |
+| Quicksort worst case (bad pivots) | `O(n²)` |
+| BFS / DFS on an adjacency-list graph | `O(V + E)` |
+| Dijkstra with a binary heap | `O((V + E) log V)` |
+| Matrix multiplication, standard nested loops | `O(n³)` |
 
-When you see `if x in items` inside a loop over `items`, stop. A `set` usually turns O(n²) into O(n).
+Whenever you spot `if x in items` inside a loop over `items`, pause immediately. If `items` is a `list`, each check scans up to `n` elements (`O(n²)` total); switching `items` to a `set` drops total work to `O(n)`.
 
-## Pattern recognition
+## Pattern recognition and sorting
 
 | Question shape | First tool to try |
 | --- | --- |
 | "Count how often each item appears" | `Counter` |
-| "Top k frequent / smallest k" | Heap |
-| "Shortest path, all edges equal" | BFS |
-| "Weighted shortest path, non-negative" | Dijkstra |
-| "Detect a cycle" | DFS colours or Union-Find |
-| "Group connected components" | BFS/DFS or Union-Find |
-| "Sliding window maximum" | Deque |
+| "Top `k` frequent / smallest `k`" | `heapq` |
+| "Shortest path, all edges equal weight" | BFS with `deque` |
+| "Weighted shortest path, weights ≥ 0" | Dijkstra with heap |
+| "Task scheduling with prerequisites" | DAG topological sort |
+| "Detect a cycle or group components" | DFS colors or Union-Find |
+| "Sliding window maximum" | Monotonic `deque` |
 
 ```callout
-**GATE nuance:** recursion is elegant but Python's default recursion limit is around 1000. For a deep chain on a NAT question, an iterative stack is safer than `sys.setrecursionlimit`.
+**GATE nuance:** recursion is clean to read, but Python's default call-stack recursion limit is roughly `1000` frames. For deep trees or long chains on a **NAT** (Numerical Answer Type) trace, an iterative `while` loop with an explicit list stack is safer than `sys.setrecursionlimit`.
 ```
 
-## Sorting with keys
-
-`sorted(items, key=...)` is stable, which matters when two records tie. Sorting by `(−count, name)` gives descending count with alphabetical tie-breaking in one line:
+Python's `sorted(items, key=...)` uses Timsort, which is a **stable sort**—equal keys keep their original relative order. Passing a tuple key like `(-count, name)` sorts by descending count and breaks ties alphabetically in one line:
 
 ```python
 rows = [("b", 2), ("a", 2), ("c", 5)]
 print(sorted(rows, key=lambda row: (-row[1], row[0])))
 ```
 
+## Trade-offs: choosing the right tool
+
+| Choice | When to use it | When to skip or switch |
+| --- | --- | --- |
+| **Merge sort** vs **Quicksort** | Use Merge sort when you need guaranteed `O(n log n)` worst-case and **stability** | Use Quicksort in memory-tight arrays where average `O(n log n)` in-place speed beats extra `O(n)` buffer space |
+| **BFS** vs **DFS** | Use BFS for shortest unweighted paths (needs `O(V)` queue space for wide graphs) | Use DFS for cycle checks, topological sort, or deep narrow trees (`O(h)` stack space) |
+| **`list`** vs **`deque`** | Use `list` for random indexing `arr[i]` and appending at the right end | Use `deque` whenever you pop or insert at the left end (`popleft()`) |
+| **`set`/`dict`** vs **sorted `list`** | Use `set`/`dict` for `O(1)` exact key lookup | Use a sorted `list` + `bisect` (`O(log n)`) when you need range queries or sorted iteration |
+
 ## Common pitfalls
 
-- Mutating a list while iterating over it.
-- Using `list.pop(0)` as a queue — that is O(n); use `deque`.
-- Assuming dictionary order is sorted. It preserves insertion order, not key order.
-- Losing integer precision is not a Python problem, but `3 / 2` is `1.5` while `3 // 2` is `1`.
-- Confusing `sorted()` (returns a new list) with `list.sort()` (in place, returns `None`).
+- Mutating a Python `list` (removing or inserting elements) while iterating forward over it—indices shift and skip elements.
+- Using `list.pop(0)` as a queue—each pop shifts every remaining element (`O(n)` per pop, `O(n²)` total); use `deque.popleft()`.
+- Assuming a Python `dict` keeps keys sorted—it preserves **insertion order**, not alphabetical or numeric order.
+- Mixing up Python division operators: `3 / 2` returns float `1.5`, while floor division `3 // 2` returns integer `1`.
+- Confusing `sorted(a)` (returns a new sorted list) with `a.sort()` (sorts in place and returns `None`).
 
 ## Worked example
 
@@ -140,14 +181,16 @@ GATE wants the complexity argument, not just the printed pair: count in one pass
 
 ## Glossary
 
-- **Amortised** — average cost per operation over a sequence, even if one operation is expensive.
-- **Stable sort** — equal keys keep their original relative order.
-- **Heap** — a tree where the parent dominates its children; root is min or max.
-- **Hash collision** — two keys map to the same bucket, degrading lookup.
+- **Big-O notation** — upper bound describing how time or space scales as input size `n` grows.
+- **Amortised cost** — average cost per operation over a sequence, even if occasional operations are expensive.
+- **Stable sort** — sorting method where equal keys preserve their original input order.
+- **Heap** — tree structure where every parent dominates its children (root is always min or max).
+- **Hash collision** — two distinct keys map to the same hash bucket, slowing lookup if unresolved.
+- **DAG** — Directed Acyclic Graph; a one-way graph with no cycles, supporting topological order.
 
 ## Wrapping up
 
-For every practice problem, write the complexity beside the code. A correct program with the wrong complexity is still the wrong answer in DA. This is the heaviest subject in the paper, so revisit it last as well as first.
+For every practice problem you code, write the Big-O time and space complexity right beside your solution. In GATE DA, a correct program paired with the wrong complexity is still a wrong answer—and because DSA is the heaviest subject in the paper, revisit it both first and last.
 
 ## Sources
 

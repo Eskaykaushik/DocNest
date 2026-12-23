@@ -1,81 +1,92 @@
 # Case Study: Multi-Tenant Enterprise RAG
 
-Putting RAG over 20 internal PDFs is an afternoon script. Putting RAG over 15 million documents belonging to 1,200 enterprise customers—where one customer's HR policy must never leak to another, fresh uploads must show up reliably, and one customer's bulk ingestion cannot stall everyone else's chat—is a full systems architecture problem.
+Building **RAG (Retrieval-Augmented Generation)**—fetching relevant passages from private documents and pasting them into an LLM prompt—over `20` PDFs is an afternoon script. Serving RAG over `15 million` document **chunks** (short indexed text passages) across `1,200` paying organizations—where Tenant A's HR policy must never leak to Tenant B, new uploads appear reliably, and one customer's bulk onboarding never slows down everyone else's chat—is a complete distributed systems design problem.
 
-This case study ties together [Designing an AI System](../tutorials/system-design-method.md) and the four Systems Foundations tutorials into one end-to-end blueprint.
+This case study pulls together [Designing an AI System](../tutorials/system-design-method.md) and the four Systems Foundations tutorials into one end-to-end blueprint.
 
 ```callout
 **In one sentence:** isolate tenants at every boundary (gateway quotas, outbox-synced storage, pre-filtered vector shards, and cache keys), separate interactive chat from async ingestion queues, and budget both latency per hop and Little's Law concurrency up front.
 ```
 
+## Fundamentals: why enterprise RAG outgrows a prototype
+
+A weekend RAG prototype puts all PDFs in one vector index and calls `similarity_search(query)` directly from the API route. Four real-world forces break that pattern in enterprise B2B software:
+
+- **Multi-tenancy and ACLs (Access Control Lists):** Multiple **tenants** (customer organizations) share the platform, and even inside one company, employees have different permissions (`acl_groups`). Security must happen inside database/index queries, never in prompt instructions.
+- **Dual-write consistency:** Deleting a PDF in **SQL (Structured Query Language)** while leaving its embeddings inside a separate vector database creates ghost citations from deleted confidential files.
+- **Hybrid accuracy vs. latency:** Pure vector search misses exact part numbers or error codes, while heavy **rerankers** (second-stage models that re-score candidates) add latency if given too many chunks.
+- **Noisy neighbors:** One customer uploading `5,000` PDFs at 10:00 AM can exhaust shared **TPM (Tokens Per Minute)** and **RPM (Requests Per Minute)** limits unless background ingestion sits in its own throttled queue.
+
 ## The situation
 
-A B2B workspace product serves **1,200 customer organizations** (`~15M` total chunks across PDFs, Notion exports, and wikis; largest single tenant holds `1.2M` chunks). Users ask grounded questions inside an interactive chat panel and expect cited answers.
+A B2B workspace product serves **1,200 customer organizations** (`~15M` total chunks across PDFs, Notion exports, and wikis; the largest single tenant owns `1.2M` chunks). Users ask grounded questions in a live chat sidebar and expect cited answers.
 
-The constraints:
+The workload constraints:
 
-- **Latency:** `p95 TTFT <= 1.2s`, full answer stream within `5s`; retrieval + rerank hop `<= 180ms`.
-- **Availability:** `99.9%` monthly SLO with graceful fallback if the primary LLM provider degrades.
-- **Security / Tenancy:** Zero cross-tenant retrieval or cache leaks; per-document ACL enforcement (`group_id` permissions).
-- **Freshness:** Uploaded or deleted files must reflect accurately without silent dual-write drift (`pending → indexing → ready`).
-- **Traffic shape:** `40` peak RPS interactive queries (`~160` concurrent streams at `4s` avg duration), plus spiky bulk document uploads (`5,000` PDFs at once during onboarding).
+- **Latency:** **`p95`** (95th percentile) **TTFT (Time to First Token)** `<= 1.2s`, full streamed answer within `5s`; search + rerank hop `<= 180ms`.
+- **Availability:** `99.9%` monthly **SLO (Service Level Objective)** with automatic fallback if the primary LLM provider degrades.
+- **Security & Tenancy:** Zero cross-tenant retrieval or cache leaks; per-document `group_id` ACL checks.
+- **Freshness:** Uploaded or deleted files sync reliably (`pending → indexing → ready`) without silent drift.
+- **Traffic shape:** `40` peak **RPS (Requests Per Second)** interactive queries (`~160` concurrent streams at `4s` avg duration), plus spiky onboarding bursts (`5,000` PDFs uploaded at once).
 
 ## The architecture
 
 ```mermaid
 graph TD
-    U[/User query<br/>or upload/] --> GW(AI Gateway<br/>JWT + tenant limit)
-    GW -->|query| ORCH(Stateless<br/>RAG API)
-    GW -->|upload| S3[(Object<br/>storage)]
-    ORCH --> DB[(Postgres +<br/>outbox)]
-    ORCH --> V{{Vector DB<br/>tenant pre-filter}}
-    ORCH --> BM{{Lexical<br/>BM25}}
-    V --> RRF(RRF +<br/>reranker)
+    U[/"User query<br/>or upload"/] --> GW("AI Gateway<br/>JWT + tenant limit")
+    GW -->|"query"| ORCH("Stateless<br/>RAG API")
+    GW -->|"upload"| S3[("Object<br/>storage")]
+    ORCH --> DB[("Postgres +<br/>outbox")]
+    ORCH --> V{{"Vector DB<br/>tenant pre-filter"}}
+    ORCH --> BM{{"Lexical<br/>BM25"}}
+    V --> RRF("RRF +<br/>reranker")
     BM --> RRF
-    RRF --> CACHE[(Tenant-scoped<br/>cache)]
-    RRF --> LLM((Primary /<br/>fallback LLM))
-    DB -.->|outbox job| Q[(Ingestion<br/>queue)]
-    Q --> W(Async chunk +<br/>embed worker)
+    RRF --> CACHE[("Tenant-scoped<br/>cache")]
+    RRF --> LLM(("Primary /<br/>fallback LLM"))
+    DB -.->|"outbox job"| Q[("Ingestion<br/>queue")]
+    Q --> W("Async chunk +<br/>embed worker")
     W --> V
     W --> BM
-    W --> DLQ[(Dead-letter<br/>queue)]
+    W --> DLQ[("Dead-letter<br/>queue")]
 ```
 
-Every boundary does specific work:
+Every component owns a clear boundary:
 
 | Layer | Responsibility | Key system decision |
 | --- | --- | --- |
-| **AI Gateway** | Auth, per-tenant RPM/TPM, SSE proxy (`proxy_buffering off`), model fallback | Isolates noisy neighbors and routes around regional `429`/`5xx` spikes |
-| **Postgres + PgBouncer** | Users, `tenant_id`, doc metadata, `ACL` groups, transactional `outbox` | Transaction-mode pooling; DB connections close before any LLM call |
-| **Object Storage (S3)** | Raw PDFs, extracted Markdown, artifact dumps | Keeps large blobs out of SQL and message brokers |
-| **Vector DB + BM25** | SQ8-quantized HNSW + SSD rescoring + lexical index | Top huge tenants in dedicated shards; small tenants pre-filtered by `(tenant_id, acl_group)` |
-| **Ingestion Queue + DLQ** | Chunking, embedding, and atomic index upsert/delete | Separate provider quota from interactive chat; poison PDFs go to DLQ |
+| **AI Gateway** | **JWT** (signed identity token) auth, per-tenant RPM/TPM, **SSE (Server-Sent Events)** streaming (`proxy_buffering off`), model fallback | Isolates **noisy neighbors** (bursting tenants) and routes around `429`/`5xx` spikes |
+| **Postgres + `PgBouncer`** | Users, `tenant_id`, doc metadata, ACL groups, transactional **outbox** (pending sync jobs table) | **`PgBouncer`** transaction pooling; DB connections close before any LLM call |
+| **Object Storage (S3)** | Raw PDFs, extracted Markdown, trace dumps | Keeps large binary blobs out of SQL and message queues |
+| **Vector DB + `BM25`** | **SQ8** (8-bit Scalar Quantized) **HNSW** (Hierarchical Navigable Small World) graph index + **SSD** (Solid-State Drive) rescoring + **BM25** (keyword search) | Dedicated shards for giant tenants; small tenants pre-filtered by `(tenant_id, acl_group)` |
+| **Ingestion Queue + DLQ** | Chunking, embedding, atomic index updates | Separate quota from live chat; poison PDFs route to **DLQ (Dead-Letter Queue)** |
+
+**Trade-off (when to keep it simpler):** If you serve `<50` tenants and `<5M` total chunks, skip separate vector clusters and run `pgvector` + Postgres full-text search inside one database—adopting dedicated HNSW shards only when memory or noisy giant tenants force the split.
 
 ## The four decisions that make or break it
 
 ### 1. Transactional outbox for SQL ↔ Vector consistency
 
-If you write document metadata to Postgres and call the vector DB directly in the HTTP handler, a crash or timeout between the two creates ghost citations or missing files. Instead:
+Writing document metadata to Postgres and calling the vector DB directly in an HTTP handler fails whenever a crash or timeout happens between the two calls. Instead:
 
-1. Upload raw file to Object Storage (`s3://docs/{tenant}/{doc_id}.pdf`).
-2. Inside **one Postgres transaction**, insert `(doc_id, tenant_id, status='indexing', content_hash)` and an `outbox_events` row (`UPERT_DOC` or `DELETE_DOC`).
-3. An outbox relay pushes the job onto the ingestion queue; the worker chunks, embeds, upserts with deterministic `chunk_id = doc_id:version:idx`, deletes old version tombstones, and updates Postgres `status='ready'`.
+1. Upload the raw PDF to Object Storage (`s3://docs/{tenant}/{doc_id}.pdf`).
+2. Inside **one Postgres transaction**, save `(doc_id, tenant_id, status='indexing', content_hash)` and an `outbox_events` row (`UPSERT_DOC` or `DELETE_DOC`).
+3. An outbox relay pushes the job to the ingestion queue; the worker chunks, embeds, upserts with deterministic `chunk_id = doc_id:version:idx`, removes old version **tombstones** (deleted/superseded chunk markers), and commits `status='ready'` **idempotently** (safely repeatable on retries).
 
 ### 2. Tenant isolation in code—never in the prompt
 
-Three places must enforce `tenant_id` structurally:
+Enforce `tenant_id` structurally in three layers:
 
-- **Retrieval filter:** Pre-filter HNSW and BM25 on `tenant_id` AND the caller's `acl_groups` *before* vector distance scoring ([Vector Database Architecture](../tutorials/vector-databases-internals.md)).
-- **Prompt & semantic cache keys:** Always hash `tenant_id + acl_signature + query/chunks` so Tenant A can never hit Tenant B's cached response.
-- **Traces & logs:** Redact PII at the gateway exporter and tag OpenTelemetry spans with `tenant_id` for per-customer cost and SLO debugging ([LLM Observability](../tutorials/llm-observability.md)).
+- **Retrieval pre-filter:** Apply `tenant_id` and caller `acl_groups` inside the HNSW and BM25 search *before* scoring top neighbors ([Vector Database Architecture](../tutorials/vector-databases-internals.md)).
+- **Semantic & prompt cache keys:** Hash `tenant_id + acl_signature + query/chunks` for any **semantic cache** (answer cache keyed by query meaning) so Tenant A never receives Tenant B's cached reply.
+- **Traces & logs:** Scrub **PII (Personally Identifiable Information)** at the gateway and tag **OpenTelemetry spans** (structured timing records tracing each request hop) with `tenant_id` ([LLM Observability](../tutorials/llm-observability.md)).
 
 ### 3. Hybrid search with latency-budgeted reranking
 
-Run **BM25 + dense SQ8 HNSW** in parallel (`top_k = 30` each, `~35ms`), fuse via Reciprocal Rank Fusion (`RRF`), and send only the **top `25` candidates** to a cross-encoder reranker (`~65ms`), keeping total retrieval well under `180ms` before LLM prefill starts ([Hybrid Search and Reranking](../tutorials/hybrid-search-reranking.md)).
+Run **BM25 keyword search + dense SQ8 HNSW** in parallel (`top_k = 30` each, `~35ms`), combine lists using **RRF (Reciprocal Rank Fusion—merging ranked lists by position)**, and pass only the **top `25` candidates** to a **cross-encoder reranker** (a high-accuracy model scoring query + passage together, `~65ms`). Total retrieval stays under `180ms` before LLM **prefill** (reading the input prompt before generating the first token) begins ([Hybrid Search and Reranking](../tutorials/hybrid-search-reranking.md)).
 
 ### 4. Separate queues and quotas for chat vs. onboarding
 
-Onboarding 5,000 PDFs must never trip `429` rate limits for live chat users. Give interactive chat a dedicated **priority lane** (`75%` of embedding/LLM TPM budget) and run background ingestion workers under a capped concurrency pool with exponential backoff + jitter and a DLQ ([Resilience, Rate Limiting, Queues & Backpressure](../tutorials/resilience-queues-backpressure.md)).
+Give live chat a dedicated **priority lane** (`75%` of embedding/LLM TPM budget) and run bulk ingestion under capped concurrency with exponential backoff + jitter and a DLQ ([Resilience, Rate Limiting, Queues & Backpressure](../tutorials/resilience-queues-backpressure.md)).
 
 ## Latency and capacity budget
 
@@ -84,19 +95,19 @@ Onboarding 5,000 PDFs must never trip `429` rate limits for live chat users. Giv
 | Gateway auth + rate limit | `15ms` | Redis token bucket (`RPM + TPM`) |
 | Parallel BM25 + SQ8 HNSW + RRF | `45ms` | Pre-filtered by `tenant_id` + `acl_groups` |
 | Cross-encoder rerank (top 25) | `65ms` | Skipped on simple single-doc lookups |
-| LLM TTFT (cached system prefix) | `450ms` | Prefix-aware LB / sticky provider key |
+| LLM TTFT (cached system prefix) | `450ms` | Prefix-aware routing / sticky provider key |
 | **Total p95 TTFT** | **`~575ms`** | Leaves `625ms` headroom under `1.2s` SLO |
 
-Using **Little's Law** ($L = \lambda \times W$) at `40` peak RPS and `4.0s` average stream duration: $L = 40 \times 4.0 = 160$ concurrent streaming connections (`~200` with `25%` burst headroom). FastAPI async workers hold DB connections only for the `~5ms` metadata/ACL lookup—never during the `4s` LLM stream—so `PgBouncer` needs only `~30` pooled Postgres connections instead of `200+`.
+Applying **Little's Law** ($L = \lambda \times W$, where $\lambda$ is arrival rate and $W$ is duration) at `40` peak RPS and `4.0s` average stream duration gives $L = 40 \times 4.0 = 160$ concurrent streaming connections (`~200` with `25%` burst headroom). Because FastAPI async handlers hold DB sockets only for the `~10ms` ACL check—never across the `4s` LLM stream—`PgBouncer` needs only `~25` pooled connections instead of `200+`.
 
 ## Failure paths
 
 | Failure | Detection | Response |
 | --- | --- | --- |
-| Primary LLM `429` / `5xx` spike | Gateway circuit breaker | Fail over immediately to secondary region or backup model |
-| Vector shard slow or degraded | Retrieval timeout (`250ms`) | Degrade gracefully to BM25-only shortlist so chat keeps answering |
-| User queries freshly uploaded PDF | Postgres `status='indexing'` | UI shows "Indexing in progress" badge; optionally pass raw extracted text if small |
-| Corrupt/encrypted PDF fails parsing | Worker fails `3` attempts | Route `doc_id` to DLQ, mark `status='failed'`, notify user clearly |
+| Primary LLM `429` / `5xx` spike | Gateway circuit breaker | Fail over automatically to backup region or model |
+| Vector shard slow or degraded | Retrieval timeout (`250ms`) | Degrade gracefully to BM25 keyword results so chat stays up |
+| User queries freshly uploaded PDF | Postgres `status='indexing'` | UI shows `"Indexing in progress"` badge; optionally pass raw extracted text if short |
+| Corrupt/encrypted PDF fails parsing | Worker fails `3` attempts | Route `doc_id` to DLQ, mark `status='failed'`, alert user |
 | DB pool saturation | `PgBouncer` queue wait alert | Enforce short query timeouts (`2s`) and shed non-critical analytics reads |
 
 ## Common failure modes
@@ -104,10 +115,10 @@ Using **Little's Law** ($L = \lambda \times W$) at `40` peak RPS and `4.0s` aver
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
 | Cross-tenant leak in semantic cache | Cache key omitted `tenant_id` / `acl_groups` | Key caches on `(tenant_id, acl_hash, query_or_chunk_ids)` |
-| Selective enterprise tenant gets 0 chunks | Post-filtering global HNSW `top_k` | Use pre-filtered HNSW and dedicated shards for giant tenants |
-| Deleted confidential doc still cited | SQL delete didn't propagate to vector/BM25 | Drive deletes through transactional `outbox_events` + idempotent cleanup |
+| Selective enterprise tenant gets `0` chunks | Post-filtering a global HNSW `top_k` | Pre-filter inside HNSW and assign dedicated shards for huge tenants |
+| Deleted confidential doc still cited | SQL delete did not propagate to vector/BM25 | Drive deletes via transactional `outbox_events` + idempotent cleanup |
 | Bulk customer onboarding breaks chat | Shared embedding/chat TPM quota | Split queues and reserve strict interactive TPM headroom |
-| Streams stall at reverse proxy | Default proxy buffering + 60s timeout | Set `X-Accel-Buffering: no`, `proxy_buffering off`, and `300s` read timeout |
+| Streams stall at reverse proxy | Default proxy buffering + `60s` timeout | Set `X-Accel-Buffering: no`, `proxy_buffering off`, and `300s` read timeout |
 
 ## A checklist
 
@@ -130,11 +141,11 @@ Your Enterprise RAG platform stores `15,000,000` chunks (`1,536`-dim embeddings)
 `N = 15M`, `dim = 1,536`; peak $\lambda = 40\text{ req/s}$; $W_{\text{stream}} = 4.0\text{ s}$; $W_{\text{sql}} = 0.01\text{ s}$; Postgres `max_connections = 100`.
 
 ### Find
-Vector memory format, active DB connection concurrency vs. stream concurrency, and ingestion queue throttling cap.
+Vector memory format (**FP32** [4 bytes/dim] vs. **SQ8** [1 byte/dim]), active DB connection concurrency vs. stream concurrency, and ingestion queue throttling cap.
 
 ### Step: Size vector RAM with SQ8 quantization + SSD rescoring
-Raw FP32 (`15M × 1,536 × 4 B = 92.16 GB`) busts the `32 GB` cap. Switching HNSW search vectors to **SQ8 (`1 B/dim`)**:
-`15M × 1,536 × 1 B = 23.04 GB` + `~2.2 GB` graph (`M=16`) = **`~25.2 GB` RAM**, keeping full FP16 vectors on NVMe SSD to rescore top-50 candidates.
+Raw **FP32** (32-bit floats: `15M × 1,536 × 4 B = 92.16 GB`) busts the `32 GB` cap. Switching HNSW search vectors to **SQ8 (`1 B/dim`)**:
+`15M × 1,536 × 1 B = 23.04 GB` + `~2.2 GB` graph (`M=16`) = **`~25.2 GB` RAM**, keeping full **FP16** (16-bit floats) vectors on NVMe SSD to rescore top-50 candidates.
 
 ### Step: Compute stream concurrency vs. SQL connection concurrency (Little's Law)
 Streaming HTTP slots needed: $L_{\text{stream}} = 40 \times 4.0 = \mathbf{160}$ concurrent SSE connections (`200` with `25%` burst headroom).
@@ -181,11 +192,12 @@ Little's Law separates fast local I/O (`10ms` SQL) from slow external I/O (`4s` 
 
 ## Glossary
 
-- **Transactional outbox** — writing pending index-sync events in the same database transaction as document metadata changes.
-- **Pre-filtering** — applying `tenant_id` and ACL bitmaps inside vector traversal before ranking top-k neighbors.
-- **SQ8 + rescoring** — keeping 8-bit quantized vectors in RAM for fast ANN search and rescoring top candidates from disk.
-- **Noisy neighbor** — one tenant's burst traffic saturating shared rate limits, queues, or shards for other tenants.
-- **Little's Law ($L = \lambda \times W$)** — concurrency equals arrival rate multiplied by time held in that stage.
+- **Transactional outbox** — writing pending index-sync jobs inside the same ACID database transaction as document metadata changes.
+- **Pre-filtering** — applying `tenant_id` and ACL bitmaps inside vector search *before* ranking top-k neighbors.
+- **SQ8 + SSD rescoring** — compressing in-memory vectors to 8-bit integers for fast search, then re-scoring top candidates using higher-precision vectors on SSD.
+- **RRF (Reciprocal Rank Fusion)** — rank-based method combining BM25 keyword matches and vector similarity results.
+- **Noisy neighbor** — one tenant's traffic burst saturating shared quotas, queues, or shards for other customers.
+- **Little's Law ($L = \lambda \times W$)** — concurrency equals arrival rate multiplied by time spent in that stage.
 
 ## Wrapping up
 

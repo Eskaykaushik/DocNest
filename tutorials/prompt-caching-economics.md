@@ -1,32 +1,35 @@
 # Prompt Caching and Token Economics
 
-An agent sends the same 8,000-token instruction block, tool definitions, and policy document on every turn. A thirty-turn session pays for that prefix thirty times, even though nothing about it changed after the first request. The model is not learning your prompt. It is recomputing it.
+An agent sends the same 8,000-**token** (sub-word text chunk) instruction block, tool definitions, and policy document on every turn. A thirty-turn session pays for that opening **prefix** (the unchanged text at the start of the prompt) thirty times, even though nothing about it changed after the first request. The model is not learning your prompt. It is recomputing it.
 
-Prompt caching fixes that by reusing the intermediate states for the unchanged prefix. It is one of the few optimisation techniques where the mechanism is simple, the savings are large, and almost every failure is a placement mistake.
+**Prompt caching** (also called **prefix caching**) fixes that by saving and reusing the model's intermediate calculations for an unchanged prefix. It is one of the few optimisation techniques where the mechanism is simple, the savings are large, and almost every failure is a placement mistake.
 
 ```callout
 **In one sentence:** caching reuses key/value states for an exact, unchanged prompt prefix — put stable content first, keep changing content after the breakpoint, and verify the hit rate in usage fields.
 ```
 
-## What is actually cached
+## Fundamentals: what is actually cached
 
-When a model processes input tokens, it computes intermediate key/value (KV) states that let later tokens attend to earlier ones. Prompt caching stores those KV states, not the text, and not the answer.
+Before looking at pricing, understand what happens inside a Transformer model when it reads your prompt:
+
+- **Attention and KV (Key/Value) states:** as a model reads each input token, it calculates mathematical **Key** and **Value** vectors so later tokens can look back ("attend") to earlier context. That initial input pass is called **prefill**.
+- **Prefix caching (KV cache):** instead of discarding those Key/Value states after one API call, prompt caching keeps them in fast GPU memory for a short time. When the next request starts with the *exact* same prefix, the server loads the **KV cache** instead of recomputing it.
 
 ```mermaid
 graph TD
-    P[/Request<br/>prefix/] --> X{{Exact<br/>match?}}
-    X -->|hit| K[(KV<br/>cache)]
-    X -->|miss| W(Process<br/>full prefix)
-    K --> M((Model))
+    P[/"Request<br/>prefix"/] --> X{{"Exact<br/>match?"}}
+    X -->|"hit"| K[("KV<br/>cache")]
+    X -->|"miss"| W("Process<br/>full prefix")
+    K --> M(("Model"))
     W --> M
-    M --> A[/Answer/]
+    M --> A[/"Answer"/]
 ```
 
 Three consequences follow directly:
 
 - **It is a prefix, not a bag of tokens.** Reordering the prompt or inserting a token near the front invalidates everything after that point.
-- **It is exact.** A timestamp, a different tool schema, or an extra space in a system message means a miss. Embedding similarity is not involved.
-- **It does not speed up generation.** Output tokens are still produced one at a time. Caching shortens the wait before the first token.
+- **It is exact.** A timestamp, a different tool schema, or an extra space in a system message means a miss. Semantic embedding similarity is not involved.
+- **It does not speed up generation.** Output tokens are still produced one at a time. Caching shortens **time to first token (TTFT)**—the prefill wait before the first answer token streams out.
 
 OpenAI's guide describes the cache as preserving KV states for an eligible prefix; Anthropic's docs describe a hierarchy covering `tools`, `system`, then `messages`. Different providers, same underlying idea.
 
@@ -63,7 +66,7 @@ The formula generalises: for a prefix of `P` tokens, `N` requests, write multipl
 
 ### Output pricing asymmetry & routing math
 
-Input tokens tell only half the cost story. Across almost every frontier model, **output tokens cost `3×–10×` more per million than input tokens** (for instance, `$2 / 1M` input vs. `$8–$15 / 1M` output)—and with [Reasoning Models](../tutorials/reasoning-models.md), invisible thinking tokens count as *output* tokens!
+Input tokens tell only half the cost story. Why? Reading input tokens (**prefill**) runs across the whole prompt in parallel, whereas generating output tokens (**decode**) happens sequentially one token at a time. Across almost every frontier model, **output tokens cost `3×–10×` more per million than input tokens** (for instance, `$2 / 1M` input vs. `$8–$15 / 1M` output)—and with [Reasoning Models](../tutorials/reasoning-models.md), invisible thinking tokens count as *output* tokens!
 
 Once prompt caching trims your input cost by `80%`, output length quickly becomes `60–85%` of your total monthly bill. That changes what you optimize:
 
@@ -85,7 +88,7 @@ system: "You are a helpful assistant. Today is 2026-11-23."
 user:   "Summarise this document..."
 ```
 
-Put a breakpoint after the user message and the cached hash includes today's date. Tomorrow every request misses. Put it after the system text and the timestamp still breaks it. The fix is to move varying content out of the prefix entirely:
+Put a breakpoint after the user message and the cached **hash** (a deterministic fingerprint of the exact token sequence) includes today's date. Tomorrow every request misses. Put it after the system text and the timestamp still breaks it. The fix is to move varying content out of the prefix entirely:
 
 ```text
 system: "You are a helpful assistant."
@@ -120,7 +123,7 @@ If you need several freshness domains, use more than one breakpoint. Stable inst
 The mechanism is shared; the controls are not. Check the current docs before you copy an example.
 
 - **OpenAI** — caching is enabled by default on supported models. Newer models support explicit breakpoints via `prompt_cache_options.mode` and `prompt_cache_breakpoint`, with 30-minute or 12-hour lifetimes. Older models use implicit breakpoints and a `prompt_cache_key` that helps route related requests to the same machine. There is a minimum cacheable prefix length, around 1,024 tokens on newer models.
-- **Anthropic** — `cache_control` can be set once at the top level for automatic caching in conversations, or on individual content blocks for explicit control. The default TTL is 5 minutes; a 1-hour TTL costs more. There is a 20-block lookback window for finding earlier writes, and minimum prefix lengths vary by model.
+- **Anthropic** — `cache_control` can be set once at the top level for automatic caching in conversations, or on individual content blocks for explicit control. The default **TTL (Time To Live)**—how long an idle cache entry stays in memory before expiring—is 5 minutes; a 1-hour TTL costs more. There is a 20-block lookback window for finding earlier writes, and minimum prefix lengths vary by model.
 - **Gemini** — implicit caching is on by default for Gemini 2.5 and newer models, with no configuration required; minimum token thresholds vary by model. Explicit cache objects are available on supported models through the `generateContent` API, not the Interactions API.
 
 Do not design around one provider's dollar figures. Design around prefix stability, then read the pricing page when you calculate savings.
@@ -183,17 +186,19 @@ Then watch it by feature, model, and prompt version. A sudden drop usually means
 
 Also track realised cost per request. A high hit rate on a tiny prefix is less valuable than a modest hit rate on a large one, and cache writes can make a low-traffic feature more expensive than no caching at all.
 
-## Stack it with the other cost levers
+## Stack it with the other cost levers (and when to skip caching)
 
-Caching is one tool in a set:
+Caching is one tool in a cost-reduction set:
 
-- **Batch APIs** trade latency for a discount on asynchronous work. They compose with caching where the provider allows it.
-- **Model routing** sends easy turns to a cheaper model and escalates hard ones. See [Reasoning Models](../tutorials/reasoning-models.md) for the effort/cost trade-off.
+- **Batch APIs** process asynchronous queues offline (typically within 24 hours) for ~50% lower pricing. They compose with caching where the provider allows it.
+- **Model routing** sends easy turns to a smaller, cheaper model and escalates only hard ones. See [Reasoning Models](../tutorials/reasoning-models.md) for the effort/cost trade-off.
 - **Shorter prefixes** beat clever caching. Do not carry six variants of the same instruction "just in case".
 - **Prompt versioning** makes cost regressions attributable. A prefix change without a version tag is a mystery.
 - **Serving discipline** — timeouts, retries, and streaming — is covered in [Serving LLM Applications in Production](../tutorials/serving-llm-apps.md). Retries after a cache expiry can quietly rewrite prefixes.
 
-There is a minimum-length trap: a prefix just below the cacheable threshold cannot be cached at all. Padding it with useful, stable examples can pay off at high request volume, but only do the arithmetic. OpenAI's guide gives the break-even formula; with typical multipliers and 1,024-token minimum, a 1,024-token prefix beats an uncached 221-token one across ten requests. At low volume, keep the shorter prompt.
+**When to use caching vs. skip it:** turn caching on for multi-turn agents, shared long policy documents, and high-volume evaluation suites sharing a static prefix (`>= 1,024` tokens). Skip explicit cache writes on low-volume, one-off prompts (fewer than `2–3` hits per TTL window), because the `1.25×–2×` write surcharge costs more than uncached calls.
+
+There is also a minimum-length trap: a prefix just below the cacheable threshold cannot be cached at all. Padding it with useful, stable examples can pay off at high request volume, but only do the arithmetic. OpenAI's guide gives the break-even formula; with typical multipliers and 1,024-token minimum, a 1,024-token prefix beats an uncached 221-token one across ten requests. At low volume, keep the shorter prompt.
 
 ## Common failure modes
 

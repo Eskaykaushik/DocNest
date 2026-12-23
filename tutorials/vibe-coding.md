@@ -1,6 +1,6 @@
 # Vibe Coding vs. AI-Assisted Engineering
 
-In February 2025, Andrej Karpathy posted a description of a way of programming that gave the industry a name — and, within months, a misunderstanding. The name was **vibe coding**, and the misunderstanding was that it describes *all* programming done with AI. It doesn't, and the difference decides whether you ship software you can maintain or a demo you can't explain.
+In February 2025, Andrej Karpathy posted a description of a way of programming that gave the industry a name — and, within months, a misunderstanding. The name was **vibe coding**, and the misunderstanding was that it describes *all* programming done with artificial intelligence (AI). It doesn't, and the difference decides whether you ship software you can maintain or a demo you can't explain.
 
 This tutorial is about that line: where it came from, who drew it, and how to tell which side of it you're on.
 
@@ -14,7 +14,7 @@ Karpathy's post described giving in completely:
 
 > "There's a new kind of coding I call 'vibe coding', where you fully give in to the vibes, embrace exponentials, and forget that the code even exists."
 
-The details matter more than the slogan. In the same post he described using Cursor's Composer with voice input, clicking **Accept All**, not reading the diffs, and pasting error messages back with no comment until the bug went away. He also scoped it: it was "not too bad for throwaway weekend projects," and the code had grown beyond his usual comprehension.
+The details matter more than the slogan. In the same post he described using Cursor's Composer (an AI coding editor) with voice input, clicking **Accept All**, not reading the **diffs** (the line-by-line record of what code was added, changed, or removed), and pasting error messages back with no comment until the bug went away. He also scoped it: it was "not too bad for throwaway weekend projects," and the code had grown beyond his usual comprehension.
 
 That last part is the tell. The term was coined by someone who could have written every line himself, describing a mode of play — not a production methodology.
 
@@ -26,13 +26,13 @@ And it immediately drifted. Simon Willison, writing in March 2025, called this o
 
 ## The line, as drawn by practitioners
 
-Willison's test is the one most people now use:
+Willison's test is the one most people now use (referring to an **LLM**, or large language model — the AI system that generates text and code):
 
 > "If an LLM wrote every line of your code, but you've reviewed, tested, and understood it all, that's not vibe coding in my book."
 
-He calls that using the model as a **typing assistant**. His rule for production work is stricter than review-by-vibes: he won't commit code he couldn't explain exactly to someone else.
+He calls that using the model as a **typing assistant**. His rule for production work is stricter than review-by-vibes: he won't **commit** (save into version control like Git) code he couldn't explain exactly to someone else.
 
-By late 2025 he had started using a third term, **vibe engineering**, for what professional engineers actually do with these tools — the disciplined version, with specs, tests, and review.
+By late 2025 he had started using a third term, **vibe engineering**, for what professional engineers actually do with these tools — the disciplined version, with **specs** (written descriptions of what the code must do), automated tests, and human review.
 
 | | Vibe coding | AI-assisted engineering |
 | --- | --- | --- |
@@ -42,23 +42,39 @@ By late 2025 he had started using a third term, **vibe engineering**, for what p
 | Good for | Throwaway prototypes, demos, personal tools | Anything you'll maintain |
 | Failure mode | Silent breakage you can't diagnose | Slower than raw generation |
 
+```mermaid
+graph TD
+    P[/"Prompt<br/>the LLM"/] --> G("Generate<br/>code")
+    G --> D{"Check mode"}
+    D -->|Vibe coding| A("Accept All<br/>skip diff")
+    A --> R("Run &amp; paste<br/>errors back")
+    R -.->|repeat| G
+    D -->|AI-assisted| V("Review diff<br/>&amp; write tests")
+    V --> O[/"Owned, tested<br/>commit"/]
+```
+
 ## What the research says
 
-The first empirical study of the practice appeared in June 2025. Its authors analysed over eight hours of curated video of extended vibe-coding sessions with think-aloud reflections, and found that the work follows iterative goal-satisfaction cycles: prompt the model, evaluate the generated code by scanning and testing it, then edit manually. They also found that vibe coding does not eliminate programming expertise — it redistributes it toward context management, rapid code evaluation, and decisions about when to switch between AI-driven and manual work. Trust in the tool was dynamic, built through iterative verification rather than blanket acceptance.
+The first empirical study of the practice appeared in June 2025. Its authors analysed over eight hours of curated video of extended vibe-coding sessions with think-aloud reflections, and found that the work follows iterative goal-satisfaction cycles: prompt the model, evaluate the generated code by scanning and testing it, then edit manually.
 
-## Where vibe coding is legitimate
+They also found that vibe coding does not eliminate programming expertise. Instead, it shifts the skill toward managing **context** (the files and instructions the model can see), evaluating code quickly, and deciding when to switch between AI-driven and manual edits. Trust in the tool was dynamic, built through iterative checks rather than blanket acceptance.
 
-Karpathy's own framing points at it: low-stakes, disposable work. Willison adds the safety condition — for beginners, safe vibe coding **starts with a sandbox**, where generated code can't reach your files, your credentials, or your billing.
+## Trade-offs and where vibe coding fits
 
-He also warns about one specific trap: be very careful about vibe coding anything charged per use. A loop that generates and runs code against a metered API can spend real money while you're "just seeing stuff."
+Every mode trades speed now against debugging cost later. Raw vibe coding optimizes for time-to-first-demo at the expense of comprehension; AI-assisted engineering pays a review tax up front so the system stays changeable six months later.
 
-## Where it goes wrong in production
+Karpathy's own framing points at where vibe coding is legitimate: low-stakes, disposable work. Willison adds the safety condition — for beginners, safe vibe coding **starts with a sandbox** (an isolated folder or container where generated code cannot reach your real files, passwords, or billing).
 
-Three failure modes show up repeatedly in practitioner write-ups:
+He also warns about one specific trap: be very careful about vibe coding anything connected to a metered **API** (Application Programming Interface — a remote service billed per request or token). A loop that generates and runs code against a paid API can spend real money while you're "just seeing stuff."
 
-1. **Unreviewed code becomes unowned code.** If nobody can explain why a file works, nobody can safely change it.
-2. **Tests get skipped, not written.** AI-generated code passes the demo and fails the edge case, because the demo was the only test.
-3. **Context silently rots.** Long sessions accumulate stale assumptions, and output quality drops — the subject of the next tutorials in this series.
+## Common failure modes
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| Nobody can safely edit a working feature | Unreviewed code became unowned code | Apply Willison's rule: explain every line before merging |
+| Demo passes, real users hit crashes | Tests were skipped or covered only the demo path | Require automated tests for error and boundary cases |
+| Agent breaks earlier features mid-session | **Context** (active chat memory) silently rotted | Start a fresh session with a clear brief and file pointers |
+| Overnight script runs up a surprise bill | Unbounded loop calling a paid API without a sandbox | Run prototypes in a sandbox with hard loop caps and spend limits |
 
 None of these are arguments against AI-assisted coding. They're arguments for knowing which mode you're in.
 
@@ -67,7 +83,7 @@ None of these are arguments against AI-assisted coding. They're arguments for kn
 Ask one question before you prompt: **will I have to maintain this?**
 
 - **No** — a weekend tool, a throwaway script, a demo you'll delete: vibe code it. Sandbox it, cap the spend, don't attach it to anything you care about.
-- **Yes** — anything with users, data, or a deploy pipeline: review every diff, keep tests as the guardrail, and brief the agent properly.
+- **Yes** — anything with users, data, or a **deploy pipeline** (the automated system that ships code to live servers): review every diff, keep tests as the guardrail, and brief the agent properly.
 
 The rest of this track is about the second case.
 
@@ -77,7 +93,7 @@ The rest of this track is about the second case.
 title: Drawing the boundary on a live billing endpoint
 
 ### Problem
-Maya needs a `POST /api/invoices/:id/send` handler in `src/api/invoices.ts` for a SaaS app with paying customers. The first AI draft rewrites `240` lines across `6` files with zero tests and an unbounded retry loop. Should she click Accept All?
+Maya needs a `POST /api/invoices/:id/send` endpoint in `src/api/invoices.ts` for a **SaaS** (Software as a Service) app with paying customers. The first AI draft rewrites `240` lines across `6` files with zero tests and an unbounded retry loop. Should she click Accept All?
 
 ### Given
 Touchpoints: billing API + mailer + `6` modified files; `0` tests added; unreviewable diff scope.
@@ -89,7 +105,7 @@ The engineering discipline separating AI-assisted work from unsafe vibe coding.
 Scope the prompt cleanly to `src/api/invoices.ts` and `src/mail/send.ts` so unrelated files stay untouched.
 
 ### Step: Inspect edge cases & add ownership checks
-Add an explicit `maxAttempts: 3` retry cap, explain why in the PR description, and add a dedicated `invoices` unit test mocking failed mail delivery.
+Add an explicit `maxAttempts: 3` retry cap, explain why in the pull request (PR) description, and add a dedicated **unit test** (an automated test for one isolated function) that uses **mocking** (simulating failed mail delivery without sending real emails).
 
 ### Answer
 Ships as a **reviewed `38`-line diff** plus a green test file (`npm test -- invoices`) with a clear human owner—not blind vibe coding.

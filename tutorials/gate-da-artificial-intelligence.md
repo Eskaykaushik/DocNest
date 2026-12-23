@@ -1,57 +1,64 @@
 # GATE DA: Artificial Intelligence Notes
 
-Artificial Intelligence carries about 11 marks in the GATE DA paper. The questions are not about chatbots — they are about search, heuristics, logic, inference, and constraint satisfaction. These topics reward a clean state-space description and careful bookkeeping over clever code.
+In **classical Artificial Intelligence (AI)**, an intelligent **agent** perceives its environment and chooses actions to achieve goals reliably. In GATE DA, AI carries roughly **11 marks** and does **not** test large language models—instead, it tests **search**, **heuristics**, **adversarial games**, **formal logic**, and **constraint satisfaction**.
+
+These problems reward clean problem formulation and careful step-by-step bookkeeping far more than clever code.
 
 ```callout
-**In one sentence:** define the state, the actions, and the goal test first; then pick the search strategy whose guarantees match the question.
+**In one sentence:** define the states, actions, and goal test first; then choose the search or inference method whose guarantees match the question.
 ```
 
-## State-space search
+## Fundamentals: state-space search
 
-A search problem has five parts:
+To solve a problem with search, you first describe the **state space**—the full map of situations the agent can be in and moves it can make:
 
-| Part | Meaning | Route-finding example |
+| Part | Plain-English meaning | Route-finding example |
 | --- | --- | --- |
-| States | Configurations of the world | A city |
-| Initial state | Where you start | Origin city |
-| Actions | What you can do | Take a road |
-| Transition model | Result of an action | Road takes you to another city |
-| Goal test | How you know you are done | At the destination |
+| **States** | All possible snapshots of the world | Each city on the map |
+| **Initial state** | Where the agent starts | Origin city `S` |
+| **Actions** | Legal moves available from a state | Roads leaving a city |
+| **Transition model** | What new state an action leads to | Taking road `S → B` lands at city `B` |
+| **Goal test** | Rule that checks whether you are finished | "Are we at destination `G`?" |
 
-A **solution** is a path from the initial state to a goal state. Search algorithms differ in which path they expand first, whether they remember visited states, and what they can prove about the path they return.
+A **solution** is a sequence of actions from the initial state to a goal state. Search algorithms differ in which frontier path they expand next, whether they track visited states, and two core guarantees: **completeness** (guaranteed to find a solution if one exists) and **optimality** (guaranteed to find the *cheapest* solution).
 
-## Uninformed search
+## Uninformed (blind) search
 
-| Strategy | Order | Complete? | Optimal? | Space |
+**Uninformed search** explores the state space using only the step rules—it has zero clues about how close a state is to the goal. Below, `b` is the **branching factor** (max choices per step) and `d` is the depth (number of steps) of the shallowest goal:
+
+| Strategy | Expansion order | Complete? | Optimal? | Space |
 | --- | --- | --- | --- | --- |
-| Breadth-first | Shallowest first | Yes | Yes for unit costs | O(bᵈ) |
-| Depth-first | Deepest first | No | No | O(bd) |
-| Uniform-cost | Lowest path cost first | Yes | Yes for non-negative costs | O(bᵈ) |
-| Iterative deepening | Depth-limited, increasing limit | Yes | Yes for unit costs | O(bd) |
-| Bidirectional | From both ends | Yes | Yes when used carefully | O(b^(d/2)) |
+| **Breadth-first (BFS)** | Shallowest unvisited node first (queue) | Yes | Yes (if all step costs equal) | `O(bᵈ)` |
+| **Depth-first (DFS)** | Deepest branch first (stack) | No (can loop forever) | No | `O(bd)` |
+| **Uniform-cost (UCS)** | Lowest cumulative path cost `g(n)` first | Yes (if costs `> 0`) | Yes (non-negative costs) | `O(bᵈ)` |
+| **Iterative deepening (IDS)** | Repeated DFS with depth cap `1, 2, 3, …` | Yes | Yes (equal step costs) | `O(bd)` |
+| **Bidirectional** | Expand forward from start and backward from goal | Yes | Yes (when step costs match) | `O(b^(d/2))` |
 
-`b` is the branching factor and `d` is the shallowest solution depth. Breadth-first search is simple but memory-hungry; depth-first search is frugal but can wander forever in an infinite branch. Iterative deepening combines DFS memory with BFS completeness.
+BFS is easy to reason about, but storing every frontier layer eats `O(bᵈ)` memory fast. Iterative deepening combines DFS's tiny `O(bd)` memory with BFS's completeness and fewest-hop optimality.
 
 ```callout
-**MSQ trap:** "complete" means it finds a solution when one exists. "optimal" means it finds the *best* solution. An algorithm can have one property without the other.
+**MSQ trap:** "complete" means finding *a* solution whenever one exists; "optimal" means finding the *cheapest* solution. In an MSQ (Multiple Select Question), an algorithm can be complete without being optimal.
 ```
 
 ## Informed search and A*
 
-A heuristic `h(n)` estimates the cost from node `n` to the goal. A* orders nodes by:
+**Informed search** speeds up exploration using a **heuristic `h(n)`**—a fast rule-of-thumb estimate of the remaining cost from node `n` to the goal. **A* search** ranks every candidate node on the frontier by:
 
 `f(n) = g(n) + h(n)`
 
-where `g(n)` is the cost already paid to reach `n`. A* is complete and optimal when the heuristic is **admissible** (`h(n)` never overestimates the true cost) and, for graph search with repeated states, **consistent** (`h(n) ≤ c(n, n') + h(n')`).
+Here `g(n)` is the exact cost already paid from the start to `n`, and `h(n)` is the estimated cost left to the goal. A* guarantees completeness and optimality under two well-defined heuristic conditions:
 
-| Heuristic property | Consequence |
+- **Admissible heuristic**: `h(n)` **never overestimates** the true minimum cost to reach the goal (`0 ≤ h(n) ≤ h*(n)`). Admissibility makes A* tree search optimal.
+- **Consistent (monotonic) heuristic**: along every single edge `(n, n')`, `h(n) ≤ cost(n, n') + h(n')`. Consistency guarantees that in **graph search** (where visited nodes are stored in a closed set), the very first time A* expands any node, it has already found its cheapest path.
+
+| Heuristic property | Consequence for A* |
 | --- | --- |
-| Admissible | A* returns an optimal solution |
-| Consistent | First goal expansion is optimal; no reopening needed |
-| Overestimating | Fast, but optimality is lost |
-| `h(n) = 0` | A* degenerates to uniform-cost search |
+| **Admissible** | Returns an optimal path |
+| **Consistent** | First expansion of any node is optimal; no reopening needed |
+| **Overestimating** | Often faster, but can miss the true cheapest path |
+| **`h(n) = 0` everywhere** | A* reduces to Uniform-Cost Search |
 
-A larger admissible heuristic is usually better because it explores fewer nodes. For route finding, straight-line distance is admissible; for the 8-puzzle, Manhattan distance and misplaced-tile count are standard choices.
+Between two admissible heuristics, the **larger** one (`h₂(n) ≥ h₁(n)`) is better because it stays closer to reality and explores fewer wasted nodes. For maps, straight-line distance is admissible; for the 8-puzzle, Manhattan distance beats misplaced-tile count.
 
 Click any city node below to inspect its heuristic $h(n)$ and step costs $g(n)$ along the search graph:
 
@@ -82,53 +89,64 @@ Click any city node below to inspect its heuristic $h(n)$ and step costs $g(n)$ 
 }
 ```
 
-## Adversarial search
+## Adversarial search (game trees)
 
-Minimax models two players who alternate turns. One maximises the score, the other minimises it. Alpha-beta pruning cuts branches that cannot affect the final decision, reducing the effective branching factor without changing the answer — provided the move ordering and cut conditions are implemented correctly.
+When an opponent actively works against you (like chess or tic-tac-toe), **adversarial search** models two alternating players: **MAX** (tries to maximize the final score) and **MIN** (tries to minimize it). The **Minimax** algorithm propagates leaf scores upward assuming both players play optimally.
 
-For games with chance or hidden information, expectimax and belief states replace the clean minimax tree. GATE questions usually stay with deterministic, perfect-information examples.
+**Alpha-beta pruning** tracks the best guaranteed score found so far for MAX (`α`) and MIN (`β`) and safely skips branches that cannot change the root choice. With good move ordering, pruning cuts the effective branching factor in half while returning the exact same optimal move.
 
 ## Logic and inference
 
-| Concept | Form | Meaning |
-| --- | --- | --- |
-| Proposition | `P` | A statement that is true or false |
-| Conjunction | `P ∧ Q` | Both true |
-| Disjunction | `P ∨ Q` | At least one true |
-| Implication | `P → Q` | False only when `P` is true and `Q` is false |
-| Biconditional | `P ↔ Q` | Same truth value |
-| Valid | Always true under every interpretation | A tautology |
-| Satisfiable | True under at least one interpretation | Has a model |
+AI agents store knowledge as formal statements and derive new facts using **inference** rules:
 
-Two equivalences are worth memorising:
+| Concept | Form | Plain-English meaning |
+| --- | --- | --- |
+| **Proposition** | `P` | An atomic statement that is either `True` or `False` |
+| **Conjunction** | `P ∧ Q` | `True` only when **both** `P` and `Q` are `True` |
+| **Disjunction** | `P ∨ Q` | `True` when **at least one** of `P` or `Q` is `True` |
+| **Implication** | `P → Q` | False **only** when `P` is `True` and `Q` is `False` |
+| **Biconditional** | `P ↔ Q` | `True` when `P` and `Q` share the same truth value |
+| **Valid (tautology)** | Always `True` | Holds under every possible truth assignment |
+| **Satisfiable** | Has a **model** | At least one truth assignment makes the formula `True` |
+
+Keep two implication equivalences memorized for GATE logic questions:
 
 - `P → Q ≡ ¬P ∨ Q`
 - `¬(P → Q) ≡ P ∧ ¬Q`
 
-First-order logic adds objects, predicates, variables, and quantifiers. `∀x Loves(x, mom)` says everyone loves their mother; `∃x Loves(x, mom)` says somebody does. Inference rules such as Modus Ponens (`P`, `P → Q` ⇒ `Q`) and Universal Instantiation let an agent derive new facts from a knowledge base.
+**First-order logic (FOL)** extends propositions with named objects, **predicates** (relationships like `Loves(x, mom)`), variables, and **quantifiers**: universal `∀x` ("for every `x`") and existential `∃x` ("there exists at least one `x`"). Rules like **Modus Ponens** (from `P` and `P → Q`, infer `Q`) let an agent deduce facts mechanically.
 
-## Constraint satisfaction problems
+## Constraint Satisfaction Problems (CSPs)
 
-A CSP has variables, domains, and constraints. A solution assigns every variable a value from its domain without violating any constraint.
+A **CSP (Constraint Satisfaction Problem)** represents a puzzle using three parts: **variables** to fill in, **domains** (allowed values per variable), and **constraints** (rules restricting combinations, like `X ≠ Y`). Classic GATE shapes are map coloring, Sudoku, scheduling, and `n`-queens.
 
-| Technique | Idea |
+| Technique | Plain-English idea |
 | --- | --- |
-| Backtracking | Assign one variable, recurse, undo on failure |
-| Forward checking | Remove inconsistent values from unassigned neighbours |
-| Arc consistency (AC-3) | Repeatedly make every arc consistent |
-| Minimum Remaining Values | Choose the most constrained variable next |
-| Least Constraining Value | Try the value that rules out the fewest options |
-| Backjumping | Jump back to the variable that caused the conflict |
+| **Backtracking** | Assign one variable at a time; undo and try another value upon hitting a conflict |
+| **Forward checking** | Right after assigning `X`, cross out conflicting values from unassigned neighbors |
+| **Arc consistency (AC-3)** | Propagate pairwise checks across every directed constraint arc until domains stop shrinking |
+| **MRV (Minimum Remaining Values)** | Pick the unassigned variable with the **fewest** legal values left ("fail first") |
+| **LCV (Least Constraining Value)** | Try the value that eliminates the **fewest** choices for neighboring variables |
+| **Backjumping** | Jump straight back to the earlier variable that caused a conflict instead of stepping back one by one |
 
-Map colouring, scheduling, Sudoku, and the n-queens problem are the standard GATE shapes. Constraint propagation often matters more than raw search order.
+Notice the contrast between variable and value ordering: **MRV** shrinks the search tree by detecting dead ends early, while **LCV** leaves maximum wiggle room for remaining variables.
+
+## Trade-offs: choosing search and CSP strategies
+
+| Choice | When to use it | Trade-off / when to avoid |
+| --- | --- | --- |
+| **Iterative Deepening** vs **BFS** | Use IDS when search depth is large and `O(bᵈ)` memory would overflow | BFS avoids re-expanding shallow levels when memory is plentiful |
+| **Uniform-Cost Search** vs **A*** | Use A* whenever a solid admissible heuristic `h(n)` exists | UCS is safer if designing an admissible `h(n)` risks accidental overestimation |
+| **Minimax** vs **Alpha-Beta** | Always use Alpha-Beta in deterministic 2-player trees to prune dead branches | Pruning savings drop if worst moves are ordered first |
+| **AC-3** vs **Plain Backtracking** | Run AC-3 before/during search on tight constraints to prune impossible values early | AC-3 only enforces pairwise arc consistency—it shrinks domains, so you still need backtracking if solutions are not unique |
 
 ## Common pitfalls
 
-- Using A* with an overestimating heuristic and still claiming optimality.
-- Ignoring repeated states in graph search.
-- Confusing BFS completeness with BFS optimality under arbitrary costs — that is uniform-cost search's job.
-- Reading `P → Q` as causation rather than a truth-functional rule.
-- Forgetting that AC-3 detects many contradictions but does not solve every CSP by itself.
+- Running A* with an **overestimating** heuristic and still assuming the returned path is optimal.
+- Forgetting a closed/visited set in graph search—causing infinite loops on cycles.
+- Confusing BFS completeness with optimality under varying edge weights (varying non-negative weights require Uniform-Cost Search).
+- Reading `P → Q` as English causation instead of its truth table (when `P` is `False`, `P → Q` is automatically `True`).
+- Assuming **AC-3** alone solves every CSP; it detects many contradictions and shrinks domains, but often leaves multiple valid values requiring search.
 
 ## Worked example
 
@@ -192,15 +210,15 @@ The heuristic alone never decides A*. Add what has already been paid to what is 
 
 ## Glossary
 
-- **Heuristic** — a rule-of-thumb estimate that guides search.
-- **Admissible** — never overestimates the remaining cost.
-- **Consistent** — satisfies `h(n) ≤ c(n, n') + h(n')`.
-- **Model** — an interpretation that makes a formula true.
-- **CSP** — a problem defined by variables, domains, and constraints.
+- **Heuristic (`h(n)`)** — fast estimated remaining cost from state `n` to a goal.
+- **Admissible** — heuristic that never overestimates the true minimum remaining cost.
+- **Consistent** — heuristic obeying the triangle inequality `h(n) ≤ cost(n, n') + h(n')`.
+- **Model** — a truth assignment (interpretation) that makes a logical formula `True`.
+- **CSP** — Constraint Satisfaction Problem defined by variables, domains, and constraints.
 
 ## Wrapping up
 
-For search questions, write the state space and the evaluation function before tracing expansions. For logic questions, convert implications and negate carefully. For CSPs, decide which variable to assign and which propagation to apply. The arithmetic is easy once the representation is right.
+For search problems, write out the state definition and evaluation function `f(n)` before tracing expansions. For logic, rewrite implications into `¬P ∨ Q` before negating; for CSPs, pick the variable ordering (MRV) and propagation check (Forward Checking or AC-3) cleanly—once the representation is clear, the arithmetic is easy.
 
 ## Sources
 

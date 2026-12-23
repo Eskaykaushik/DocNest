@@ -8,6 +8,15 @@ Structured outputs replace that with a contract. You describe the shape you want
 **In one sentence:** schema-constrained generation guarantees shape, not truth — it removes the parsing problem and leaves you with the validation problem.
 ```
 
+## Fundamentals: tokens, JSON, and schemas
+
+Three building blocks explain why structured outputs exist and where their guarantees stop:
+
+- **Token:** the sub-word chunk an **LLM (Large Language Model)** reads and predicts one step at a time when writing a reply.
+- **Regex (Regular Expression):** a brittle text-matching pattern teams used to write to extract data out of chatty prose replies.
+- **JSON (JavaScript Object Notation):** a standard text format storing structured fields as `{"key": "value"}` pairs so software can parse them cleanly.
+- **JSON Schema:** a formal blueprint defining exact key names, data types (`string`, `integer`, `boolean`), and allowed sets of values.
+
 ## Three levels of "please return JSON"
 
 It helps to separate the approaches, because they promise very different things.
@@ -22,18 +31,18 @@ Only the third one is a contract. JSON mode guarantees syntax; it does not know 
 
 ## What constrained generation does
 
-The model still predicts tokens, but the decoder masks tokens that would violate the schema at each step. Once it has emitted `{"status":`, only tokens that can begin a valid value for `status` are available. For an enum, that means only the allowed strings.
+The model still assigns probabilities to every possible next token, but the **decoder** (the component that selects the next token) masks out any token that would violate the schema at that position—a technique called **constrained decoding**. Once the model has emitted `{"status":`, only tokens that can begin a valid value for `status` remain eligible. For an **enum** (a closed list of allowed strings like `["paid", "pending"]`), only those exact choices are permitted.
 
-The guarantee is about the *completed, non-refusal* output. OpenAI's documentation is precise about the boundary: Structured Outputs constrains completed, non-refusal output, and your application still has to handle refusals, incomplete responses, API errors, and business rules the schema cannot express.
+The guarantee applies only to a *completed, non-refusal* output. OpenAI's documentation is precise about this boundary: Structured Outputs constrains completed, non-refusal output, and your application still has to handle safety refusals, incomplete responses, API errors, and business rules a schema cannot express.
 
 ```mermaid
 graph TD
-    R[/Request<br/>+ schema/] --> M((Model))
-    M --> V{Valid<br/>output?}
-    V -->|yes| O[/Typed<br/>object/]
-    V -->|refusal| X[/Refusal<br/>field/]
-    V -->|truncated| I[/Incomplete<br/>status/]
-    O --> B(Validate<br/>rules)
+    R[/"Request<br/>+ schema"/] --> M(("Model"))
+    M --> V{"Valid<br/>output?"}
+    V -->|"yes"| O[/"Typed<br/>object"/]
+    V -->|"refusal"| X[/"Refusal<br/>field"/]
+    V -->|"truncated"| I[/"Incomplete<br/>status"/]
+    O --> B("Validate<br/>rules")
 ```
 
 That last box is the one people skip.
@@ -42,8 +51,8 @@ That last box is the one people skip.
 
 With OpenAI's implementation, strict mode supports a subset of JSON Schema and adds requirements:
 
-- **All fields must be `required`.** Optionality is expressed as a union with `null`, not by omitting a field.
-- **`additionalProperties: false` must be set** on every object.
+- **All fields must be `required`.** Optionality is expressed as a **union with `null`** (allowing either a value or explicit `null`), not by omitting a field.
+- **`additionalProperties: false` must be set** on every object to forbid unrequested keys.
 - **Key order is preserved** in the output, matching the schema.
 - **Composition keywords** like `allOf`, `not`, `if`/`then`/`else` are not supported.
 - **Limits**: up to 5,000 object properties and 10 levels of nesting; up to 1,000 enum values across the schema.
@@ -52,7 +61,7 @@ The required-fields rule surprises people. It is also good discipline: a model t
 
 ## Defining the shape across providers (Python tabs)
 
-SDKs convert Pydantic models into JSON Schemas so the schema and your Python types stay in sync. Below are the two standard provider patterns side-by-side:
+Software Development Kits (SDKs) convert **Pydantic** models (Python classes with typed fields) into JSON Schemas automatically so your data contract and Python types stay in sync. Below are the two standard provider patterns side-by-side:
 
 ```python tabs
 # OpenAI: Responses API strict schema parsing
@@ -123,7 +132,7 @@ A schema-constrained call can still fail to give you an object. There are three 
 
 **Refusal.** Safety systems can decline. OpenAI exposes this as a `refusal` content part rather than pretending it produced JSON. Check for it explicitly; a refusal is not a parse error.
 
-**Incomplete.** If the response hits `max_output_tokens`, you get a truncated result with `status: "incomplete"`. With reasoning models this can happen before any visible output, which means you paid for tokens and got nothing.
+**Incomplete.** If the response hits `max_output_tokens`, you get a truncated result with `status: "incomplete"`. With **reasoning models** (models that generate hidden thinking tokens before writing the answer), this can happen before any visible JSON starts, meaning you paid for tokens and got nothing.
 
 **Valid but wrong.** The schema cannot know that `total` should equal the sum of `quantity × unit_price`. That is your job.
 
@@ -147,25 +156,25 @@ The last block is the part that makes the feature trustworthy. Schema validity i
 A JSON Schema is good at shape and bad at meaning. Things it cannot express:
 
 - **Cross-field rules** — end date after start date; total equals the sum of parts.
-- **Referential integrity** — the `customer_id` exists in your database.
+- **Referential integrity** — verifying that an ID like `customer_id` actually points to a real row in your database.
 - **Domain truth** — the invoice number matches a real invoice.
 - **Appropriateness** — the summary is faithful to the source.
 - **Absence of hallucination** — every citation points to a real passage.
 
-Keep the schema for structure, and put business rules in code or in an evaluation. If a rule matters, assert it.
+Keep the schema for structure, and put business rules in code or in an **evaluation** (an automated test suite checking accuracy). If a rule matters, assert it.
 
 ## Formatting has a cost
 
 There is a real trade-off, and it is easy to miss because the JSON always looks fine. A 2024 study, *Let Me Speak Freely?*, evaluated models on reasoning and domain-knowledge tasks under free-form versus structured output. It found "a significant decline in LLMs reasoning abilities under format restrictions," and that stricter constraints generally caused greater degradation.
 
-The mechanism is intuitive: the model must spend capacity satisfying the grammar while it reasons. The practical implications:
+The mechanism is intuitive: the model must spend capacity satisfying the grammar while it solves the problem. The practical implications:
 
-- **Do not force chain-of-thought into a JSON field.** A `"reasoning"` string inside the schema is not the same as letting the model think.
-- **Let it reason, then format.** Either use a reasoning model that thinks before emitting the object, or make two calls: one to solve, one to structure the solution.
+- **Do not force chain-of-thought into a JSON field.** Writing a `"reasoning"` string inside a rigid schema is not the same as letting the model think freely step by step.
+- **Let it reason, then format.** Either use a reasoning model that thinks internally before emitting JSON, or make two calls: one to solve in free text, one to structure the solution.
 - **Keep schemas small.** Every required field and enum is a constraint the decoder enforces.
 - **Prefer a flat shape.** Deep nesting makes both generation and your own code harder.
 
-For extraction and classification, the cost is usually negligible. For multi-step analysis, measure it.
+**When to use strict schemas vs. skip them:** use strict mode whenever downstream software consumes the output (extraction, classification, database writes, UI cards). For open-ended prose or hard multi-step analysis, skip strict schemas on the thinking pass and apply formatting only as a final step.
 
 ## Design rules that hold up
 
@@ -179,7 +188,7 @@ For extraction and classification, the cost is usually negligible. For multi-ste
 | Version the schema | Downstream code breaks when fields move |
 | Validate before writing to a database | Shape is not integrity |
 
-A discriminated union is worth seeing once:
+A **discriminated union**—a field that accepts one of several distinct shapes tagged by a fixed `Literal` constant such as `method`—is worth seeing once:
 
 ```python
 from typing import Literal

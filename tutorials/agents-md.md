@@ -1,6 +1,6 @@
 # Briefing Your Agent: AGENTS.md and CLAUDE.md
 
-Every coding-agent session starts from zero. The model does not remember your stack, your test command, or the reason the billing module is weird. The only thing it knows is what the harness puts in front of it — and the one file that goes into *every* session is the briefing file: `AGENTS.md`, `CLAUDE.md`, or whatever your tool calls it.
+Every coding-agent session starts from zero. The model does not remember your tech stack, your test command, or the reason the billing module is weird. The only thing it knows is what the **harness** (the wrapper program that connects the AI model to your files and terminal) puts in front of it — and the one file that goes into *every* session is the briefing file: `AGENTS.md`, `CLAUDE.md`, or whatever your tool calls it.
 
 That makes it the highest-leverage file in the repository, and the easiest one to ruin.
 
@@ -12,7 +12,7 @@ That makes it the highest-leverage file in the repository, and the easiest one t
 
 The `AGENTS.md` project describes the format as "a README for agents: a dedicated, predictable place to provide the context and instructions to help AI coding agents work on your project." It is deliberately separate from `README.md` because build steps, test commands, and conventions would clutter a human-facing readme.
 
-The format is intentionally boring: standard Markdown, no required fields, any headings you like. It is supported by Codex, Jules, Cursor, Copilot, Gemini CLI, Aider, Zed, Warp, opencode, and others — the site lists more than 60,000 open-source projects using it. It is now stewarded by the Agentic AI Foundation under the Linux Foundation.
+The format is intentionally boring: standard **Markdown** (a lightweight plain-text formatting language), no required fields, any headings you like. It is supported by Codex, Jules, Cursor, Copilot, Gemini CLI, Aider, Zed, Warp, opencode, and others — the site lists more than 60,000 open-source projects using it. It is now stewarded by the Agentic AI Foundation under the Linux Foundation.
 
 A minimal example, adapted from the spec:
 
@@ -40,13 +40,13 @@ Different tools layer their instructions. Claude Code, for example, loads memory
 
 ```mermaid
 graph TD
-    O[/Org<br/>policy/] --> U[/User<br/>CLAUDE.md/]
-    U --> P[/Project<br/>AGENTS.md/]
-    P --> L[/Local<br/>notes/]
-    L -->|finally| C[/Chat<br/>prompt/]
+    O[/"Org<br/>policy"/] --> U[/"User<br/>CLAUDE.md"/]
+    U --> P[/"Project<br/>AGENTS.md"/]
+    P --> L[/"Local<br/>notes"/]
+    L -->|finally| C[/"Chat<br/>prompt"/]
 ```
 
-The files are concatenated, not replaced, and content closer to your working directory is read later. `AGENTS.md` adds one more rule: in a monorepo, the nearest file in the directory tree wins, so each package can ship tailored instructions. OpenAI's main repository reportedly has 88 of them.
+The files are concatenated, not replaced, and content closer to your working directory is read later. `AGENTS.md` adds one more rule: in a **monorepo** (a single version-controlled repository holding multiple separate packages or apps), the nearest file in the directory tree wins, so each package can ship tailored instructions. OpenAI's main repository reportedly has 88 of them.
 
 ## WHAT, WHY, HOW
 
@@ -58,7 +58,7 @@ HumanLayer's widely shared guide reduces the job to three questions:
 
 The `AGENTS.md` site's own sample covers the same ground: dev-environment tips, testing instructions, and PR conventions.
 
-Anthropic's docs add a useful filter: write it down when the agent makes the same mistake twice, when review catches something it should have known, or when you type the same correction you typed last session. If a note is a multi-step procedure or only matters for one directory, it belongs in a skill or a path-scoped rule, not the always-loaded file.
+Anthropic's docs add a useful filter: write it down when the agent makes the same mistake twice, when review catches something it should have known, or when you type the same correction you typed last session. If a note is a multi-step procedure or only matters for one folder, it belongs in a **skill** (an on-demand instruction bundle) or a **path-scoped rule** (an instruction loaded only when editing matching files), not the always-loaded file.
 
 ## Write instructions you can verify
 
@@ -76,7 +76,9 @@ The same principle appears in Anthropic's context-engineering guidance: aim for 
 
 The instinct is to keep appending rules until the agent behaves. The evidence points the other way.
 
-Anthropic recommends targeting **under 200 lines per file**, because longer files consume more context and reduce adherence. HumanLayer cites research suggesting frontier thinking models follow roughly 150–200 instructions with reasonable consistency, and that instruction-following degrades *uniformly* as instruction count rises — the model does not simply ignore the newest lines. Their root file is under 60 lines. They also argue that code style belongs in a linter, not a prompt: "Never send an LLM to do a linter's job."
+Anthropic recommends targeting **under 200 lines per file**, because longer files consume more **context** (the active memory window the model reads on every turn) and reduce adherence. HumanLayer cites research suggesting frontier thinking models follow roughly 150–200 instructions with reasonable consistency, and that instruction-following degrades *uniformly* as instruction count rises — the model does not simply ignore the newest lines.
+
+Their root file is under 60 lines. They also argue that code style belongs in a **linter** (an automated tool that checks formatting and syntax rules deterministically), not a prompt to an **LLM** (large language model): "Never send an LLM to do a linter's job."
 
 This is why the same advice keeps recurring across practitioner write-ups: **less, but more universally applicable**. Every line in the file is paid for on every task, including the ones it has nothing to do with.
 
@@ -111,14 +113,37 @@ By default, Claude Code reads `AGENTS.md` only when there is no `CLAUDE.md` or `
 Use plan mode for changes under `src/billing/`.
 ```
 
-A symlink works too, with two caveats from the docs: the Edit and Write tools refuse to write through a symlink, and Windows needs Developer Mode or admin rights to create one. Prefer the import when either matters.
+A **symlink** (symbolic link — a filesystem shortcut to another file) works too, with two caveats from the docs: the Edit and Write tools refuse to write through a symlink, and Windows needs Developer Mode or admin rights to create one. Prefer the import when either matters.
 
 ## What not to put in it
 
 - **Secrets and tokens.** The file is committed and loaded into a third-party context.
-- **Hard enforcement.** If something must happen every time, use a hook or a permission rule; the docs say instructions "shape Claude's behavior but are not a hard enforcement layer."
+- **Hard enforcement.** If something must happen every time, use a **hook** (an automated script triggered before or after an agent tool call) or a permission rule; the docs say instructions "shape Claude's behavior but are not a hard enforcement layer."
 - **Procedures that only matter sometimes.** Move them to skills or scoped rules.
 - **A copy of your style guide.** Use the formatter.
+
+## Trade-offs: when to use AGENTS.md vs. other tools
+
+Because `AGENTS.md` loads on *every* turn, it trades guaranteed visibility for permanent context cost. Choose the narrowest mechanism that fits:
+
+| Need | Best home | Why |
+| --- | --- | --- |
+| Project map, test/build commands, global guardrails | Root `AGENTS.md` | Needed across almost every task |
+| Package-specific stack or rules in a monorepo | Nested `packages/*/AGENTS.md` | Keeps unrelated folders clean |
+| Guidance for one file type or subsystem | Path-scoped rule | Loads only when matching files are touched |
+| Multi-step workflow used occasionally | Skill | Loaded on demand; zero cost when unused |
+| Formatting, banned commands, safety blocks | Linter or hook | Deterministic enforcement, not a suggestion |
+| One-off throwaway script | Skip it | No recurring team conventions to preserve |
+
+## Common failure modes
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| Agent ignores rules in a 400-line file | Instruction budget overloaded | Prune to under 200 lines; move details to skills or `agent_docs/` |
+| Agent uses old commands or wrong paths | Stale rules left behind after refactors | Audit regularly (e.g., `/doctor prompt-audit`) and delete dead lines |
+| Formatting still drifts | Style prose inside `AGENTS.md` instead of a formatter | Run `ruff`, `prettier`, or `eslint` via CI and hooks |
+| Agent skips a critical safety check | Treated prose as hard enforcement | Move hard blocks (`rm`, `db:reset`) to permission rules or hooks |
+| Teammates overwrite each other's local setup | Personal preferences added to shared `AGENTS.md` | Keep personal tweaks in `CLAUDE.local.md` or `~/.claude/CLAUDE.md` |
 
 ## A checklist
 
@@ -131,10 +156,21 @@ A symlink works too, with two caveats from the docs: the Edit and Write tools re
 
 ## Worked example
 
-Priya's agent has twice reported a billing change done without running the billing suite, so she adds one verifiable rule to `AGENTS.md`.
+````worked
+title: Adding one verifiable rule to stop skipped billing tests
 
-**Input:** The two lines below, appended to the repo-root `AGENTS.md`.
-**Output:** Before — the agent edited `src/billing/invoice.ts` and said "done" after 0 test commands. After — it runs `pnpm test --filter billing` (14 tests, 1 failure in `proration.test.ts`) and fixes the regression before reporting.
+### Problem
+Priya's agent has twice reported a billing change done without running the billing test suite, introducing a **regression** (a previously working behaviour that broke after an edit). She wants a rule in `AGENTS.md` that actually changes behaviour.
+
+### Given
+- Target file: repo-root `AGENTS.md`
+- Past failure: agent edited `src/billing/invoice.ts` and reported "done" after `0` test commands
+
+### Find
+A short, verifiable rule for `AGENTS.md` plus a safety guardrail for the shared database.
+
+### Step: Write observable rules in `AGENTS.md`
+Append two specific lines rather than vague advice like "test carefully":
 
 ```markdown
 ## Verification
@@ -142,7 +178,16 @@ Priya's agent has twice reported a billing change done without running the billi
 - Never run `pnpm db:reset`; the staging database is shared.
 ```
 
-Both lines demand an observable action, which is why they earn space in the always-loaded file instead of a skill.
+### Step: Compare before and after
+- **Before:** Agent edits `src/billing/invoice.ts` and says "done" with `0` test runs.
+- **After:** Agent runs `pnpm test --filter billing` (`14` tests, `1` failure in `proration.test.ts`) and fixes the regression before reporting done.
+
+### Answer
+Both lines demand an observable action (`pnpm test --filter billing` and a hard boundary on `pnpm db:reset`), earning their permanent space in the always-loaded file.
+
+### Takeaway
+Only put rules in `AGENTS.md` when they apply broadly and can be verified by a command or diff check.
+````
 
 ## Check yourself
 

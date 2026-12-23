@@ -1,38 +1,46 @@
 # GATE DA: DBMS & Data Warehousing Notes
 
-Database Management and Warehousing carries about 8 marks in the GATE DA paper. For a data scientist, this is the subject that decides whether you can trust the table you just queried. Expect ER modelling, relational algebra, SQL, normalization, transactions, and warehouse vocabulary.
+A **DBMS (Database Management System)** is software that stores structured tables reliably and lets many users query or update records at the same time without corrupting data. A **Data Warehouse** is a companion analytical database optimized to combine historical records from many sources for reporting and dashboards.
+
+Database Management and Warehousing carries about **8 marks** in GATE DA. For a data scientist, it decides whether you can trust the numbers you query—covering data modelling, relational algebra, **SQL (Structured Query Language)**, normalization, transactions, and warehousing.
 
 ```callout
-**In one sentence:** a correct SQL answer needs the right rows, the right duplicates, and the right join — not just the right columns.
+**In one sentence:** a correct SQL answer needs the right rows, the right duplicate rules, and the right join — not just the right column names.
 ```
 
-## ER and relational models
+## Fundamentals: ER modelling and the relational model
 
-| Concept | Meaning | GATE cue |
+Before building tables, engineers sketch an **ER (Entity-Relationship) model**—a blueprint of real-world things and how they connect. In the **relational model**, that blueprint turns into tables called **relations**, where each row is a **tuple** and each column is an **attribute**.
+
+| Concept | Plain-English meaning | GATE cue |
 | --- | --- | --- |
-| Entity | A distinguishable object | Student, Order |
-| Attribute | A property of an entity | `rollno`, `amount` |
-| Relationship | An association between entities | Enrolls, Places |
-| Cardinality | How many of each side participate | 1:1, 1:N, M:N |
-| Key | Uniquely identifies a tuple | Primary, candidate, foreign |
-| Weak entity | Cannot be identified without another entity | Depends on a strong entity |
+| **Entity** | A distinguishable real-world object | `Student`, `Order` |
+| **Attribute** | A single property describing an entity | `rollno`, `amount` |
+| **Relationship** | How two or more entities connect | `Enrolls`, `Places` |
+| **Cardinality** | Maximum count on each side of a link | `1:1`, `1:N`, `M:N` |
+| **Candidate / Primary key** | Minimal column(s) that uniquely identify every row (`Primary` is the chosen one) | `student_id` |
+| **Foreign key** | Column pointing to a key in another table to link rows | `dept_id` inside `Student` |
+| **Weak entity** | Entity with no standalone key; depends on a parent "strong" entity | `OrderLine` depending on `Order` |
 
-An M:N relationship needs a junction table in the relational model. A foreign key references a candidate key in another table and may be null unless it is part of the primary key.
+When converting an ER diagram into tables, an `M:N` (many-to-many) relationship requires its own **junction table** holding foreign keys from both sides. A foreign key references a candidate key in another table and may contain `NULL` (missing value) unless it is part of the primary key.
 
-## Relational algebra
+## Relational algebra: formal operations on tables
 
-| Operation | Symbol | Purpose |
+**Relational algebra** is the mathematical query language behind SQL: it takes one or two tables as input and produces a new table as output.
+
+| Operation | Symbol | Plain-English purpose |
 | --- | --- | --- |
-| Select | `σ` | Choose rows by a predicate |
-| Project | `π` | Choose columns |
-| Join | `⋈` | Combine related rows |
-| Rename | `ρ` | Give a relation or attribute a new name |
-| Union / Intersection / Difference | `∪`, `∩`, `−` | Set operations; operands must be union-compatible |
-| Set difference | `−` | Rows in A but not B |
+| **Select** | `σ` | Keep only **rows** matching a condition |
+| **Project** | `π` | Keep only specific **columns** |
+| **Join** | `⋈` | Match and combine related rows from two tables |
+| **Rename** | `ρ` | Give a table or column a temporary alias |
+| **Union / Intersection / Difference** | `∪`, `∩`, `−` | Set math on two tables with identical column shapes (**union-compatible**) |
 
-Relational algebra works on sets, so duplicates disappear unless the question says bag semantics. SQL, by default, keeps duplicates — use `DISTINCT` when the algebra implies a set.
+Relational algebra uses **set semantics** (duplicates are automatically removed). Standard SQL uses **bag (multiset) semantics** (duplicates stay unless you explicitly write `DISTINCT`).
 
-## SQL essentials
+## SQL essentials and evaluation order
+
+SQL is the declarative language used to query relational databases. Consider a grouped summary query:
 
 ```sql
 SELECT department, AVG(salary) AS avg_salary
@@ -43,36 +51,49 @@ HAVING COUNT(*) > 2
 ORDER BY avg_salary DESC;
 ```
 
-Order of evaluation: `FROM` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `ORDER BY`. This explains why a `WHERE` clause cannot use an aggregate, while `HAVING` can.
+Even though `SELECT` is written first, the database evaluates clauses in this strict order:
+
+`FROM` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `ORDER BY`
+
+Because `WHERE` runs *before* `GROUP BY`, `WHERE` filters individual rows and **cannot** use **aggregate functions** like `COUNT(*)` or `AVG()`. Use `HAVING` to filter entire groups *after* aggregation.
 
 ## Functional dependencies and normalization
 
-A functional dependency `X → Y` means that equal `X` values always have equal `Y` values.
+Storing the same fact repeatedly across rows causes update bugs and wasted space. **Normalization** splits poorly designed tables into clean smaller tables using **functional dependencies (`X → Y`)**, which simply means: whenever two rows agree on column(s) `X`, they must agree on `Y`.
 
-| Form | Condition |
+A **superkey** is any set of columns that uniquely identifies a row; a **candidate key** is a minimal superkey (no extra columns). Columns inside any candidate key are **prime attributes**; all others are **non-prime**.
+
+| Normal form | Plain-English requirement |
 | --- | --- |
-| 1NF | Atomic values, no repeating groups |
-| 2NF | 1NF and no partial dependency on part of a composite key |
-| 3NF | 2NF and no transitive dependency on a non-key attribute |
-| BCNF | Every determinant is a candidate key |
+| **1NF** | Every cell holds a single atomic value (no nested lists or repeating column groups) |
+| **2NF** | In 1NF, and no non-prime attribute depends on only *part* of a composite key (no partial dependency) |
+| **3NF** | In 2NF, and no non-prime attribute depends on another non-prime attribute (no transitive dependency) |
+| **BCNF (Boyce–Codd Normal Form)** | For every non-trivial dependency `X → Y`, the left side `X` is a **superkey** |
 
-Lossless decomposition and dependency preservation are the two checks a decomposition question cares about. A decomposition can be in 3NF yet lose a dependency if you split carelessly.
+When splitting a table, GATE checks two properties: **lossless decomposition** (joining the split tables reproduces the exact original rows with zero fake tuples) and **dependency preservation** (every original `X → Y` rule can still be checked inside a single table without expensive joins).
 
-## Transactions and warehousing
+## Transactions (ACID) and data warehousing
 
-ACID: **Atomicity**, **Consistency**, **Isolation**, **Durability**. Isolation levels trade concurrency against anomalies such as dirty reads, non-repeatable reads, and phantoms.
+A **transaction** is a bundle of database operations (like debiting one bank account and crediting another) treated as one indivisible unit. Reliable transaction engines enforce **ACID**:
 
-| Warehouse idea | Meaning |
+- **Atomicity** — all steps succeed together, or all roll back cleanly (no half-done updates).
+- **Consistency** — every transaction moves the database from one valid constraint-obeying state to another.
+- **Isolation** — concurrent transactions do not see each other's half-finished edits (preventing anomalies like **dirty reads** of uncommitted data, **non-repeatable reads** where a re-read row changes, and **phantom reads** where new matching rows appear).
+- **Durability** — once committed, changes survive crashes and power loss.
+
+Modern data teams separate day-to-day apps from analytics using two contrasting systems:
+
+| Concept | Plain-English meaning |
 | --- | --- |
-| OLTP | Day-to-day transactions, normalised, write-heavy |
-| OLAP | Analytical queries, denormalised, read-heavy |
-| Star schema | Fact table surrounded by dimension tables |
-| Snowflake schema | Dimension tables further normalised |
-| ETL | Extract, transform, load |
-| Data mart | A subject-specific slice of a warehouse |
+| **OLTP (Online Transaction Processing)** | Day-to-day operational databases; highly normalized, optimized for fast single-row inserts/updates |
+| **OLAP (Online Analytical Processing)** | Analytical warehouses; denormalized, optimized for scanning millions of historical rows |
+| **Star schema** | One central **fact table** (numeric measurements at a fixed **grain**, or row granularity) linked directly to flat **dimension tables** |
+| **Snowflake schema** | A star schema where dimension tables are split further into normalized sub-tables |
+| **ETL (Extract, Transform, Load)** | Pipeline that pulls raw data from OLTP sources, cleans/reshapes it, and loads the warehouse |
+| **Data mart** | A focused slice of a warehouse built for one team (e.g., Sales or Finance) |
 
 ```callout
-**Exam cue:** if the question mentions "historical", "analytical", or "multidimensional", it is pointing at warehousing, not OLTP design.
+**Exam cue:** if the question mentions "historical", "analytical", or "multidimensional", it is pointing at OLAP warehousing, not OLTP transaction design.
 ```
 
 Click the central **Fact_Sales** table or any dimension table below to inspect the foreign keys and OLAP star-schema grain:
@@ -101,13 +122,22 @@ Click the central **Fact_Sales** table or any dimension table below to inspect t
 }
 ```
 
+## Trade-offs: design and isolation choices
+
+| Choice | Gain | Cost / when to avoid |
+| --- | --- | --- |
+| **BCNF** vs **3NF** | BCNF removes *every* FD-driven redundancy | BCNF is not always dependency-preserving; choose 3NF when preserving all FDs in single tables is required |
+| **OLTP** vs **OLAP** | OLTP keeps writes fast and anomaly-free via normalization | OLTP slows down wide analytical aggregations; move heavy reporting to OLAP |
+| **Star** vs **Snowflake** | Star keeps dimension joins to 1 hop (faster SQL queries) | Snowflake saves dimension disk space by normalizing attributes, at the cost of extra joins |
+| **Strict isolation** vs **concurrency** | Higher isolation (Serializable) stops dirty/phantom reads | Locks or aborts slow down concurrent throughput; relax to Read Committed when approximate reads are fine |
+
 ## Common pitfalls
 
-- Forgetting that SQL `NULL` is not equal to `NULL`; use `IS NULL`.
-- Using `WHERE` with an aggregate instead of `HAVING`.
-- Assuming `NATURAL JOIN` is always safe — it joins on every same-named column.
-- Confusing 3NF with BCNF when a determinant is not a candidate key.
-- Treating duplicate salaries as distinct values in a "second highest" query.
+- Writing `col = NULL` in SQL—any comparison to `NULL` evaluates to `UNKNOWN`; always write `col IS NULL`.
+- Putting an aggregate like `COUNT(*)` inside `WHERE` instead of `HAVING`.
+- Relying on `NATURAL JOIN` carelessly—it silently joins on *every* column that happens to share a name across both tables.
+- Confusing 3NF with BCNF when a determinant `X` is not a candidate/superkey (even if `Y` is prime).
+- Using `ORDER BY salary DESC LIMIT 1 OFFSET 1` when duplicates exist—that can return the *same* top salary twice instead of the second-highest distinct value.
 
 ## Worked example
 
@@ -178,15 +208,15 @@ A `LIMIT 1 OFFSET 1` sort would return Cy because the duplicate $90000$ occupies
 
 ## Glossary
 
-- **Tuple** — a row in a relation.
-- **Candidate key** — a minimal attribute set that uniquely identifies a tuple.
-- **Foreign key** — an attribute set that references another relation's key.
-- **Functional dependency** — `X → Y`, equal `X` implies equal `Y`.
-- **Fact table** — the central numeric measurement table in a star schema.
+- **Tuple** — a single row in a relational table.
+- **Candidate key** — a minimal set of columns that uniquely identifies every row.
+- **Foreign key** — column(s) referencing a candidate key in another table.
+- **Functional dependency** — `X → Y`, meaning equal `X` values always force equal `Y` values.
+- **Fact table** — the central table of numeric business measurements in a star schema.
 
 ## Wrapping up
 
-Practise SQL before normalization; query shape is worth more marks than abstract design theory. Then drill the three NF definitions and one transaction anomaly question. Pair this with the [Programming, DSA & Complexity](../tutorials/gate-da-programming-dsa.md) note, since hashing and joins share the same underlying idea.
+Practise SQL query evaluation and edge cases (`NULL`, `GROUP BY`, `HAVING`, duplicates) before normalization—query behavior wins more marks than abstract design definitions. Then drill `2NF`/`3NF`/`BCNF` and ACID isolation levels, and pair this note with [Programming, DSA & Complexity](../tutorials/gate-da-programming-dsa.md) since hash joins and indexing share the same lookup structures.
 
 ## Sources
 

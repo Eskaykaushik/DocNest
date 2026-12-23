@@ -1,49 +1,57 @@
 # Case Study: Build Your Own Personal Coding Agent (with Free & Open-Source Tools)
 
-Buying a coding agent is easy. Building one for yourself is one of the highest-leverage engineering projects you can do—and you do **not** need an expensive SaaS subscription or proprietary SDK to make it work. With a free local runner like **Ollama** (or free-tier APIs), fast CLI primitives like **`ripgrep`**, and ~120 lines of Python, you can run a private coding agent on your own machine for **$0**.
+Buying a commercial coding assistant is easy. Building a small one yourself is one of the highest-leverage projects in AI engineering—and you do **not** need an expensive **SaaS (Software as a Service)** subscription or proprietary **SDK (Software Development Kit—a vendor's helper library)** to run one.
 
-This case study designs and implements a personal terminal coding agent — in the spirit of Claude Code or Aider — using the [design method](../tutorials/system-design-method.md) and **100% free, open-source components**.
+With a free local model runner like **Ollama** (a tool that downloads and serves open-weight LLMs on your laptop), fast **CLI (Command-Line Interface)** search via **`ripgrep`** (a blazing-fast code search tool that skips ignored files automatically), and ~120 lines of Python, you can run a private terminal coding agent for **$0**.
+
+This case study designs and builds a personal coding agent—in the spirit of Claude Code or Aider—using [Designing an AI System](../tutorials/system-design-method.md) and **100% free, open-source tools**.
 
 ```callout
 **In one sentence:** a coding agent is an agentic loop wrapped in a harness — tools, context, permissions, and checkpoints — and if you speak the standard OpenAI tool-calling API over a clean harness, free local or open-weight models swap in effortlessly.
 ```
 
+## Fundamentals: what a coding agent actually is
+
+On its own, an **LLM (Large Language Model)** can only read text and output text—it cannot open files, search folders, or run tests. A **coding agent** wraps the model inside a small Python program called a **harness**.
+
+The harness runs an **agentic loop** (gather context → act → verify → repeat): it sends your task and tool list to the model, executes approved file edits or test commands locally, feeds the terminal output back to the model, and stops once the test suite passes.
+
+**Trade-off (when to use a coding agent vs. a simple chat prompt):** If you only want a 10-line helper function written from scratch, copy-pasting into a single chat prompt is faster. Reach for a coding agent when a task spans multiple files and can be verified automatically by running tests or linters.
+
 ## The situation
 
-You work across four repositories: a web app, a CLI, a library, and a pile of scripts. You want an agent that can answer questions about the code, fix failing tests, make small features, review diffs, and write documentation.
+You maintain four repositories: a web app, a CLI tool, a Python library, and helper scripts. You want an assistant that answers codebase questions, fixes failing tests, builds small features, and reviews diffs.
 
-The constraints:
+The design constraints:
 
-- **Interactive.** You are watching, so first token under two seconds and streaming output matter.
-- **Zero-cost / flexible.** Target **$0** with local open-weight models or provider free tiers, while keeping a clean escape hatch to escalate hard tasks (`<$10–$30/mo`).
-- **Local.** It runs on your machine, against your working tree. No server, no auth, no multi-tenant anything.
-- **Safe.** It can read everything in the repo. It can edit files with approval. It cannot push, delete, or reach the network without you saying so.
-- **Verifiable.** Tests and linters are the source of truth, not the model's confidence.
+- **Interactive:** A human is watching, so streaming output and sub-2-second **TTFT (Time to First Token)** matter.
+- **Zero-cost and swappable:** Run for **$0** on local open-weight models or free API tiers, with one environment-variable switch to escalate hard bugs (`<$10–$30/mo`).
+- **Local:** Runs directly against your local working directory—no remote database, login, or multi-tenant server.
+- **Safe:** Read access across the repo, human approval before file edits, and zero network/push/delete access without explicit confirmation.
+- **Verifiable:** Automated tests and linters define success, not the model claiming `"Done!"`
 
-That last constraint is the one that makes coding a good agent domain. Anthropic's own guidance notes that code is verifiable through automated tests, agents can iterate using test results as feedback, and output quality can be measured objectively. Use that.
+Because code is objectively verifiable via tests, an agent can observe real stderr errors and repair its own mistakes iteratively.
 
 ## The architecture
 
 ```mermaid
 graph TD
-    U[/Your<br/>prompt/] --> L(Session<br/>loop)
-    L --> C(Context<br/>builder)
-    C --> M((Model))
-    M --> G(Permission<br/>gate)
-    G --> T(Tool<br/>dispatcher)
-    T --> F(File<br/>tools)
-    T --> S(Search<br/>tools)
-    T --> B(Bash)
+    U[/"Your<br/>prompt"/] --> L("Session<br/>loop")
+    L --> C("Context<br/>builder")
+    C --> M(("Model"))
+    M --> G("Permission<br/>gate")
+    G --> T("Tool<br/>dispatcher")
+    T --> F("File<br/>tools")
+    T --> S("Search<br/>tools")
+    T --> B("Bash")
     F --> L
     S --> L
     B --> L
-    L --> K[(Checkpoint<br/>store)]
-    L --> J[/Transcript/]
+    L --> K[("Checkpoint<br/>store")]
+    L --> J[/"Transcript"/]
 ```
 
-The harness is everything around the model. Claude Code's docs describe it the same way: models reason, tools act, and the surrounding layer provides the tools and manages the context the model sees. That layer is the thing you are designing.
-
-A session loop is the whole program:
+Everything critical about reliability lives outside the model inside three helper functions: `build_context`, `permitted`, and `stop_condition`:
 
 ```python
 while not done:
@@ -59,22 +67,20 @@ while not done:
     done = stop_condition(session)
 ```
 
-Everything hard about the agent lives inside `build_context`, `permitted`, and `stop_condition`.
-
 ## The free & open-source stack
 
-Because `Ollama`, `llama.cpp`, `vLLM`, Groq, and OpenRouter all expose the exact same **OpenAI-compatible `/v1/chat/completions` + `tools` API**, your harness only needs one dependency (`pip install openai rich`) and a single `base_url` toggle to run offline on your laptop or switch models cleanly.
+Because **Ollama**, **`llama.cpp`** (a lightweight C++ local inference engine), **`vLLM`** (a high-throughput GPU serving engine), **Groq**, and **OpenRouter** (cloud inference routers with free/low-cost tiers) all expose the exact same OpenAI-compatible `/v1/chat/completions` endpoint, your Python harness needs only one client library (`pip install openai rich`) and a single `base_url` toggle.
 
 | Layer | Free & Open-Source Choice | Why it works well |
-|---|---|---|
-| **Local model runner** | `Ollama` / `llama.cpp` / `vLLM` | Zero API bill, full repo privacy, native OpenAI `/v1` tool-calling support |
-| **Unified API client** | `openai` Python SDK (`base_url=...`) or `LiteLLM` | Switch between `http://localhost:11434/v1` (local) and free/paid cloud tiers via env vars |
-| **Recommended OSS models** | `Qwen2.5-Coder` (`7B` / `14B` / `32B`), `Qwen3` | Strongest open tool-calling + edit accuracy; `32B-Q4` on 24 GB VRAM / 32 GB Mac hits the sweet spot |
-| **Fast search (`grep` / `glob`)** | `ripgrep` (`rg`) + Python `pathlib` | Searches `100K` lines in `<20ms`, automatically respects `.gitignore` |
-| **Repo map / AST outline** | `tree-sitter` or Python built-in `ast` | Gives a ~500-token function/class map without reading whole files |
-| **Sandboxed command runner** | `subprocess` + Docker / `bubblewrap` | Isolates `bash` tests cleanly away from `~/.ssh` and home credentials |
-| **Terminal diff & prompts** | `difflib` + `rich` | Prints colored line diffs cleanly before asking `[y/N]` |
-| **OSS agents to learn from** | `Aider`, `OpenCode`, `Goose`, `Cline` | Great open-source references for repo maps, edit formats, and MCP wiring |
+| --- | --- | --- |
+| **Local model runner** | `Ollama` / `llama.cpp` / `vLLM` | Zero API cost, private local execution, native `/v1` tool-calling support |
+| **Unified API client** | `openai` Python SDK (`base_url=...`) or `LiteLLM` (multi-provider adapter) | Switch between `http://localhost:11434/v1` and cloud endpoints via env vars |
+| **Recommended OSS models** | `Qwen2.5-Coder` (`7B` / `14B` / `32B`), `Qwen3` | Strong tool-calling and edit accuracy; `32B-Q4` (32B parameters compressed to 4-bit precision) fits `24 GB` **VRAM** (GPU memory) or `32 GB` unified RAM |
+| **Fast search** | `ripgrep` (`rg`) + Python `pathlib` | Searches `100K` lines in `<20ms`, skips `.gitignore` folders automatically |
+| **Repo map / AST outline** | `tree-sitter` or Python built-in `ast` | Builds an **AST (Abstract Syntax Tree—a parsed map of functions and classes)** outline in ~500 tokens without reading full files |
+| **Sandboxed command runner** | `subprocess` + `Docker` / `bubblewrap` | **Sandboxes** (isolates) test runs away from `~/.ssh` and home credentials |
+| **Terminal diff & prompts** | `difflib` + `rich` | Prints clear colored line diffs before asking `[y/N]` |
+| **OSS agents to study** | `Aider`, `OpenCode`, `Goose`, `Cline` | Reference implementations for repo maps, edit formats, and **MCP (Model Context Protocol)** tool wiring |
 
 ```callout tip
 **Quick local setup:** Install [Ollama](https://ollama.com/), pull a tool-capable coder model (`ollama pull qwen2.5-coder:14b` on 16 GB RAM, or `32b` on 24–32 GB), and point `OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")` at it. Zero credit card required!
@@ -82,29 +88,27 @@ Because `Ollama`, `llama.cpp`, `vLLM`, Groq, and OpenRouter all expose the exact
 
 ## Keep the toolset small
 
-The temptation is to expose everything: a shell, a browser, a database client, a deploy button. Resist it. Anthropic's context-engineering guidance calls bloated tool sets one of the most common failure modes, because overlapping tools create ambiguous choices — and if a human engineer cannot say which tool applies, the model cannot either.
-
-A personal coding agent needs six tools:
+Adding too many overlapping tools confuses the model and wastes **tokens** (subword text chunks) on tool descriptions. Six clean, non-overlapping primitives cover daily development:
 
 | Tool | Purpose | Why it earns its place |
 | --- | --- | --- |
-| `read` | Read a file or a line range | The basic unit of context |
-| `glob` | Find files by pattern | Cheap navigation without an index |
-| `grep` | Search content | Finds the definition faster than reading |
-| `edit` | Apply a diff to a file | Constrained writes, reviewable |
-| `bash` | Run a command | Tests, git, build tools |
-| `todo` | Maintain a task list | Keeps long tasks coherent |
+| `read` | Read a file or numbered line slice | Basic unit of code context |
+| `glob` | Find filenames by wildcard pattern (e.g., `*.py`) | Cheap navigation without maintaining an index |
+| `grep` | Search text inside files via `ripgrep` | Finds symbol definitions faster than reading files |
+| `edit` | Apply a unique search/replace patch | Constrained writes, easy to review and undo |
+| `bash` | Execute tests, linters, or `git` | External verification loop |
+| `todo` | Maintain a task checklist | Keeps long multi-file edits coherent |
 
-That is close to the five categories Claude Code documents — file operations, search, execution, web, and code intelligence — minus the network. For a personal tool, leaving out web access removes a whole class of injection and exfiltration risk at almost no cost to daily work.
+Omitting web-search/browser tools by default removes a huge source of **prompt injection** (malicious hidden instructions inside web pages) and data **exfiltration** (leaking local secrets over the network).
 
-Two design rules keep the set usable:
+Two rules keep the toolset reliable:
 
-- **No overlap.** If `grep` and `bash` can both search, the model will pick wrong. Make `grep` the way to search and reserve `bash` for execution.
-- **Poka-yoke the arguments.** Anthropic's agents post describes changing a file tool to require absolute paths after relative paths caused errors. Make the wrong call hard, not merely discouraged.
+- **No overlap:** Reserve `grep` for searching code and `bash` strictly for running tests/commands.
+- **Poka-yoke the arguments:** *Poka-yoke* (Japanese for "mistake-proofing") means designing tool inputs so invalid calls fail fast with a helpful message—for example, rejecting edits unless `old_text` matches exactly once.
 
 ## Working implementation: tools + agent loop (`$0` OSS Python)
 
-Below is a working, dependency-minimal core in pure Python (`openai` + `rg` + standard library) you can point straight at local **Ollama** or any OpenAI-compatible free tier:
+Below is a working minimal implementation in pure Python (`openai` + `rg` + standard library) ready to run against local **Ollama** or any OpenAI-compatible API:
 
 ```python tabs
 # tools.py — minimal poka-yoke tool implementations with checkpoints & diff approval
@@ -227,98 +231,70 @@ def solve(task: str, max_turns: int = 12) -> str:
 
 ## Making open-weight & local models behave reliably
 
-Open `7B–32B` models follow the exact same harness, yet three practical quirks decide whether they succeed or stall:
+Open `7B–32B` models run the exact same loop cleanly when you handle three practical quirks:
 
-1. **Raise Ollama's `num_ctx` at the model or server level (not in `/v1` JSON).** By default, Ollama often boots models at a `2K–4K` context window—and **its OpenAI-compatible `/v1/chat/completions` endpoint silently ignores per-request `options.num_ctx`!** Your tool schemas + 2 files silently push past 4K and truncate the system prompt first. Instead, start Ollama with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` or bake it into a `Modelfile` (`FROM qwen2.5-coder:14b` + `PARAMETER num_ctx 32768`, then `ollama create qwen2.5-coder-32k -f Modelfile`) while watching KV cache VRAM in [LLM Inference Internals](../tutorials/llm-inference-internals.md).
-2. **Use unique search-and-replace instead of raw unified line-number diffs.** Smaller models frequently miscount unified diff headers (`@@ -42,7 +42,9 @@`). Requiring exact unique `old_text` → `new_text` matching turns fuzzy line errors into safe retries (`matched 0 times; re-read line 30–60`).
-3. **Keep `temperature=0` and generate a compact repo outline up front.** Running a 20-line Python `ast` / `rg --files` map in the initial user turn saves an `8B–14B` model 3–4 wasted search turns.
+1. **Raise Ollama's context length (`num_ctx`) at the server/model level:** Ollama often defaults to a `2K–4K` context window—and its `/v1/chat/completions` route silently ignores per-request `options.num_ctx`. Start Ollama with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` (or bake `PARAMETER num_ctx 32768` into a `Modelfile`) while watching **KV cache** (Key-Value attention memory) limits in [LLM Inference Internals](../tutorials/llm-inference-internals.md).
+2. **Use unique search-and-replace instead of unified line-number diffs:** Smaller models often miscount **unified diff** line headers (`@@ -42,7 +42,9 @@`). Requiring exact unique `old_text` → `new_text` matching catches ambiguity before modifying disk.
+3. **Keep `temperature=0` and include a compact AST repo outline:** Generating a small Python `ast` / `rg --files` map on turn 1 saves smaller models 3–4 wasted search calls.
 
 ## Context is the product
 
-The model sees only what the harness assembles. Claude Code's own description of the loop is gather, act, verify, repeated — and most of the quality comes from what gets gathered.
-
-A workable context budget for a personal agent:
+The model only reasons over what the harness puts into its context window. Allocate a deliberate token budget:
 
 | Component | Budget | Refresh |
 | --- | --- | --- |
-| System prompt | 1–2k tokens | Per release |
-| `AGENTS.md` / `CLAUDE.md` | 1–3k tokens | Every session |
-| Tool definitions | 1k tokens | Per release |
-| Repo map or file tree | 1–2k tokens | Per session |
-| Recent messages | 10–20k tokens | Every turn |
-| Tool outputs | 5–10k tokens | Capped per call |
-| Retrieved files | 20–40k tokens | Just in time |
+| System prompt | `1–2k` tokens | Per release |
+| `AGENTS.md` / `CLAUDE.md` | `1–3k` tokens | Every session |
+| Tool definitions | `1k` tokens | Per release |
+| Repo map or file tree | `1–2k` tokens | Every session |
+| Recent messages | `10–20k` tokens | Every turn |
+| Tool outputs | `5–10k` tokens | Capped per call |
+| Retrieved files | `20–40k` tokens | Just in time |
 
-The interesting choice is retrieval. You could embed the whole repository and search it, but a personal agent usually does better with just-in-time search. Anthropic's context-engineering post describes Claude Code as a hybrid: `CLAUDE.md` is loaded up front, while `glob` and `grep` let the agent navigate on demand, "effectively bypassing the issues of stale indexing and complex syntax trees."
-
-That is the right trade for a small team of repositories. There is no index to rebuild, no embedding drift, and the agent sees the current working tree — including the uncommitted change you just made. The cost is latency: a grep takes longer than a vector lookup. For one user, that is acceptable.
+Instead of pre-embedding your entire repository into a vector store, a local agent works better with **just-in-time retrieval** (`glob` + `grep`). There is zero index lag, so the agent always reads your exact uncommitted edits on disk.
 
 ## Compaction is not optional
 
-A coding session generates enormous amounts of text: file contents, test output, stack traces, diffs. Even a large context window fills. Anthropic's guidance is blunt that model recall degrades as context grows — "context rot" — and that context should be treated as a finite resource with diminishing returns.
+Long coding sessions accumulate stack traces, file slices, and test logs. As context fills, model accuracy drops—a phenomenon called **context rot**.
 
-Three techniques, in increasing order of effort:
+Apply **compaction** (shrinking old conversation state) in three steps:
 
-1. **Cap tool output.** Truncate long command output, show the first and last lines, and let the agent ask for more. This is the cheapest win.
-2. **Clear old tool results.** Once a tool result is deep in the history, the agent rarely needs the raw output again. Anthropic calls tool-result clearing the lightest-touch form of compaction.
-3. **Summarise and restart.** When the window fills, summarise the conversation, keeping architectural decisions, unresolved bugs, implementation details, and the files currently in play, then continue with that summary.
-
-Claude Code's implementation keeps the five most recently accessed files alongside the summary. That is a good default: the summary carries the plan, the files carry the working set.
-
-For multi-step tasks, add a notes file. Anthropic's post calls this structured note-taking: the agent writes progress to `NOTES.md` or a todo list, and reads it back after a reset. It is crude and remarkably effective. The [agent memory](../tutorials/agent-memory.md) tutorial covers the general version.
+1. **Cap tool output:** Truncate giant command logs to the first and last lines.
+2. **Clear stale tool results:** Drop old raw file dumps once the agent moves to another module.
+3. **Summarize and restart:** When approaching the context limit, summarize architectural decisions, remaining bugs, and active files, then restart cleanly with that summary plus the 5 most recently edited files (and optionally a `NOTES.md` scratchpad; see [Agent Memory](../tutorials/agent-memory.md)).
 
 ## Permissions and checkpoints
 
-Two mechanisms, and they solve different problems.
+Two safety layers solve two distinct risks:
 
-**Permissions** decide what may happen. Mirror the four modes Claude Code exposes:
-
-| Mode | Behaviour | When you use it |
-| --- | --- | --- |
-| Plan | Explore and propose, no edits | Unfamiliar code or risky changes |
-| Manual | Ask before every edit and command | Default for a new repo |
-| Accept edits | Edits and safe filesystem commands run | When you trust the task |
-| Auto | A classifier blocks risky actions | Long sessions you are supervising |
-
-For a personal agent, implement Manual and Plan first. Auto is a product feature, not a starting point.
-
-**Checkpoints** decide what can be undone. Snapshot a file before editing it, keyed by session and path. This is separate from git: it covers the uncommitted state, and it works even when the repo is dirty. Claude Code does exactly this and exposes rewind on a double Escape.
-
-Git is the second undo layer. Commit before a risky task, and the worst case is `git restore`.
-
-Three rules make permissions trustworthy:
-
-- **Show the diff, not a summary.** Approval must display the actual change.
-- **Allowlist commands, not patterns.** `npm test` is fine; `npm *` is not.
-- **Deny by default.** New commands and new paths require a decision.
+- **Permissions** control what may run *before* execution (`Plan` = read-only exploration, `Manual` = ask before every edit/command, `Accept edits` = auto-apply file edits, `Auto` = policy classifier). Build `Manual` and `Plan` first, always show the exact diff, and allowlist exact commands (`pytest`, `git diff`) rather than wildcards (`npm *`).
+- **Checkpoints** make recovery instant *after* a bad edit by copying each target file to `.agent_checkpoints/` before writing—independent of `git`, so your own dirty uncommitted changes stay safe.
 
 ## The safety model
 
-A coding agent reads untrusted text all day: READMEs, issue bodies, dependency docs, error messages. Any of it can contain instructions. The [agent security](../tutorials/agent-security.md) tutorial covers the general problem; for a personal agent, four controls are enough to start:
+Coding agents read untrusted text constantly: issue descriptions, third-party READMEs, and dependency error messages. Four simple code rules prevent accidents:
 
-- **No network by default.** Remove `curl`, `wget`, and browser tools unless the task needs them.
-- **Scope the shell.** Run in the repo root, with a timeout, without `sudo`, and with an explicit deny list for destructive commands.
-- **Keep secrets out.** Exclude `.env`, key files, and credential directories from reads; redact them from transcripts.
-- **Gate irreversible actions.** `git push`, deploys, database migrations, and package publishes require confirmation every time.
+- **No network tools by default:** Exclude `curl`, `wget`, and web fetchers unless strictly needed.
+- **Scope the shell:** Run inside the repo root with strict timeouts, zero `sudo`, and an explicit destructive-command deny list.
+- **Protect secrets:** Block reads of `.env` and credential folders, and redact keys from logs.
+- **Gate irreversible actions:** Always ask confirmation for `git push`, database migrations, or package publishes.
 
-The permission gate should be code, not a prompt. A rule that lives in a sentence can be argued with; a rule that lives in a function cannot.
+Never write security rules only in system prompts—enforce them in Python functions that cannot be talked around (see [Agent Security](../tutorials/agent-security.md)).
 
 ## Tests are the stop condition
 
-The agent needs a definition of done it cannot talk its way out of. For coding, that is:
+This harness follows the **evaluator-optimizer** loop: the model edits code, and your deterministic test suite acts as the objective evaluator. Define "done" via four checks:
 
-1. The relevant tests pass.
-2. The linter and type checker pass.
-3. The diff is minimal and touches only the intended files.
-4. No new dependency was added without approval.
+1. Targeted tests pass, followed by the full suite.
+2. Linter and type checker pass.
+3. The diff touches only relevant files.
+4. No unapproved dependencies were added.
 
-Run the narrow test first, then the full suite. Feed failures back verbatim; do not summarise a stack trace before the model has seen it. Cap the retry loop — three attempts is usually enough before a human should look.
-
-This is the evaluator-optimizer pattern from Anthropic's agent guidance, with the test suite as the evaluator. It works because the signal is external and objective.
+Feed raw test stderr back verbatim (do not summarize tracebacks away) and cap automatic retries at `3` attempts before asking the human.
 
 ## The cost model
 
-A personal agent's bill is dominated by input tokens, because code is verbose. The levers:
+Even when using free local models—or if you switch `LLM_BASE_URL` to a paid API for hard bugs—track token usage with one formula:
 
 ```text
 monthly cost =
@@ -327,84 +303,68 @@ monthly cost =
   + retries
 ```
 
-- **Cache the stable prefix.** System prompt, tool definitions, and `AGENTS.md` should be identical across turns. Cache reads cost a fraction of fresh input.
-- **Route by task.** A small model can search, summarise, and classify. Reserve the expensive model for edits and planning.
-- **Cap the loop.** Max turns, max tokens per task, max wall-clock time. A coding agent without a cap will happily spend your budget exploring.
-- **Compact before you hit the limit.** Summarising at 80% is cheaper than a failed request and a retry.
-
-Track cost per completed task, not per token. If a task costs $0.40 and saves twenty minutes, the token bill is irrelevant.
+Keep system prompts, tool schemas, and `AGENTS.md` identical at the start of every turn to maximize **prompt caching**, route simple searches to small models, cap `max_turns`, and compact history at `80%` of the window.
 
 ## Evaluate it on your own history
 
-You have a ready-made benchmark: your git log. Take twenty past commits that fixed a bug or added a small feature. For each, check out the parent commit, give the agent the original commit message as the task, and see whether it produces a diff that passes the tests.
+Your git history is a free benchmark. Pick `20` past bug-fix commits, check out each parent commit, give the agent the commit message, and measure:
 
-| Metric | What it tells you |
+| Metric | What it measures |
 | --- | --- |
-| Success rate | Share of tasks where tests pass and you accept the diff |
-| Intervention rate | How often you had to steer or take over |
-| Turns per task | Loop efficiency |
-| Cost per task | Budget health |
-| Time to green | Whether it is actually faster than doing it yourself |
+| **Success rate** | Share of tasks passing tests with an acceptable diff |
+| **Intervention rate** | How often you had to steer or rescue the loop |
+| **Turns per task** | Loop efficiency |
+| **Cost per task** | Total token cost per completed fix |
+| **Time to green** | Speed compared to fixing it manually |
 
-Hold out five tasks you never inspect while tuning. Otherwise you will optimise the agent for the twenty commits you remember.
+Keep `5` **holdout** commits you never look at while tuning prompts, so you do not **overfit** (optimize only for memorized examples).
 
 ## Failure paths
 
 | Failure | Detection | Response |
 | --- | --- | --- |
-| Context overflow | Token count near limit | Compact, keep recent files |
-| Tests fail repeatedly | Attempt counter | Stop after three, show the diff |
-| File changed on disk | Hash mismatch before edit | Re-read, then re-plan |
-| Command hangs | Timeout | Kill the process, report |
-| Destructive command | Deny list | Block and ask |
-| Bad edit | You notice, or tests fail | Restore checkpoint |
-| Provider error | HTTP status | Retry with backoff, then stop |
-| Secret in output | Pattern match | Redact and warn |
-
-The one to implement first is the checkpoint. Everything else is recoverable; a lost file is not.
+| Context overflow | Token count nears window | Compact history, preserve recent files |
+| Tests keep failing | Retry counter hits `3` | Stop loop and show diff + failure log |
+| File edited externally | Content hash mismatch | Re-read file before proposing a new edit |
+| Command hangs | `subprocess` timeout | Kill child process and report output |
+| Destructive command | Deny-list match | Block execution and ask user |
+| Bad edit | Tests fail or human rejects | Restore pre-edit file checkpoint |
+| Secret in output | Regex match on key patterns | Redact before sending to model or logs |
 
 ## Rollout
 
-1. **Read-only Q&A** on one repository. No tools beyond read, glob, and grep.
-2. **Plan mode.** It proposes diffs; you apply them by hand.
-3. **Edits with approval.** Checkpoints on, tests run manually.
-4. **Allowlisted commands.** `npm test`, `git status`, `git diff`.
-5. **Auto-run tests** after edits, still with approval for writes.
-
-Do not skip to step five. The first four teach you where the agent is unreliable, and that knowledge is the actual product.
+1. **Read-only Q&A** (`read`, `glob`, `grep` only).
+2. **Plan mode** (propose diffs without touching disk).
+3. **Edits with approval** (checkpoints enabled, manual test runs).
+4. **Allowlisted commands** (`pytest`, `git status`, `git diff`).
+5. **Auto-run tests** after approved edits.
 
 ## What changes at team scale
 
-A personal agent becomes a team platform when you add: authentication and per-user sessions, a remote sandbox instead of your laptop, shared policy and audit logs, cost attribution, and CI integration. The loop does not change. The harness grows a control plane.
-
-That is also when the security model stops being optional. One user's prompt injection is an inconvenience; a shared agent with production credentials is an incident.
+Moving from a laptop tool to a shared team service does not change the core loop—it wraps it in a **control plane** (central management layer): per-user authentication, isolated remote sandboxes, shared audit logs, cost attribution, and **CI (Continuous Integration)** hooks running automatically on pull requests.
 
 ## Common failure modes
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Agent reads the whole repo | No search discipline | Prefer grep/glob; cap file reads |
-| Quality drops mid-task | Context rot | Compact earlier; clear old tool output |
-| Repeats the same failed fix | No attempt cap | Stop after three, surface the diff |
-| Edits the wrong file | Stale view of the tree | Re-read before edit; hash check |
-| Approval fatigue | Too many prompts | Allowlist safe commands; use plan mode |
-| Bill spikes | No turn or token cap | Per-task budgets and alerts |
-| Prompt injection from a README | Untrusted text treated as instructions | No network, gated actions, deny lists |
-| Cannot undo | No checkpoint before edit | Snapshot every write |
+| Agent reads entire files blindly | No search-first discipline | Instruct `grep`/`glob` first and cap `read_file` to ~200 lines |
+| Quality degrades mid-session | Context rot from verbose logs | Cap command outputs and clear old tool results |
+| Agent repeats the same broken edit | No retry cap | Halt after 3 failures and hand off to human |
+| Edits fail or corrupt lines | Stale view or fuzzy unified diff | Require unique `old_text` match and re-read on error |
+| Approval fatigue | Prompting on harmless read commands | Allowlist safe read/test commands; use Plan mode first |
+| Token bill spikes (on cloud tiers) | Unbounded turns or exploration | Enforce `max_turns` and per-task token budgets |
+| Prompt injection inside a README | Untrusted file treated as instructions | Disable network tools and enforce permissions in Python |
+| Cannot undo broken changes | No pre-edit snapshot | Save file checkpoint before every write |
 
 ## A checklist
 
-- Is the toolset minimal, non-overlapping, and well described?
-- Does the agent load persistent rules from `AGENTS.md` every session?
-- Does it search just in time instead of relying on a stale index?
-- Are tool outputs capped and old results cleared?
-- Is there a compaction path that preserves decisions and the working set?
-- Can you undo every file edit without git?
-- Is the permission gate code rather than a prompt?
-- Are destructive and network actions denied by default?
-- Do tests define done, with a retry cap?
-- Is there a per-task token and turn budget?
-- Have you evaluated it on held-out commits from your own history?
+- Is the toolset minimal (`read`, `glob`, `grep`, `edit`, `bash`, `todo`) with zero overlap?
+- Does the agent load repo conventions (`AGENTS.md`) once at session start?
+- Does it search just in time on the live working tree?
+- Are command outputs capped and older tool outputs cleared during compaction?
+- Can every file write be rewound independently of `git`?
+- Are security boundaries enforced in Python code rather than prompt text?
+- Do automated tests define "done" with a 3-attempt retry limit?
 
 ## Worked example
 
@@ -497,18 +457,17 @@ Ollama's default `num_ctx` (`2048` / `4096` tokens) is smaller than `system + to
 
 ## Glossary
 
-- **Harness** — the layer around the model that supplies tools and manages context.
-- **Agentic loop** — gather context, act, verify, repeat.
-- **Checkpoint** — a snapshot of a file before an edit, used for rewind.
-- **Compaction** — summarising history to free context while keeping key state.
-- **Just-in-time retrieval** — loading files on demand instead of indexing up front.
-- **Permission mode** — the policy for what runs without approval.
-- **Allowlist** — commands explicitly permitted to run unattended.
-- **Context rot** — degraded recall as the context window fills.
+- **Harness** — the software wrapper around the LLM that supplies tools, builds context, and checks permissions.
+- **Agentic loop** — repeating cycle of gather context, execute tool, verify result, and iterate.
+- **AST (Abstract Syntax Tree)** — structured tree of functions, classes, and imports parsed from source code.
+- **`ripgrep` (`rg`)** — fast recursive text search CLI tool that respects `.gitignore` rules automatically.
+- **Checkpoint** — pre-edit copy of a file allowing instant rollback without touching `git`.
+- **Compaction** — shrinking conversation history (dropping stale tool outputs or summarizing) to prevent **context rot**.
+- **Poka-yoke** — mistake-proofing tool schemas and arguments so invalid actions fail immediately with clear guidance.
 
 ## Wrapping up
 
-A personal coding agent is a small program with four serious parts: a minimal toolset, a context builder that searches just in time, a permission gate backed by checkpoints, and tests as the stop condition. Get those right and the model becomes swappable. Get them wrong and a better model just makes bigger mistakes faster.
+A personal coding agent is a compact program with four serious parts: a minimal toolset, a context builder that searches just in time, a code-enforced permission gate backed by checkpoints, and automated tests as the stop condition. Get those four layers right and local or cloud models swap cleanly; get them wrong and a smarter model just breaks files faster.
 
 ## Sources
 

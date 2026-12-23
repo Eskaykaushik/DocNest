@@ -1,24 +1,26 @@
 # Building an Eval Harness and CI
 
-The first two tutorials covered the *parts* of an eval practice: golden datasets and LLM-as-judge. This one turns them into a system. A harness is the thing that makes evaluation repeatable — deterministic setup, one command to run, a report you can read, and a gate that actually blocks bad changes. This tutorial walks through building a minimal but real one, then putting it in CI.
+So far in this series, we covered the building blocks of AI testing: **golden datasets** (curated test inputs and expected outputs) and **LLM-as-judge** (using a second Large Language Model to grade open-ended answers). This tutorial turns those pieces into a single repeatable system.
+
+An **eval harness** is the test runner, report builder, and pass/fail gate that makes evaluation automatic—one command to run locally or inside **CI (Continuous Integration)**, an automated workflow such as GitHub Actions that checks every proposed code change before it merges.
 
 ```callout
 **In one sentence:** an eval harness makes quality measurable on every change by running a fixed dataset deterministically, storing a baseline, and failing CI on real regressions instead of vibes.
 ```
 
-## Prerequisites
+## Start here: what an automated eval pipeline needs
 
-- "Agent Evaluation Techniques", "Designing Golden Datasets", and "LLM-as-Judge" tutorials
-- Comfort with Python and a basic CI workflow (GitHub Actions shown here)
-- An agent you can instantiate in tests with `temperature=0`
+You only need basic Python comfort and a rough picture of how **CI** works: whenever a developer opens a **Pull Request (PR)**—a proposed code change waiting for review—an automated server checks out the code and runs a test command. If the command exits with an error code (`exit 1`), the PR is blocked until fixed.
+
+Optional background: [Agent Evaluation Techniques](../tutorials/agent-eval-techniques.md), [Designing Golden Datasets](../tutorials/eval-golden-datasets.md), and [LLM-as-Judge, Done Right](../tutorials/eval-llm-judge.md).
 
 ## What changes when evals become a pipeline
 
 Hand-written eval scripts are fine to learn with, but they share three problems that a harness fixes:
 
-1. **They aren't deterministic.** If the agent under test runs at temperature 0.7, your eval score varies run to run and you can't tell a real regression from weather.
-2. **They aren't comparable.** Running "the evals" is different on each machine, each branch. There's no single report format, so nobody reads them.
-3. **They aren't gated.** Nothing stops a change that drops accuracy from 78% to 55% from shipping.
+1. **They aren't deterministic.** If the agent under test runs with **temperature** (the model's randomness dial) set to `0.7`, your score bounces around from run to run and you cannot tell a real **regression** (something breaking that used to work) from random noise.
+2. **They aren't comparable.** Running "the evals" behaves differently on each laptop and branch because there is no single **JSON (JavaScript Object Notation)** or summary report format.
+3. **They aren't gated.** Nothing stops a prompt edit that drops accuracy from 78% to 55% from shipping to users.
 
 The design goal for the harness is narrow: make eval runs *repeatable, comparable, and gated*, with one command.
 
@@ -28,12 +30,12 @@ A minimal but honest harness splits collection from grading and gating across th
 
 ```mermaid
 graph LR
-    D[(Golden<br/>Dataset)] --> R(Runner<br/>pinned model, temp=0)
-    R -->|raw traces + answers| RP(Reporter<br/>per-dimension scores)
-    B[("reports/latest.json<br/>Baseline")] --> G{"Regression<br/>Gate"}
+    D[("Golden<br/>Dataset")] --> R("Runner<br/>pinned model, temp=0")
+    R -->|raw traces + answers| RP("Reporter<br/>per-dimension scores")
+    B[("reports/latest.json<br/>Baseline")] --> G("Regression<br/>Gate")
     RP --> G
-    G -->|pass| OK[/Merge Allowed/]
-    G -->|regression| FAIL[/Exit 1 + Diff Report/]
+    G -->|pass| OK[/"Merge Allowed"/]
+    G -->|regression| FAIL[/"Exit 1 + Diff Report"/]
 ```
 
 ```text
@@ -59,9 +61,9 @@ llm = create_agent(model="...", temperature=0, seed=42)
 PINNED_MODEL = "llm-v3-2026-02-01"   # never "latest"
 ```
 
-- `temperature=0` is the foundation.
-- Pinning an exact model version (not "latest") lets you blame a scoring gap on a model change instead of chasing ghosts.
-- When you compare "before" and "after" a code change, run both against the *same* pinned model, only then is the diff attributable to your change.
+- `temperature=0` reduces randomness to the minimum so repeated runs stay comparable.
+- **Pinning a model version**—locking to a specific dated model snapshot instead of a moving `"latest"` alias—lets you blame a score change on your code rather than a silent provider update.
+- When comparing "before" and "after" a change, run both against the *same* pinned model so the difference belongs strictly to your edit.
 
 ## The runner
 
@@ -124,7 +126,7 @@ def main(baseline_file: str | None = None, threshold: dict | None = None):
         print(f"Overall accuracy: {report['accuracy']:.0%} (baseline ok)")
 ```
 
-Write the report as both JSON (for the gate and CI) and a human-readable Markdown summary (for the PR). The report should record the environment — git SHA, model version, dataset hash — so you can always reconstruct what a number means.
+Write the report as both JSON (for the automated gate and CI) and a human-readable Markdown summary (for the PR). The report should record the environment—the **git SHA** (the unique commit ID of the code), the model version, and the **dataset hash** (a fingerprint verifying the exact test file used)—so you can always trace what produced a number.
 
 ## Compares, not just absolute scores
 
@@ -141,7 +143,7 @@ def is_regression(new_report, baseline_path, threshold):
     return False
 ```
 
-Thresholds are per-dimension, not just one number. Allowed to drop 2 points on "answer accuracy" but hard-fail on any drop in "faithfulness" (because you'd rather prefix answers get better, tone varies, but hallucination never regresses):
+Thresholds are set per dimension rather than as one blended average. For example, you might allow a 2-point slip on overall answer accuracy while hard-failing on any drop in **faithfulness** (sticking strictly to source facts without inventing details), because phrasing can vary slightly while hallucinations must never sneak through:
 
 ```python
 DEFAULT_THRESHOLD = {
@@ -151,9 +153,14 @@ DEFAULT_THRESHOLD = {
 }
 ```
 
-## Splitting signal by temperature
+## Splitting signal by cost and speed (tiering trade-offs)
 
-A practical compromise when LLM-as-judge cases are expensive: split the dataset into a *fast tier* (substring + tool-call checks only) and a *slow tier* (open-ended, judge-graded).
+Running an LLM judge on every test case after every tiny commit is slow and expensive. **Tiering** solves this by splitting your dataset into two tiers with clear trade-offs:
+
+| Tier | Checks used | Speed & cost | When to run | Trade-off |
+|---|---|---|---|---|
+| **Fast tier** | Substring, JSON schema, and tool-call trace checks | Seconds, near-free | Every Pull Request push | Misses subtle phrasing or tone regressions |
+| **Slow / full tier** | Full dataset + LLM-as-judge rubrics | Minutes, costs judge API tokens | Nightly schedule or release PRs | Too slow to block every rapid edit |
 
 ```python
 CASE_TIERS = {
@@ -223,33 +230,6 @@ That last classification is what makes a blocking gate tolerable: if the report 
 | Every change is slow | Full judge on every case | Two tiers: cheap filter + expensive nightly |
 | Eval "passes" but prod breaks | Dataset stale or judge biased | Dataset hygiene (previous tutorial) + judge calibration |
 
-## Check yourself
-
-```quiz
-{
-  "questions": [
-    {
-      "q": "Why is deterministic setup (pinned model, temperature=0) important for CI evals?",
-      "options": ["It makes the model smarter", "It reduces run-to-run noise so score changes reflect real regressions", "It removes the need for a dataset", "It guarantees 100% accuracy"],
-      "answer": 1,
-      "why": "If the run is noisy, you can't tell a real regression from randomness, and the gate becomes meaningless."
-    },
-    {
-      "q": "Why compare against a stored baseline instead of only checking an absolute score?",
-      "options": ["Absolute scores are illegal in CI", "A baseline catches regressions relative to known-good behavior and makes deltas visible", "Baselines make tests faster", "It avoids storing reports"],
-      "answer": 1,
-      "why": "A drop from 86% to 85% may be acceptable on one metric and fatal on another; per-dimension deltas against a baseline show what changed."
-    },
-    {
-      "q": "What is the purpose of tiering evals into fast and slow sets?",
-      "options": ["To skip hard cases forever", "To get cheap, frequent signal on every PR while reserving expensive judge runs for scheduled or gating use", "To make the dataset smaller", "To avoid calibration"],
-      "answer": 1,
-      "why": "Fast deterministic checks can run on every PR; slower LLM-judge or full-suite runs can run nightly or on demand without blocking every commit."
-    }
-  ]
-}
-```
-
 ## Worked example
 
 ````worked
@@ -293,14 +273,41 @@ title: Adding safety & statistical gates to CI
 kind: Harness extension
 
 ### Prompt
-A fast-tier PR suite of `35` cases drops from `86%` (`30/35`) to `80%` (`28/35`), while the team's red-team guard suite shows `1` newly unblocked indirect prompt injection. Why should CI treat those two regressions differently?
+A fast-tier PR suite of `35` cases drops from `86%` (`30/35`) to `80%` (`28/35`), while the team's **red-team** (simulated attack) guard suite shows `1` newly unblocked indirect prompt injection. Why should CI treat those two regressions differently?
 
 ### Hint
 Consider statistical variance on `N = 35` general cases vs. binary security/safety invariant failures!
 
 ### Solution
-A `2`-case swing on `35` open-ended queries (`86% → 80%`) has wide binomial noise margins (check `eval-power` in [Advanced Evals](../tutorials/advanced-evals.md)), whereas **any** newly succeeding prompt injection or PII leak is a deterministic security breach that deserves a strict `0`-regression gate (covered in [Runtime Guardrails & Red-Teaming](../tutorials/llm-guardrails.md)).
+A `2`-case swing on `35` open-ended queries (`86% → 80%`) has wide **binomial noise** (natural random variation on small sample sizes—check `eval-power` in [Advanced Evals](../tutorials/advanced-evals.md)), whereas **any** newly succeeding prompt injection or **PII (Personally Identifiable Information)** leak is a deterministic security breach that deserves a strict `0`-regression gate (covered in [Runtime Guardrails & Red-Teaming](../tutorials/llm-guardrails.md)).
 ````
+
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "Why is deterministic setup (pinned model, temperature=0) important for CI evals?",
+      "options": ["It makes the model smarter", "It reduces run-to-run noise so score changes reflect real regressions", "It removes the need for a dataset", "It guarantees 100% accuracy"],
+      "answer": 1,
+      "why": "If the run is noisy, you can't tell a real regression from randomness, and the gate becomes meaningless."
+    },
+    {
+      "q": "Why compare against a stored baseline instead of only checking an absolute score?",
+      "options": ["Absolute scores are illegal in CI", "A baseline catches regressions relative to known-good behavior and makes deltas visible", "Baselines make tests faster", "It avoids storing reports"],
+      "answer": 1,
+      "why": "A drop from 86% to 85% may be acceptable on one metric and fatal on another; per-dimension deltas against a baseline show what changed."
+    },
+    {
+      "q": "What is the purpose of tiering evals into fast and slow sets?",
+      "options": ["To skip hard cases forever", "To get cheap, frequent signal on every PR while reserving expensive judge runs for scheduled or gating use", "To make the dataset smaller", "To avoid calibration"],
+      "answer": 1,
+      "why": "Fast deterministic checks can run on every PR; slower LLM-judge or full-suite runs can run nightly or on demand without blocking every commit."
+    }
+  ]
+}
+```
 
 ## Wrapping up
 

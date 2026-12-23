@@ -1,6 +1,8 @@
 # Evaluating RAG Systems
 
-"Accuracy is 94%." Ask how it was measured and the answer is usually: someone read twenty answers, liked eighteen of them, and rounded up. Then someone changes the chunk size, the embedding model, and the system prompt in the same afternoon. The score moves. Nobody knows which change helped.
+**RAG (Retrieval-Augmented Generation)** is a pattern where an application searches your own documents for relevant passages and feeds them to a **Large Language Model (LLM)** so it can answer using real facts instead of guessing from memory.
+
+"Accuracy is 94%." Ask how a RAG system was measured and the answer is usually: someone read twenty answers, liked eighteen of them, and rounded up. Then someone changes the **chunk size** (how many tokens go into each sliced piece of a document), the **embedding model** (the model that turns text into numeric vectors so search can match meaning), and the system prompt in the same afternoon. The score moves, and nobody knows which change helped.
 
 Evaluating a RAG system is not one number. It is a set of measurements that localise failure: did retrieval find the evidence, did the model stick to that evidence, and did the answer actually resolve the user's question?
 
@@ -8,23 +10,27 @@ Evaluating a RAG system is not one number. It is a set of measurements that loca
 **In one sentence:** evaluate retrieval and generation as separate stages on a fixed dataset with known-good answers, then treat the end-to-end score as a trend line rather than a verdict.
 ```
 
+## Start here: how a RAG pipeline splits into two jobs
+
+Every RAG call runs in two distinct stages. First, the **retriever** searches a document store and pulls back the **top $k$** most relevant passages (**chunks**). Second, the **generator** (the LLM) reads those chunks alongside the user's question and writes a grounded answer. Because each stage can fail independently, your tests have to inspect them separately.
+
 ## Three questions, three different measurements
 
 ```mermaid
 graph TD
-    Q[/User<br/>question/] --> R(Retrieve<br/>chunks)
-    R --> G((Model<br/>answer))
-    G --> A[/Answer/]
-    R -.-> M1{{Did we find<br/>the evidence?}}
-    G -.-> M2{{Did we use<br/>only that evidence?}}
-    A -.-> M3{{Did it answer<br/>the question?}}
+    Q[/"User<br/>question"/] --> R("Retrieve<br/>chunks")
+    R --> G(("Model<br/>answer"))
+    G --> A[/"Answer"/]
+    R -.-> M1{{"Did we find<br/>the evidence?"}}
+    G -.-> M2{{"Did we use<br/>only that evidence?"}}
+    A -.-> M3{{"Did it answer<br/>the question?"}}
 ```
 
 The dotted lines are where the measurements attach. A bad answer can come from any one of them, and the fixes are completely different:
 
 | Stage | Question | Typical fix when it fails |
 | --- | --- | --- |
-| Retrieval | Was the right passage in the top k? | Chunking, hybrid search, reranking |
+| Retrieval | Was the right passage in the top k? | Chunking, **hybrid search** (combining keyword + meaning search), **reranking** (a second model that re-orders top results) |
 | Grounding | Are the claims supported by those passages? | Prompt assembly, smaller context, stricter instructions |
 | Answer | Does it address the user's actual question? | Prompt, model choice, clarification flow |
 
@@ -46,11 +52,11 @@ Each case should carry:
 
 Include deliberately unanswerable questions. A system that confidently invents an answer to "what is our refund window for purchases made on Mars?" is not more helpful than one that says it does not know. The [golden dataset tutorial](../tutorials/eval-golden-datasets.md) covers coverage, negative cases, and keeping a dataset alive as the product grows.
 
-Do not generate every question from the documents themselves. Synthetic question generation is a fine way to bootstrap, but it tends to produce questions that mirror chunk wording and flatters lexical retrieval. Keep a slice of human-written queries in the set permanently.
+Do not generate every question from the documents themselves. **Synthetic question generation** (having an AI write test questions from your docs) is a fine way to bootstrap, but it tends to mirror chunk wording and flatter **lexical retrieval** (exact-word keyword search). Keep a slice of human-written queries in the set permanently.
 
 ## Measure retrieval separately
 
-Ragas defines two complementary retrieval metrics that are worth borrowing even if you do not adopt the framework.
+**Ragas** (an open-source RAG evaluation toolkit) defines two complementary retrieval metrics worth borrowing even if you do not adopt the framework.
 
 **Context precision** asks whether relevant chunks were ranked above irrelevant ones. An irrelevant chunk at position 1 hurts the score; the same chunk at position 8 barely matters. This is a ranking metric.
 
@@ -61,9 +67,11 @@ Ragas defines two complementary retrieval metrics that are worth borrowing even 
 | Context precision@5 | The useful chunks are near the top | Reranking, fusion weights, too much context |
 | Context recall@5 | The evidence needed for the answer was retrieved | Chunking, embedding model, query rewriting |
 | ID-based precision/recall | The right document IDs came back | A cheap deterministic check when IDs are stable |
-| MRR / nDCG@k | Good results appear early on average | Ranking quality, usually for search-shaped products |
+| **MRR** / **nDCG@k** | Good results appear early on average (**MRR** = Mean Reciprocal Rank, how early the first right doc appears; **nDCG** = Normalized Discounted Cumulative Gain, rewarding top-ranked relevant docs) | Ranking quality, usually for search-shaped products |
 
-Add a deterministic ID-based check where you can. If every case maps to a known source document, comparing retrieved IDs is fast, free, and not subject to judge drift.
+### Trade-offs: ID checks vs. LLM-graded metrics
+
+Deterministic document-ID checks are free, instant, and repeatable—use them whenever your corpus has stable IDs and known source passages. Reserve LLM-graded context precision/recall for cases where answers span multiple rewritten chunks or lack clean document IDs.
 
 ## Measure grounding
 
@@ -90,11 +98,11 @@ result = await scorer.ascore(
 
 Faithfulness is not factuality against the world. If the source document is wrong, a faithful answer repeats the error. That is a content problem, not a generation problem.
 
-**Answer relevancy** is the other useful generation-side metric. Ragas generates a few questions from the answer and measures the embedding similarity between those questions and the original question. It penalises incomplete and rambling answers without needing a reference. It does not check truth — pair it with faithfulness.
+**Answer relevancy** is the other useful generation-side metric. Ragas generates a few questions from the answer and measures **embedding similarity** (how close two texts are in meaning based on their numeric vectors) against the original question. It penalises incomplete and rambling answers without needing a reference—pair it with faithfulness because it does not check truth.
 
 ## The unanswerable case
 
-The RGB benchmark from Chen et al. evaluates four abilities that RAG systems need: noise robustness, negative rejection, information integration, and counterfactual robustness. Their result is sobering: models showed some tolerance for noisy context but struggled with rejecting false premises and integrating information across passages.
+The **RGB benchmark** (Retrieval-Augmented Generation Benchmark, from Chen et al.) evaluates four abilities that RAG systems need: noise robustness, negative rejection, information integration, and **counterfactual robustness** (resisting false claims planted inside retrieved text). Their result is sobering: models showed some tolerance for noisy context but struggled with rejecting false premises and integrating information across passages.
 
 Translate that into three extra metrics:
 
@@ -114,7 +122,7 @@ LLM-based metrics are measurements with a measurement error. Treat them like ins
 | Judge drifts when its model changes | Pin the judge model and version; re-calibrate on upgrade |
 | Judge rewards verbosity | Compare short and long correct answers in the calibration set |
 | Score is noisy on one case | Run the judge twice and inspect disagreements, not just averages |
-| Aggregate hides a broken slice | Report by topic, language, tenant, and difficulty |
+| Aggregate hides a broken **slice** (metadata subset) | Report by topic, language, tenant, and difficulty |
 | Judge prompt is itself a prompt | Version it like production code; see [LLM-as-Judge, Done Right](../tutorials/eval-llm-judge.md) |
 
 Prefer deterministic checks where they work. Citation format, required fields, and "did the answer mention the right document ID?" are assertions, not judgments. Keep the LLM for the genuinely semantic parts.
@@ -140,7 +148,7 @@ async def evaluate_case(pipeline, scorers, case):
     return {"case": case, "answer": answer, "chunks": chunks, "score": score}
 ```
 
-Run this on every prompt, model, or index change. The [eval harness tutorial](../tutorials/eval-harness-ci.md) shows how to turn it into a CI gate rather than a Friday afternoon ritual.
+Run this on every prompt, model, or index change. The [eval harness tutorial](../tutorials/eval-harness-ci.md) shows how to turn it into a **CI (Continuous Integration)** gate—automated checks blocking bad code merges—rather than a Friday afternoon ritual.
 
 ## Read the scores together
 
@@ -181,6 +189,38 @@ A single table like this is worth more than a dashboard of disconnected averages
 - Are the raw contexts and answers stored with every score?
 - Can a failing case be promoted into the next regression run?
 
+## Worked example
+
+````worked
+title: Catching a Spanish retrieval regression hidden by an overall score gain
+
+### Problem
+A team swaps `512`-token chunks for `256`-token chunks and sees overall faithfulness rise from `0.81` to `0.83`; they need to decide whether to promote the change.
+
+### Given
+`120` cases (`80` English, `40` Spanish) with stored runs `v3-512` and `v4-256` and per-case `context_recall` and `faithfulness`.
+
+### Find
+Per-language slice deltas and promotion decision.
+
+### Step: Slice `context_recall` by language instead of trusting the average
+```python
+def slice_delta(before, after, field, lang):
+    a = [r[field] for r in before if r["language"] == lang]
+    b = [r[field] for r in after if r["language"] == lang]
+    return round(sum(b) / len(b) - sum(a) / len(a), 3)
+
+recall_change = slice_delta(runs["v3-512"], runs["v4-256"], "context_recall", "es")
+promote = recall_change >= 0
+```
+
+### Answer
+English faithfulness rose (`0.84 -> 0.88`), while Spanish faithfulness dropped (`0.74 -> 0.62`) and Spanish recall fell (`0.71 -> 0.52`), so **promotion is blocked**.
+
+### Takeaway
+Aggregate averages hide subgroup regressions: slicing revealed that smaller chunks pushed Spanish evidence out of the top 5, pointing the fix at retrieval rather than the prompt.
+````
+
 ## Check yourself
 
 ```quiz
@@ -201,25 +241,6 @@ A single table like this is worth more than a dashboard of disconnected averages
   ]
 }
 ```
-
-## Worked example
-
-A team swaps 512-token chunks for 256-token chunks and sees overall faithfulness rise from 0.81 to 0.83; they need to decide whether to promote it.
-
-**Input:** 120 cases — 80 English, 40 Spanish — with stored runs `v3-512` and `v4-256` and per-case `context_recall` and `faithfulness`.
-**Output:** English faithfulness 0.84→0.88, Spanish 0.74→0.62; Spanish recall 0.71→0.52, so promotion is blocked.
-
-```python
-def slice_delta(before, after, field, lang):
-    a = [r[field] for r in before if r["language"] == lang]
-    b = [r[field] for r in after if r["language"] == lang]
-    return round(sum(b) / len(b) - sum(a) / len(a), 3)
-
-recall_change = slice_delta(runs["v3-512"], runs["v4-256"], "context_recall", "es")
-promote = recall_change >= 0
-```
-
-The aggregate improvement hid a retrieval regression: smaller chunks pushed the Spanish evidence out of the top 5, so the fix belongs in retrieval, not the prompt.
 
 ## Glossary
 

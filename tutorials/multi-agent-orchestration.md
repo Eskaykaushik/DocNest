@@ -2,7 +2,7 @@
 
 The demo is always the same. Three agents sit in a chat window, politely handing work to each other, and the audience applauds. Then you build it for real and discover that two agents repeated the same search, a third contradicted the plan, and the final answer quietly dropped the one finding that mattered.
 
-Multi-agent systems are not a quality dial. They are an architecture for splitting context and work across isolated windows. Used for the right shape of problem, they are excellent. Used as "more agents, more intelligence," they are an expensive way to lose the thread.
+Multi-agent systems are not a quality dial. They are an architecture for splitting **context windows** (the finite active text buffers each model call can read) and work across isolated instances. Used for the right shape of problem, they are excellent. Used as "more agents, more intelligence," they are an expensive way to lose the thread.
 
 ```callout
 **In one sentence:** multi-agent orchestration buys you parallel context windows and separated permissions, at the price of coordination — so use it when work is parallel and read-heavy, not when decisions depend on each other.
@@ -10,22 +10,22 @@ Multi-agent systems are not a quality dial. They are an architecture for splitti
 
 ## What the split actually buys
 
-Anthropic's engineering write-up on their research system is the most concrete public account. Their architecture is an **orchestrator-worker** pattern: a lead agent plans, spawns subagents, and synthesises their results. Each subagent gets its own context window, its own tools, and a narrow assignment.
+Anthropic's engineering write-up on their research system is the most concrete public account. Their architecture is an **orchestrator-worker** pattern: a lead agent plans the work, spawns **subagents** (separate helper agent instances, each running with its own isolated context window and tools), and synthesises their results.
 
-The reported result: a system with Opus 4 as lead and Sonnet 4 subagents outperformed single-agent Opus 4 by 90.2% on their internal research evaluation. The more useful finding is why. Their analysis found that token usage by itself explained 80% of the variance in BrowseComp performance — the multi-agent system was winning largely because it could spend more tokens in parallel, not because each agent was smarter.
+The reported result: a system with Opus 4 as lead and Sonnet 4 subagents outperformed single-agent Opus 4 by 90.2% on their internal research evaluation. The more useful finding is why. Their analysis found that token usage by itself explained 80% of the variance in the **BrowseComp** web-research benchmark — the multi-agent system was winning largely because it could spend more tokens in parallel, not because each agent was smarter.
 
 They are equally clear about the bill: agents typically use about 4× the tokens of a chat interaction, and multi-agent systems about 15×. That is the trade. You are buying parallel context, and context is not free.
 
 ```mermaid
 graph TD
-    Q[/Research<br/>question/] --> L(Lead<br/>agent)
-    L --> S1(Subagent<br/>market)
-    L --> S2(Subagent<br/>papers)
-    L --> S3(Subagent<br/>competitors)
+    Q[/"Research<br/>question"/] --> L("Lead<br/>agent")
+    L --> S1("Subagent<br/>market")
+    L --> S2("Subagent<br/>papers")
+    L --> S3("Subagent<br/>competitors")
     S1 --> L
     S2 --> L
     S3 --> L
-    L --> R[/Cited<br/>answer/]
+    L --> R[/"Cited<br/>answer"/]
 ```
 
 ## The counter-argument
@@ -64,7 +64,7 @@ Pipelines and supervisors are closer to ordinary workflow engineering than to au
 
 ## Coordination is where it breaks
 
-The MAST study analysed 150 traces across several multi-agent systems and identified 14 failure modes in three categories: system design issues, inter-agent misalignment, and task verification. Inter-annotator agreement was high (κ = 0.88), so these are not one reviewer's opinions.
+The MAST study analysed 150 execution **traces** (recorded step-by-step logs of every agent call and message) across several multi-agent systems and identified 14 failure modes in three categories: system design issues, inter-agent misalignment, and task verification. **Inter-annotator agreement** was high ($\kappa = 0.88$, meaning independent human reviewers strongly agreed on how to classify each failure), so these are not one reviewer's opinions.
 
 The categories are a useful diagnostic checklist:
 
@@ -76,7 +76,7 @@ The paper also shows the fixes can be small. In one ChatDev case, ensuring the C
 
 ## A minimal orchestrator
 
-The shape below is deliberately boring: a bounded fan-out, a hard cap on concurrency, and a synthesis step that receives structured results rather than raw transcripts.
+The shape below uses **`asyncio`** (Python's built-in library for running tasks concurrently) and is deliberately boring: a bounded **fan-out** (launching multiple subtasks in parallel), a hard cap on concurrency, and a synthesis step that receives structured results rather than raw transcripts.
 
 ```python
 import asyncio
@@ -104,7 +104,7 @@ async def orchestrate(question: str) -> str:
     return await synthesiser.write(question=question, findings=ok)
 ```
 
-Three details do most of the work. `max_subtasks` bounds the fan-out before it starts. The semaphore bounds concurrency so you do not melt a rate limit. And the synthesiser gets summaries with sources, not the subagents' full message histories.
+Three details do most of the work. `max_subtasks` bounds the fan-out before it starts. `asyncio.Semaphore(3)` acts as a **semaphore** (a concurrency gate allowing at most three subagents to run simultaneously) so you do not trip a provider **rate limit** (a cap on requests or tokens per minute). And the synthesiser gets summaries with sources, not the subagents' full message histories.
 
 ## Budgets and stopping conditions
 
@@ -119,7 +119,7 @@ If the lead can spawn subagents recursively, cap depth explicitly. Unbounded rec
 
 ## Observability is not optional
 
-A single agent's transcript is one thing to read. A multi-agent run is a tree of interleaved calls, and without traces you cannot tell whether a bad answer came from a bad plan, a bad subagent, or a bad synthesis. Capture the plan, each subagent's assignment and output, the token count per branch, and the final synthesis input. The [LLM observability](../tutorials/llm-observability.md) tutorial covers the span structure; the important part here is that each subagent is its own span with its own cost.
+A single agent's transcript is one thing to read. A multi-agent run is a tree of interleaved calls, and without traces you cannot tell whether a bad answer came from a bad plan, a bad subagent, or a bad synthesis. Capture the plan, each subagent's assignment and output, the token count per branch, and the final synthesis input. The [LLM observability](../tutorials/llm-observability.md) tutorial covers the **span** structure (where each timed unit of work, like one subagent call, is recorded as its own span with its own cost).
 
 ## Common failure modes
 
@@ -141,7 +141,7 @@ A single agent's transcript is one thing to read. A multi-agent run is a tree of
 - Who owns the final answer, and who is allowed to stop the run?
 - Are max subagents, tokens, retries, and wall-clock time all capped?
 - Can you reconstruct the whole tree from traces after a bad run?
-- Have you measured the multi-agent version against a single-agent baseline on your own evals?
+- Have you measured the multi-agent version against a single-agent baseline on your own **evals** (automated test suites scoring answer quality)?
 
 ## Worked example
 

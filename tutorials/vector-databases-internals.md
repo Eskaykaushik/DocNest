@@ -1,6 +1,6 @@
 # Vector Database Architecture & Retrieval Storage
 
-Calling `.query()` on a local Chroma collection in [Building RAG Pipelines](../tutorials/rag.md) hides everything that happens when your corpus grows from 500 chunks to 50 million embeddings across hundreds of tenants. At scale, exact cosine distance over every vector stops fitting your latency budget, metadata filters collide with graph traversal, and memory bills dominate your architecture.
+Calling `.query()` on a local **Chroma** collection (a lightweight embedded vector database) in [Building RAG Pipelines](../tutorials/rag.md) hides everything that happens when your document chunks grow from `500` to `50 million` across hundreds of customers (**tenants**). At scale, comparing a query against every stored vector stops fitting your response-time budget, access-control rules collide with search indexes, and memory bills dominate your architecture.
 
 This tutorial opens up the storage engine behind production vector search.
 
@@ -8,78 +8,87 @@ This tutorial opens up the storage engine behind production vector search.
 **In one sentence:** vector databases trade tiny amounts of recall for millisecond latency using approximate nearest-neighbor (ANN) indexes and vector compression—and the hardest engineering problem in production is combining them cleanly with metadata filters, updates, and tenant isolation.
 ```
 
+## Fundamentals: vectors, similarity, and filters
+
+Before diving into index engines, four core ideas define how vector storage works:
+
+- **Embedding vector:** a fixed-length list of numbers (often `384` to `3,072` **32-bit floats**, called `float32`, taking 4 bytes each) representing a chunk's meaning in space.
+- **Cosine distance:** a geometric measure of the angle between two vectors—smaller distance means closer meaning.
+- **Recall:** the percentage of truly closest matches that a fast index actually finds compared to checking every single vector.
+- **Metadata filters:** structured attributes stored beside each vector (like `tenant_id`, `doc_type`, or `updated_at`) used to restrict which chunks a user is allowed to see.
+
 ## Why brute-force search hits a wall
 
-Exact k-nearest-neighbor (flat / brute-force) search computes similarity between the query vector and every stored vector. For 1 million `1536`-dimensional `float32` vectors:
+**Exact k-nearest-neighbor** (flat / brute-force) search scans every stored vector to find the `k` closest matches to a query. For 1 million `1,536`-dimensional `float32` vectors:
 
-- **Raw vector memory:** `1,000,000 × 1,536 × 4 bytes ≈ 6.14 GB` (before index overhead or text payloads).
-- **Per-query work:** `1.5 billion` multiply-adds for a single top-k query.
+- **Raw vector memory:** `1,000,000 × 1,536 × 4 bytes ≈ 6.14 GB` (just for the numbers, before index overhead or text payloads).
+- **Per-query work:** `1.5 billion` multiply-add math operations for a single query.
 
-At `100K` vectors, brute force is fast and exact (`100%` recall). At `10M+` vectors with strict latency budgets (`<50 ms`) and concurrent queries, you need an **Approximate Nearest Neighbor (ANN)** index.
+At `100K` vectors, brute force is fast and exact (`100%` recall). At `10M+` vectors with strict latency budgets (`<50 ms`) and concurrent users, you need an **Approximate Nearest Neighbor (ANN)** index—an index structure that skips most of the dataset to return near-exact matches in milliseconds.
 
 ## Core vector index families
 
 | Index type | How it searches | Memory footprint | Recall vs. speed trade-off | Best fit |
 | --- | --- | --- | --- | --- |
 | **Flat (Exact)** | Scans every vector | `1×` raw vectors | `100%` recall; linear `O(N)` latency | `<100K` vectors, or per-tenant tiny shards |
-| **IVF (Inverted File)** | Clusters vectors via k-means (`nlist`); scans top `nprobe` clusters | Low (`~1.05×`) | Fast build, small RAM; recall sensitive to `nprobe` | Disk/RAM-constrained corpora with `IVF-PQ` |
-| **HNSW** | Multi-layer navigable small-world graph; greedy hop search | High (`1.5×–2.5×` due to graph edges) | State-of-the-art latency + `95%+` recall | In-memory low-latency RAG (`<50M` vectors/node) |
-| **DiskANN / Vamana** | Graph index layout optimized for NVMe SSD page reads | Very low RAM (compressed vectors in RAM, full vectors on SSD) | Slightly higher p95 (`10–30ms`) at `10×` lower RAM cost | `100M+` scale when RAM is too expensive |
+| **IVF (Inverted File)** | Groups vectors into `nlist` clusters via **k-means** (centroid grouping); scans only the top `nprobe` clusters | Low (`~1.05×`) | Fast build, small **RAM** (working memory); recall sensitive to `nprobe` | Disk/RAM-constrained corpora with `IVF-PQ` (clustered + compressed) |
+| **HNSW (Hierarchical Navigable Small World)** | Multi-layer proximity graph; greedily hops toward closer neighbors | High (`1.5×–2.5×` due to graph edges) | State-of-the-art latency + `95%+` recall | In-memory low-latency RAG (`<50M` vectors/node) |
+| **DiskANN / Vamana** | Graph index laid out for fast **NVMe SSD** (high-speed flash disk) page reads | Very low RAM (compressed vectors in RAM, full vectors on SSD) | Slightly higher **p95** (95th-percentile) latency (`10–30ms`) at `10×` lower RAM cost | `100M+` scale when RAM is too expensive |
 
-In **HNSW**, two build-time parameters and one query-time parameter govern the curve:
+In **HNSW**, two build-time settings and one query-time setting control the speed-versus-accuracy curve:
 
-- **`M`** (edges per node, typically `16–48`): higher `M` improves recall on high-dimensional vectors at the cost of RAM and build time.
-- **`efConstruction`** (`100–400`): graph quality during indexing.
-- **`efSearch`** (query-time beam width): raise it to buy higher recall at higher latency without rebuilding the index.
+- **`M`** (graph links stored per node, typically `16–48`): higher `M` improves recall on high-dimensional vectors at the cost of RAM and build time.
+- **`efConstruction`** (`100–400`): how thoroughly the index searches while wiring graph links during indexing.
+- **`efSearch`** (query-time **beam width**—how many candidate paths stay open during search): raise it to buy higher recall at higher latency without rebuilding the index.
 
 ## Quantization: fitting vectors into memory
 
-Just like LLM weights, embedding vectors rarely need 32-bit floats to preserve nearest-neighbor rankings:
+**Quantization** shrinks each number in a vector from 32 bits down to 16, 8, or 1 bit so far more vectors fit in RAM. Just like LLM weights, embedding vectors rarely need 32-bit precision just to preserve relative rankings:
 
 | Compression | Bytes per `1536`-d vector | Memory savings | Typical recall impact |
 | --- | --- | --- | --- |
-| **FP32 (raw)** | `6,144 B` | `1×` | Baseline |
-| **FP16 / BF16** | `3,072 B` | `2×` | Virtually zero |
-| **SQ8 (Scalar INT8)** | `1,536 B` | `4×` | `<1%` recall drop |
-| **Binary (1-bit)** | `192 B` | `32×` | Noticeable drop alone; great with FP32 **rescoring** |
-| **PQ (Product Quantization)** | `64–256 B` | `24×–96×` | Larger drop unless paired with oversampling + rescoring |
+| **FP32 (raw 32-bit float)** | `6,144 B` | `1×` | Baseline |
+| **FP16 / BF16 (16-bit float)** | `3,072 B` | `2×` | Virtually zero |
+| **SQ8 (Scalar INT8 — 8-bit integer per dimension)** | `1,536 B` | `4×` | `<1%` recall drop |
+| **Binary (1-bit — keep only +/- sign)** | `192 B` | `32×` | Noticeable drop alone; great with FP32 **rescoring** |
+| **PQ (Product Quantization — split vector into sub-chunks replaced by cluster IDs)** | `64–256 B` | `24×–96×` | Larger drop unless paired with oversampling + rescoring |
 
-The standard production pattern is **two-stage search**: traverse the HNSW/DiskANN index using fast **INT8 or binary vectors** to fetch the top `50–100` candidates, then **rescore** only those candidates against full-precision `FP16/FP32` vectors stored on disk or in a column store. You get `4×–10×` RAM savings while keeping `98%+` of exact recall.
+The standard production pattern is **two-stage search (rescoring)**: traverse the HNSW or DiskANN index using fast **INT8 or binary vectors** to fetch a wider shortlist of `50–100` candidates, then **rescore** only those candidates against full-precision `FP16/FP32` vectors stored on disk or in a column store. You get `4×–10×` RAM savings while keeping `98%+` of exact recall.
 
 ## The hard problem: metadata filtering
 
-Real RAG queries are almost never global nearest-neighbor searches—they filter by `tenant_id`, `acl_group`, `doc_type`, or `updated_at >= ...`. Combining filters with ANN graph indexes fails in two opposite ways:
+Real RAG queries are almost never global nearest-neighbor searches—they filter by `tenant_id`, `acl_group` (access permissions), `doc_type`, or `updated_at >= ...`. Combining filters with ANN graph indexes fails in two opposite ways:
 
 ```mermaid
 graph TD
-    Q[/Query +<br/>filter/] --> PRE(Pre-filter:<br/>bitmap first)
-    Q --> POST(Post-filter:<br/>ANN first)
-    PRE --> S1[(Exact scan or<br/>filtered HNSW)]
-    POST --> S2[(Global ANN<br/>top-K)]
-    S2 --> F2(Apply filter)
-    F2 -.->|few survive!| EMPTY[/Under-filled<br/>results/]
+    Q[/"Query +<br/>filter"/] --> PRE("Pre-filter:<br/>bitmap first")
+    Q --> POST("Post-filter:<br/>ANN first")
+    PRE --> S1[("Exact scan or<br/>filtered HNSW")]
+    POST --> S2[("Global ANN<br/>top-K")]
+    S2 --> F2("Apply filter")
+    F2 -.->|"few survive!"| EMPTY[/"Under-filled<br/>results"/]
 ```
 
 - **Post-filtering** runs global HNSW first (`top_k=20`), then drops chunks that fail `tenant_id = "acme"`. If `acme` owns only `1%` of the corpus, you may return **0 results** even when matching documents exist.
-- **Pre-filtering** evaluates the metadata bitmap first, then skips disallowed nodes during HNSW traversal (or falls back to an exact scan if the filtered set is small, say `<5,000` chunks). Skipping too many deleted/disallowed nodes inside an HNSW graph can disconnect traversal paths unless the engine uses **filtered-HNSW** (ACORN / inline bitmap checks) or **per-tenant partitioning**.
+- **Pre-filtering** evaluates a **bitmap** (a compact bit array marking which rows match the metadata filter) first, then skips disallowed nodes during HNSW traversal (or falls back to an exact scan if the filtered set is small, say `<5,000` chunks). Skipping too many disallowed nodes inside an HNSW graph can disconnect paths unless the engine uses **filtered-HNSW** (like **ACORN**, which checks filters inline while keeping alternate hops open) or **per-tenant partitioning**.
 
 ## Sharding, replication, and updates
 
-A production vector store separates **write ingestion** from **read serving** using segments—similar to LSM-style log engines:
+A production vector store separates **write ingestion** from **read serving** using immutable **segments**—similar to **LSM-style** (Log-Structured Merge-tree) storage engines:
 
-1. **Mutable buffer (WAL + memtable):** New chunks append to a write-ahead log and a small exact-search buffer so fresh uploads are searchable right away.
-2. **Background segment compaction:** Once a segment grows, a background worker builds an HNSW/IVF graph and merges tombstones from deleted/updated documents.
-3. **Sharding & replicas:** Partition across shards by `tenant_id` (isolating noisy neighbors and keeping per-tenant filters local) or by document hash (spreading huge single-tenant corpora across nodes). Add read replicas when query QPS—not corpus size—is the bottleneck.
+1. **Mutable buffer (WAL + memtable):** New chunks append to a **Write-Ahead Log (WAL)** for crash safety and a small exact-search in-memory buffer (**memtable**) so fresh uploads are searchable right away.
+2. **Background segment compaction:** Once a segment grows, a background worker builds an HNSW/IVF graph and merges **tombstones** (deletion markers) from deleted or updated documents.
+3. **Sharding & replicas:** **Sharding** splits data across machines—either by `tenant_id` (isolating noisy neighbors and keeping per-tenant filters local) or by document hash (spreading huge single-tenant corpora across nodes). Add read **replicas** (copies of shards) when query volume (**QPS**, Queries Per Second)—not corpus size—is the bottleneck.
 
-Notice the consistency trade-off: **asynchronous segment indexing** creates an **eventual consistency window** between uploading a file and seeing it in retrieval. If a user uploads a PDF and immediately asks a question about it, your app must either wait for ingestion acknowledgment or search the mutable buffer.
+Notice the consistency trade-off: **asynchronous segment indexing** creates an **eventual consistency window** (a brief delay between writing a file and seeing it inside the compiled graph). If a user uploads a PDF and immediately asks a question about it, your app must either wait for ingestion acknowledgment or include the mutable buffer in search.
 
 ## Choosing your storage architecture
 
 You do not always need a dedicated distributed vector database:
 
-- **`pgvector` / Postgres + hybrid SQL:** Best when your corpus is `<5M–10M` chunks and you need strict transactional consistency, complex joins, or ACL permissions alongside relational tables.
+- **`pgvector` / Postgres + hybrid SQL:** Best when your corpus is `<5M–10M` chunks and you need strict **transactional consistency** (all-or-nothing updates avoiding **dual-write** sync bugs between two databases), complex SQL joins, or **ACLs** (Access Control Lists) alongside relational tables.
 - **Dedicated vector DB (Qdrant, Milvus, Weaviate, Pinecone, Turbopuffer):** Best when you need tens of millions of vectors, DiskANN/binary rescoring, multi-shard horizontal scaling, or high-QPS streaming updates.
-- **Search engine with dense + BM25 (Elasticsearch / OpenSearch):** Best when lexical BM25 and dense vectors are equally critical and you want one system for [Hybrid Search and Reranking](../tutorials/hybrid-search-reranking.md).
+- **Search engine with dense + BM25 (Elasticsearch / OpenSearch):** Best when exact keyword matching (**BM25**) and dense vectors are equally critical and you want one system for [Hybrid Search and Reranking](../tutorials/hybrid-search-reranking.md).
 
 ## Common failure modes
 

@@ -1,12 +1,18 @@
 # Ontology & Ontology-Driven Architecture
 
-Database schemas tell software how bytes sit in tables. Prompts tell an LLM how to phrase a guess. Neither tells your entire system what things *exist* in your business, how they are allowed to relate, or which actions are legal. When five teams write five slightly different definitions of "Customer," "Active Subscription," or "Refundable Order," AI agents inherit the ambiguity and automate mistakes at scale.
+**Database schemas** (blueprints defining table names and column types) tell software how bytes sit on disk. **Prompts** tell an **LLM (Large Language Model)** how to phrase a guess. Neither tells your entire system what concepts *exist* in your business, how they are allowed to relate, or which actions are legal.
 
-An **ontology** fixes the meaning before you write the pipeline. **Ontology-Driven Architecture (ODA)** puts that explicit domain model at the center of your data stores, validation gates, retrieval graphs, and agent tools.
+When five teams write five different definitions of "Customer," "Active Subscription," or "Refundable Order," AI agents inherit that ambiguity and automate mistakes at scale. An **ontology** fixes shared meaning before you build the pipeline, and **Ontology-Driven Architecture (ODA)** puts that explicit domain model at the center of your data stores, validation gates, search graphs, and agent tools.
 
 ```callout
 **In one sentence:** An ontology is a shared, machine-readable rulebook of domain concepts, relationships, and constraints — and Ontology-Driven Architecture makes APIs, knowledge graphs, and AI agents obey that same model.
 ```
+
+## Fundamentals: why schemas and prompts are not enough
+
+In most companies, business meaning is scattered across silos. **SQL (Structured Query Language)** tables hold raw columns, **BI (Business Intelligence)** dashboards hide metric formulas, **API (Application Programming Interface)** code checks ad-hoc rules, and **RAG (Retrieval-Augmented Generation)**—fetching document snippets to ground an LLM—splits PDFs into blind text chunks.
+
+When an AI agent queries that fragmented setup, it guesses table joins and mixes up similar terms ("client" vs. "billing account"). An ontology solves this by acting as a single, formal **domain contract** that both human engineers and automated software read identically.
 
 ## What is an ontology?
 
@@ -16,97 +22,96 @@ In 1993, computer scientist **Tom Gruber** defined an ontology in *A Translation
 
 Broken into plain engineering terms:
 
-- **Conceptualization** — an abstract model of the domain: what kinds of entities exist and how they interact.
-- **Explicit** — concepts, properties, and constraints are written down deliberately, not buried inside SQL joins, prompt prose, or developer tribal knowledge.
-- **Specification** — encoded in a formal, machine-readable language so both software validators and AI systems interpret it identically.
+- **Conceptualization** — an abstract mental model of your domain: what kinds of entities exist and how they interact.
+- **Explicit** — concepts, properties, and rules are written down deliberately, not buried inside SQL joins, prompt prose, or developer tribal knowledge.
+- **Specification** — encoded in a formal, machine-readable language so software validators and AI systems interpret it identically.
 
-In Stanford's foundational guide ***Ontology Development 101***, Natalya F. Noy and Deborah L. McGuinness decompose any ontology into four building blocks:
+In Stanford's foundational guide ***Ontology Development 101***, Natalya F. Noy and Deborah L. McGuinness break any ontology into four building blocks:
 
 | Building block | What it represents | Example (Support & Billing) |
 | --- | --- | --- |
 | **Classes** | Categories of concepts in the domain | `Customer`, `Subscription`, `Invoice`, `RefundRequest` |
-| **Slots (Properties)** | Attributes of a class or links between classes | `belongsTo`, `hasStatus`, `amountCents`, `issuedAt` |
-| **Facets (Restrictions)** | Rules on slots: value type, domain, range, cardinality | Every `RefundRequest` targets **exactly 1** `Invoice` (`minCount 1, maxCount 1`) |
+| **Slots (Properties)** | Attributes of a class or typed links between classes | `belongsTo`, `hasStatus`, `amountCents`, `issuedAt` |
+| **Facets (Restrictions)** | Rules on slots: value type, **domain** (starting class), **range** (target class/type), **cardinality** (allowed count) | Every `RefundRequest` targets **exactly 1** `Invoice` (`minCount 1, maxCount 1`) |
 | **Instances** | Concrete entities populated from real data | `Invoice #1042` belonging to `Acme Corp` |
 
 ### Vocabulary vs. Taxonomy vs. Ontology vs. Knowledge Graph
 
-Teams frequently conflate these four layers. Each answers a different question:
+Teams often confuse these four layers, yet each answers a different question. Before naming the W3C (World Wide Web Consortium) standards behind them, notice how they stack from simple naming to populated data:
 
-| Artifact | Primary role | What it expresses | W3C / common standard |
+| Artifact | Primary role | What it expresses | Common standard |
 | --- | --- | --- | --- |
-| **Controlled Vocabulary** | Standardize naming | Preferred labels and synonyms ("Tier-1" = "Standard") | `SKOS` (`skos:prefLabel`, `skos:altLabel`) |
-| **Taxonomy** | Classify hierarchies | Parent/child grouping (`PaymentIssue` → `BillingIssue`) | `SKOS` (`skos:broader` / `skos:narrower`) |
-| **Ontology** | Define structure + rules | Classes, typed relations, cardinality, domain logic | `OWL 2`, `RDFS`, `SHACL`, Pydantic / LinkML |
-| **Knowledge Graph** | Store real facts | Populated instance graph following the ontology | `RDF` triples, labeled property graphs (Neo4j) |
+| **Controlled Vocabulary** | Standardize naming | Preferred labels and synonyms ("Tier-1" = "Standard") | **SKOS** (*Simple Knowledge Organization System*) |
+| **Taxonomy** | Classify hierarchies | Parent/child grouping (`PaymentIssue` → `BillingIssue`) | `SKOS` broader/narrower links |
+| **Ontology** | Define structure + rules | Classes, typed relations, cardinality, domain logic | **OWL 2**, **SHACL**, Python `Pydantic` / `LinkML` |
+| **Knowledge Graph** | Store real facts | Populated instance graph following the ontology | **RDF** triples, labeled property graphs (Neo4j) |
 
-A taxonomy tells you a `Chargeback` is a kind of `BillingEvent`. An ontology tells you a `Chargeback` references a settled `Payment`, enters a `DisputeWindow` of 30 days, and cannot coexist with an `AutoRefund` action. The **knowledge graph** holds `Chargeback #8812` linked to `Payment #4401`.
+A taxonomy tells you a `Chargeback` is a kind of `BillingEvent`. An ontology tells you a `Chargeback` must link to one settled `Payment`, has a 30-day dispute window, and cannot coexist with an `AutoRefund`. The **knowledge graph** holds real data like `Chargeback #8812` linked to `Payment #4401`.
 
-## The W3C semantic stack: OWL 2, SKOS, SHACL & Turtle
+## The W3C semantic stack: RDF, SKOS, OWL 2, SHACL & SPARQL
 
-Even if your production stack uses Python, Postgres, or a property graph instead of a dedicated triplestore, W3C standards define the cleanest conceptual separation in knowledge engineering:
+Even if your stack uses Python, Postgres, or a **labeled property graph** (a graph database where nodes and edges store key-value attributes directly, like Neo4j), W3C semantic standards define the cleanest separation of responsibilities:
 
-1. **Turtle (`.ttl`)** — *Terse RDF Triple Language*, a compact plain-text syntax writing graph facts as `subject predicate object .` triples.
-2. **SKOS** *(W3C Working Group Note)* — for controlled vocabularies and thesauri without heavy formal logic.
-3. **OWL 2** *(W3C Recommendation, 2012)* — *Web Ontology Language*, built for rich class axioms, property chains, and automated inference (with scalable profiles `OWL 2 EL`, `QL`, and `RL`).
-4. **SHACL** *(W3C Recommendation, 2017)* — *Shapes Constraint Language*, built for strict structural validation of graphs.
+1. **RDF (Resource Description Framework) & Turtle (`.ttl`):** RDF models every fact as a three-part **triple** (`subject — predicate — object`, such as `:Alice :investigates :Inc-404 .`). **Turtle** (*Terse RDF Triple Language*) is its clean, human-readable text format.
+2. **SKOS (Simple Knowledge Organization System):** A lightweight standard for controlled vocabularies, preferred terms (`skos:prefLabel`), synonyms (`skos:altLabel`), and simple topic trees (`skos:broader`).
+3. **RDFS (RDF Schema) & OWL 2 (Web Ontology Language, 2012):** Languages for declaring classes, inheritance, and **axioms** (formal logical rules that let a reasoner deduce implicit facts—with fast profiles `OWL 2 EL`, `QL`, and `RL`).
+4. **SHACL (Shapes Constraint Language, 2017):** A strict structural validator that checks whether a graph actually obeys required fields, datatypes, and counts before saving data.
+5. **SPARQL (SPARQL Protocol and RDF Query Language):** The standard query language for traversing and retrieving exact patterns from an RDF graph.
 
 ### Open World (OWL 2) vs. Closed World (SHACL)
 
-This is the single most common misconception in ontology engineering:
+This distinction causes more bugs in ontology projects than anything else:
 
-- **OWL 2 operates under the Open World Assumption (OWA):** *Absence of evidence is not evidence of absence.* If a `Customer` record has no `email` triple yet, OWL does **not** reject it — it assumes the email simply hasn't been added to this graph yet, and uses axioms to **infer** implicit facts or types.
-- **SHACL operates under the Closed World Assumption (CWA):** *If a required property is missing in the graph right now, validation fails.* SHACL acts like a strict schema inspector guarding your pipeline before bad data enters production.
+- **OWL 2 uses the Open World Assumption (OWA):** *Absence of evidence is not evidence of absence.* If a `Customer` node is missing an `email` triple, OWL does **not** raise an error—it assumes the email exists somewhere outside the current graph and focuses on **inferring** new classifications from axioms.
+- **SHACL uses the Closed World Assumption (CWA):** *If a required property is missing in the graph right now, validation fails.* SHACL acts like a strict schema bouncer guarding your database before incomplete LLM extractions enter production.
 
 | Dimension | OWL 2 (Open World) | SHACL (Closed World) |
 | --- | --- | --- |
-| **Default question** | "What implicit facts follow from these axioms?" | "Does this graph satisfy every required constraint right now?" |
+| **Default question** | "What implicit facts follow from these rules?" | "Does this record satisfy every constraint right now?" |
 | **Missing required field** | Treated as unknown; no error raised | Raises a **validation violation** (`sh:minCount 1`) |
 | **Best use in AI systems** | Deriving classifications, semantic equivalence, transitive links | Guarding LLM extraction output and tool inputs before writes |
 
 ## Stanford's 7-step ontology design method
 
-Adapted directly from Noy & McGuinness (*Ontology Development 101*), start small and iterate rather than modeling your entire company upfront:
+Adapted from Noy & McGuinness (*Ontology Development 101*), always start small and iterate instead of trying to model an entire enterprise up front:
 
-1. **Determine domain and scope** — write *competency questions* the system must answer (e.g., *"Which high-severity incidents affect customers on Enterprise SLAs with no assigned on-call owner?"*).
-2. **Consider reusing existing ontologies** — check standard vocabularies (`SKOS`, `Schema.org`, `FIBO` for finance, domain schemas) before inventing custom terms.
-3. **Enumerate important terms** — list nouns, verbs, states, and metrics cleanly without prematurely forcing hierarchy.
-4. **Define classes and hierarchy** — organize concepts **top-down** (broadest categories first), **bottom-up** (specific records grouped upward), or **middle-out** (core operational objects first — usually best for software teams).
-5. **Define properties (slots)** — attach attributes and typed links between classes.
-6. **Define facets & constraints** — lock value types, enumerations, `domain -> range`, and cardinality rules (`minCount`, `maxCount`).
-7. **Populate and test instances** — insert real edge-case examples and verify competency questions against them.
+1. **Determine domain and scope:** Write concrete *competency questions* the system must answer (e.g., *"Which high-severity incidents affect customers on Enterprise **SLAs (Service Level Agreements)** with no assigned on-call engineer?"*).
+2. **Consider reusing existing ontologies:** Check standard vocabularies (`SKOS`, `Schema.org`, `FIBO` for finance) before inventing custom names.
+3. **Enumerate important terms:** List nouns, verbs, states, and metrics cleanly without forcing a hierarchy prematurely.
+4. **Define classes and hierarchy:** Organize concepts **top-down** (broadest categories first), **bottom-up** (specific records grouped upward), or **middle-out** (core operational objects first—usually best for software teams).
+5. **Define properties (slots):** Attach attributes and typed links between classes.
+6. **Define facets and constraints:** Lock value types, enumerations, `domain -> range`, and cardinality rules (`minCount`, `maxCount`).
+7. **Populate and test instances:** Insert real edge-case records and verify that your competency questions return exact answers.
 
 ```callout
-**Common modeling dilemma (Class vs. Property vs. Instance):** Create a **subclass** only when the subtype carries distinct properties or participates in different rules (`EnterpriseCustomer` has an `assignedTAM`; `FreeCustomer` does not). If the only difference is a label (`currency = "EUR"` vs. `"USD"`), keep it a property value.
+**Common modeling dilemma (Class vs. Property vs. Instance):** Create a **subclass** only when the subtype carries distinct properties or follows different rules (`EnterpriseCustomer` has an `assignedTAM`; `FreeCustomer` does not). If the only difference is a label (`currency = "EUR"` vs. `"USD"`), keep it a property value.
 ```
 
 ## Ontology-Driven Architecture (ODA)
 
-Traditional data platforms split into silos: SQL tables know columns, BI dashboards hold metric formulas, prompts encode informal policies in English, and RAG splits unstructured PDFs into blind 512-token chunks. An AI agent dropped into that landscape guesses joins and misapplies rules.
-
-In **Ontology-Driven Architecture**, the ontology sits above raw storage as the single semantic contract unifying four layers:
+In **Ontology-Driven Architecture**, the domain ontology sits above raw storage as the single semantic contract unifying four layers:
 
 ```mermaid
 graph TD
-    U[Raw Sources<br/>SQL, APIs, PDFs, Tickets] --> E[Ingest & Entity<br/>Resolution]
-    O[(Domain Ontology<br/>Classes, Rules, SHACL)] --> E
-    E --> V{Constraint Gate<br/>SHACL / Schema}
-    V -->|Valid| KG[(Knowledge Graph &<br/>Semantic Layer)]
-    V -->|Violation| D["Quarantine or Review"]
+    U["Raw Sources<br/>SQL, APIs, PDFs, Tickets"] --> E["Ingest & Entity<br/>Resolution"]
+    O[("Domain Ontology<br/>Classes, Rules, SHACL")] --> E
+    E --> V{"Constraint Gate<br/>SHACL / Schema"}
+    V -->|"Valid"| KG[("Knowledge Graph &<br/>Semantic Layer")]
+    V -->|"Violation"| D["Quarantine or Review"]
     KG --> R["Hybrid GraphRAG &<br/>SPARQL Retrieval"]
     O --> T["Typed Tool Actions<br/>Pre-conditions & Policy"]
     R --> A(("AI Agent or API"))
     T --> A
 ```
 
-1. **The Ontology (Rulebook):** Defines domain classes, relationship signatures, invariants, and legal state transitions.
-2. **The Knowledge Graph (Fact Store):** Populated entities and verified relationships linking structured records (ERP, CRM, telemetry) to unstructured documents.
-3. **The Semantic Layer (Metric Interface):** Standardized definitions for computed KPIs (*Net Revenue Retention*, *SLA Breach*) so LLM text-to-query systems never invent ad-hoc SQL joins.
-4. **Objects, Links & Actions (Operational Layer):** Instead of exposing raw `UPDATE` SQL or untyped REST endpoints to an AI agent, every side-effecting tool binds to an **Action** defined in the ontology — with explicit preconditions, parameter types, and post-condition checks.
+1. **The Ontology (Rulebook):** Defines domain classes, relationship signatures, **invariants** (rules that must always remain true), and legal state transitions.
+2. **The Knowledge Graph (Fact Store):** Holds populated entities and verified links connecting structured records (**ERP** [Enterprise Resource Planning], **CRM** [Customer Relationship Management], and **telemetry** [system logs, metrics, and traces]) to unstructured documents.
+3. **The Semantic Layer (Metric Interface):** Publishes governed definitions for **KPIs (Key Performance Indicators)** like *Net Revenue Retention* or *SLA Breach* so text-to-SQL AI never invents conflicting formulas.
+4. **Objects, Links & Actions (Operational Layer):** Instead of giving an AI agent raw SQL `UPDATE` access or untyped **REST (Representational State Transfer)** endpoints, every **side-effecting** tool (any tool that changes saved state) binds to an ontology **Action** with explicit preconditions and parameter types.
 
 ### Concrete example: RDF/Turtle + SHACL + SPARQL in an IT-Ops agent
 
-Notice how cleanly W3C standards separate structure, validation, and retrieval for an incident-response system:
+Notice how cleanly W3C standards separate schema, validation, and querying for an incident-response system:
 
 ```turtle
 @prefix :     <http://example.org/ops#> .
@@ -143,7 +148,7 @@ Notice how cleanly W3C standards separate structure, validation, and retrieval f
 :Alice :investigates :Inc-404 .
 ```
 
-Now **SHACL** guards writes coming from an LLM log-extractor or ticket router under closed-world constraints:
+Next, **SHACL** guards incoming writes from an LLM log extractor under closed-world constraints:
 
 ```turtle
 @prefix sh:  <http://www.w3.org/ns/shacl#> .
@@ -166,7 +171,7 @@ Now **SHACL** guards writes coming from an LLM log-extractor or ticket router un
     ] .
 ```
 
-Finally, when the agent answers *"Which P1 incidents lack mitigation or impact Auth API?"*, it runs a deterministic **SPARQL** traversal instead of fuzzy chunk matching:
+Finally, when the agent answers *"Which P1 incidents impact Auth API and who owns them?"*, it runs a deterministic **SPARQL** traversal instead of fuzzy text matching:
 
 ```sparql
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -216,7 +221,7 @@ Click any node or edge below to inspect the instance facts alongside their close
 
 ### Lightweight ODA in Python without a triplestore
 
-You do not need an enterprise RDF database on day one to adopt Ontology-Driven Architecture. Small and mid-sized AI teams get ~80% of the benefit by encoding the **same semantic contract** in Python using **Pydantic / JSON Schema + typed Graph edges + Action guards**:
+You do not need an enterprise RDF database on day one to apply Ontology-Driven Architecture. Small and mid-sized AI teams get ~80% of the benefit by encoding the **same semantic contract** in Python using **Pydantic** (a data-validation library) + typed graph edges + Action guards:
 
 ```python
 from enum import Enum
@@ -248,43 +253,65 @@ def resolve_incident(incident: Incident, summary: str) -> dict:
     return {"action": "resolve", "incident_id": incident.id, "summary": summary}
 ```
 
-As soon as cross-team reuse, deep multi-hop traversals, or automated reasoning becomes the bottleneck, that exact model maps 1-to-1 onto `OWL 2` / `SHACL` / `RDF` or a property graph.
+Whenever cross-team reuse, multi-hop graph queries, or automated reasoning becomes a priority, that exact model maps cleanly onto `OWL 2` / `SHACL` / `RDF` or a property graph.
 
 ## How ODA improves GraphRAG and AI agents
 
+**GraphRAG** (Graph-based Retrieval-Augmented Generation) combines vector text search with structured graph traversal so an LLM sees exact connected facts instead of disconnected snippets:
+
 | Failure mode in standard LLM pipelines | How Ontology-Driven Architecture fixes it |
 | --- | --- |
-| **Vector RAG fails multi-hop queries** ("Which vendors supply parts inside recalled product X?") | Graph traversal (`Vendor -> supplies -> Part -> usedIn -> Product`) finds exact multi-hop paths first, then fetches text chunks scoped to those entities |
-| **Unstructured entity extraction drifts** (`"customer"`, `"client"`, `"buyer"` created as duplicate node types) | LLM structured output is constrained to ontology classes + canonical identifiers; `SHACL` rejects non-conforming triples |
-| **Metric hallucinations** ("Q3 churn" computed differently per SQL generation) | The **Semantic Layer** exposes governed metric definitions as reusable query primitives |
-| **Unsafe agent tool writes** | Tools are modeled as ontology **Actions** carrying typed object IDs and declarative guardrails (`minCount`, state transitions, role checks) |
+| **Vector RAG fails multi-hop queries** ("Which vendors supply parts inside recalled product X?") | Graph traversal (`Vendor -> supplies -> Part -> usedIn -> Product`) finds exact paths first, then fetches text chunks scoped to those entities |
+| **Unstructured entity extraction drifts** (`"customer"`, `"client"`, `"buyer"` created as duplicate node types) | LLM structured output is constrained to ontology classes + canonical IDs; `SHACL` rejects non-conforming triples |
+| **Metric hallucinations** ("Q3 churn" computed differently per SQL query) | The **Semantic Layer** exposes governed metric definitions as reusable query primitives |
+| **Unsafe agent tool writes** | Tools are modeled as ontology **Actions** carrying typed object IDs and declarative guardrails (`minCount`, state checks, role checks) |
+
+## Trade-offs: when to use vs. skip full Semantic Web tooling
+
+Ontology-Driven Architecture is high leverage, yet heavy Semantic Web stacks carry real operational weight if misapplied:
+
+- **Use RDF/OWL/SHACL when:** multiple teams share core entities across SQL, documents, and agents; compliance requires formal provenance and closed-world validation; or GraphRAG must traverse 2+ hops across silos.
+- **Skip triplestores when:** one Postgres database and 3–5 Pydantic models inside a single service already capture your domain with zero ambiguity.
+- **Keep OWL light:** Deep description-logic reasoning (`owl:equivalentClass`, complex property chains) can become slow and hard to debug at scale; most production teams pair lightweight **RDFS/OWL taxonomies + SHACL validation + explicit application code** instead.
+
+## Common failure modes
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| Invalid LLM records pass `OWL 2` checks silently | Confusing OWL's Open World Assumption with closed-world validation | Enforce required fields, datatypes, and ranges with **SHACL** (or Pydantic) at ingestion |
+| Six months spent modeling before shipping anything | Trying to build an exhaustive "enterprise upper ontology" | Scope strictly by **competency questions** and expand iteratively |
+| Graph fills with duplicate node types (`Client` vs `Customer`) | Free-text entity extraction with no canonical vocabulary | Lock LLM output schemas to ontology classes and `SKOS` preferred labels |
+| Subclass tree explodes for minor attribute differences | Modeling simple enum values (`USD`, `EUR`) as subclasses | Follow *Ontology 101*: create subclasses only for distinct properties or rules |
+| Agent corrupts production records with bad updates | Exposing raw SQL or untyped REST APIs instead of typed Actions | Wrap writes in ontology Actions with code-enforced pre/post-conditions |
+
+## Worked example
 
 ````worked
 title: Designing competency questions and catching a multi-hop gap
 
 ### Problem
-A procurement AI assistant currently uses chunked vector RAG over 4,000 PDFs (contracts, BOM spreadsheets, compliance alerts). A VP asks: *"Which active suppliers ship components using PFAS-restricted polymers into our EU medical product line?"* Explain why vector similarity fails and design the minimal ontology slice to answer it deterministically.
+A procurement AI assistant currently uses chunked vector RAG over `4,000` PDFs (supplier contracts, **BOM [Bill of Materials]** spreadsheets listing component ingredients, and compliance alerts). A VP asks: *"Which active suppliers ship components using **PFAS** (regulated synthetic 'forever chemical') polymers into our EU medical product line?"* Explain why vector similarity fails and design the minimal ontology slice to answer it deterministically.
 
 ### Given
 Three entity families live in separate files: PDF supplier contracts, CSV Bills of Materials (BOMs), and regulatory polymer bulletins.
 
 ### Find
-1. Why chunk RAG drops links.
-2. Minimal classes, links, and closed-world constraint needed.
+1. Why chunked vector RAG drops links across these files.
+2. The minimal classes, links, and closed-world constraint needed.
 
 ### Step: Diagnose the multi-hop break
-No single chunk contains *Supplier X* + *Material Y* + *Component Z* + *EU Medical Device* together. Vector search returns generic "PFAS policy" paragraphs and drops suppliers linked two hops downstream through sub-assemblies.
+No single 512-token text chunk contains *Supplier X* + *Material Y* + *Component Z* + *EU Medical Device* together. Vector search returns generic "PFAS policy" paragraphs and silently drops suppliers linked two hops downstream through sub-assemblies.
 
 ### Step: Specify the 4-class ontology slice
 - **Classes:** `Supplier`, `Material`, `Component`, `ProductLine`.
-- **Links:** `Supplier -[:SUPPLIES]-> Material`, `Material -[:USED_IN]-> Component`, `Component -[:ASSEMBLED_INTO]-> ProductLine`.
-- **Facets / Rules:** `Supplier.status in {"Active", "Suspended"}`; `Material.restrictedRegulation` restricted to controlled `SKOS` regulatory codes; `ProductLine.region` required (`minCount 1`).
+- **Links:** `Supplier -[:SUPPLIES]-> Material`, `Material -[:USED_IN]-> Component`, `Component -[:ASSELED_INTO]-> ProductLine`.
+- **Facets / Rules (SHACL):** `Supplier.status in {"Active", "Suspended"}`; `Material.restrictedRegulation` restricted to controlled `SKOS` regulatory codes; `ProductLine.region` required (`minCount 1`).
 
 ### Answer
-With those 4 classes, 3 typed links, and 1 closed-world validation gate on `status` and `region`, the pipeline resolves `Supplier -> Material -> Component -> ProductLine` in one graph query and hands the verified supplier list + matching contract excerpts to the LLM to synthesize.
+With those 4 classes, 3 typed links, and 1 closed-world validation gate on `status` and `region`, the pipeline resolves `Supplier -> Material -> Component -> ProductLine` in one graph query and hands the verified supplier list plus matching contract excerpts to the LLM.
 
 ### Takeaway
-Always start ODA from **competency questions that require multi-hop joins across silos**. Any question requiring 2+ hops across disconnected files is a textbook signal that flat chunk RAG needs an ontology-backed graph.
+Always start ODA from **competency questions that require multi-hop joins across silos**. Any question spanning 2+ hops across disconnected files is a textbook signal that flat chunk RAG needs an ontology-backed graph.
 ````
 
 ````challenge
@@ -292,24 +319,16 @@ title: Should this validation rule live in OWL 2 or SHACL?
 kind: Architecture review
 
 ### Prompt
-An enterprise ingestion team extracts medical claims into an RDF graph using an LLM. They notice 12% of extracted `Claim` nodes are missing a `claimAmount` or carry a negative value, and decide to enforce `"Every Claim must have exactly 1 positive claimAmount"` by adding an `OWL 2` cardinality restriction (`owl:cardinality 1`) and running a standard OWL reasoner. Why do bad claims keep slipping through without raising errors?
+An enterprise ingestion team extracts medical claims into an RDF graph using an LLM. They notice `12%` of extracted `Claim` nodes are missing a `claimAmount` or carry a negative value, and decide to enforce `"Every Claim must have exactly 1 positive claimAmount"` by adding an `OWL 2` cardinality restriction (`owl:cardinality 1`) and running a standard OWL reasoner. Why do bad claims keep slipping through without raising errors?
 
 ### Hint
 Check which world assumption `OWL 2` uses when a triple is missing from a graph versus what `SHACL` assumes.
 
 ### Solution
-`OWL 2` operates under the **Open World Assumption (OWA)**. Seeing a `Claim` without a `claimAmount`, an OWL reasoner simply assumes `"the amount exists somewhere else in the universe"` rather than reporting an error — and `owl:cardinality 1` only flags contradictions if two *distinct* values can be proven unequal.
+`OWL 2` operates under the **Open World Assumption (OWA)**. Seeing a `Claim` without a `claimAmount`, an OWL reasoner simply assumes `"the amount exists somewhere else in the universe"` rather than reporting an error—and `owl:cardinality 1` only flags contradictions if two *distinct* values can be proven unequal.
 
 To **reject incomplete or invalid data** at an ingestion gate, use **SHACL (`sh:NodeShape`)** under the **Closed World Assumption**: set `sh:targetClass :Claim`, `sh:path :claimAmount`, `sh:minCount 1`, `sh:maxCount 1`, and `sh:minExclusive 0`.
 ````
-
-## When NOT to use full Semantic Web machinery
-
-Ontology-Driven Architecture is high leverage, but heavy Semantic Web tooling adds real complexity when misapplied:
-
-- **Skip RDF/OWL triplestores when:** a single Postgres schema or 3 Pydantic models in one bounded service already capture your domain with zero cross-team ambiguity.
-- **Keep OWL light:** deep description-logic reasoning (`owl:equivalentClass`, complex property chains) can become slow or opaque at scale; many production teams combine lightweight **RDFS/OWL taxonomy + SHACL validation + explicit application code** instead.
-- **Beware modeling paralysis:** never pause product delivery for six months to build an exhaustive "enterprise upper ontology." Follow Noy & McGuinness: scope strictly by **competency questions**, model the core objects first, and expand iteratively.
 
 ## Check yourself
 
@@ -375,9 +394,21 @@ Ontology-Driven Architecture is high leverage, but heavy Semantic Web tooling ad
 }
 ```
 
+## Glossary
+
+- **Ontology** — a formal, machine-readable specification of domain classes, typed relationships, and constraints.
+- **RDF (Resource Description Framework)** — W3C graph data model representing facts as `subject predicate object` triples (often written in **Turtle** syntax).
+- **SKOS (Simple Knowledge Organization System)** — W3C standard for controlled vocabularies, preferred labels, synonyms, and lightweight taxonomies.
+- **OWL 2 (Web Ontology Language)** — W3C ontology language for class axioms and automated inference under the Open World Assumption.
+- **SHACL (Shapes Constraint Language)** — W3C closed-world validation language for checking required properties, types, and counts on graphs.
+- **SPARQL** — standard query language for pattern-matching and retrieving data from RDF graphs.
+- **GraphRAG** — retrieval architecture combining vector search with structured graph traversal over linked entities.
+
 ## Wrapping up
 
-Models upgrade every few months, while domain meaning endures. Start with **competency questions** (Noy & McGuinness), separate **vocabulary** (`SKOS`), **domain inference** (`OWL 2` / classes & relations), and **closed-world enforcement** (`SHACL` / schema gates), and expose **typed Actions** over governed objects. When AI systems operate on an explicit ontology instead of guessing table joins and prompt prose, accuracy, safety, and auditability compound across every workflow you add. Next, see how to populate, resolve entities in, and query graphs at runtime in [Knowledge Graphs & GraphRAG](../tutorials/knowledge-graphs-and-graphrag.md).
+Models upgrade every few months, while domain meaning endures. Start with **competency questions** (Noy & McGuinness), separate **vocabulary** (`SKOS`), **domain inference** (`OWL 2` / classes & relations), and **closed-world enforcement** (`SHACL` / schema gates), and expose **typed Actions** over governed objects.
+
+When AI systems operate on an explicit ontology instead of guessing table joins and prompt prose, accuracy, safety, and auditability compound across every workflow you add. Next, see how to populate, resolve entities in, and query graphs at runtime in [Knowledge Graphs & GraphRAG](../tutorials/knowledge-graphs-and-graphrag.md).
 
 ## Sources
 

@@ -1,20 +1,28 @@
 # Under the Hood of LLM Inference: Tokenization, Context Windows, Sampling & KV Cache
 
-Four everyday mysteries hit almost every team building with LLMs: why `"9.11"` vs `"9.9"` trips up arithmetic, why a "200K context window" model starts missing instructions at 80K tokens, why `temperature=0.8` + `top_p=0.9` can still loop weirdly, and why an 8B model explodes VRAM at 64K. All four live inside the **inference pipeline** between your string and GPU memory.
+Four everyday mysteries hit almost every team building with **LLMs** (Large Language Models): why `"9.11"` vs `"9.9"` trips up arithmetic, why a "200K context window" model starts missing instructions at 80,000 tokens, why `temperature=0.8` + `top_p=0.9` can still loop weirdly, and why an 8-billion-parameter (`8B`) model fills **VRAM** (Video Random Access Memory — the high-speed memory built onto a **GPU**, or Graphics Processing Unit) at 64,000 tokens. All four live inside the **inference pipeline** (everything that happens when running a trained model to generate an answer).
 
 ```callout
-**In one sentence:** text is sliced into BPE token IDs inside a finite **context window** (input + reasoning + output), processed in two phases (compute-bound prefill, then KV-cache-bound autoregressive decode), and decoded token-by-token through `temperature` and `top-p`.
+**In one sentence:** text is sliced into **Byte-Pair Encoding (BPE)** token IDs inside a finite **context window** (input + reasoning + output), processed in two phases (compute-bound prefill, then **Key-Value (KV) cache**-bound autoregressive decode), and turned into words through `temperature` and `top-p`.
 ```
+
+## Before we start
+
+You don't need GPU hardware expertise to read this page. Four plain ideas carry everything below:
+- **Inference vs. training:** training adjusts a model's weights over weeks; **inference** is running the finished model to answer one prompt at a time.
+- **Tokens and logits:** text is split into subword pieces called **tokens**, and for each step the model outputs raw unnormalized scores called **logits** across its entire vocabulary.
+- **Autoregressive generation:** a decoder model writes one token, appends it to the prompt, and predicts the next token in a loop.
+- **GPU VRAM:** graphics cards hold both the model's weights and temporary per-user workspace memory in fast on-board memory (VRAM).
 
 ## Tokenization: what the model actually sees
 
-A Transformer never reads characters or words. Before anything touches an embedding table, a **tokenizer** maps UTF-8 bytes into integer IDs from a fixed vocabulary (typically `50,000`–`128,000` tokens in modern models).
+A Transformer never reads characters or words. Before anything touches an **embedding table** (a lookup table that turns each token ID into a numeric vector), a **tokenizer** maps **UTF-8** bytes (the universal computer encoding for text and emoji) into integer IDs from a fixed vocabulary (typically `50,000`–`128,000` tokens in modern models).
 
 ### How Byte-Pair Encoding (BPE) builds the vocabulary
 
 Modern tokenizers (GPT's `cl100k_base` / `o200k_base`, Llama 3, Claude) use variants of **Byte-Pair Encoding (BPE)** over raw UTF-8 bytes:
 
-1. Start with the `256` single-byte base tokens so **any** text or emoji can be encoded without `<UNK>` failures.
+1. Start with the `256` single-byte base tokens so **any** text or emoji can be encoded without `<UNK>` ("unknown word") failures.
 2. Scan a massive training corpus and repeatedly merge the most frequent adjacent pair of tokens into a new vocabulary entry.
 3. Repeat until reaching the target vocabulary size (e.g., `128,000` merges).
 
@@ -101,22 +109,22 @@ Beginners often verify that their *prompt* is `120K` tokens against a `128K` mod
 
 ### Why context limits exist technically
 
-1. **Positional range (RoPE extrapolation):** Models train on sequence lengths up to a calibrated RoPE rotation scale; pushing past that boundary causes attention scores between distant positions to degrade unless extended via YaRN / long-context post-training.
-2. **Quadratic prefill work ($O(n^2)$):** Every prompt token compares against all earlier tokens during prefill—doubling context from `32K` to `64K` quadruples attention pair computations and drives TTFT sharply up.
-3. **Linear KV cache VRAM ($O(n \times B)$):** As seen below, every extra token in the window permanently claims GPU memory per active user until generation finishes.
+1. **Positional range (RoPE extrapolation):** Models train on sequence lengths up to a calibrated **RoPE** (*Rotary Position Embeddings*, which encode relative word positions) rotation scale; pushing past that boundary degrades attention unless extended via **YaRN** (a long-context scaling technique) or long-context post-training.
+2. **Quadratic prefill work ($O(n^2)$):** Every prompt token compares against all earlier tokens during prefill—doubling context from `32K` to `64K` quadruples attention pair computations and drives **TTFT** (*Time-to-First-Token*, how long the user waits before the first word appears) sharply up.
+3. **Linear KV cache VRAM ($O(n \times B)$):** Every extra token in sequence length $n$ permanently claims GPU memory for each of the $B$ active users until generation finishes.
 
 ### Advertised window vs. effective window
 
 A `200K` context badge means the API *accepts* `200K` tokens without throwing a `400` error—not that accuracy stays flat all the way to token `199,999`. Because attention distributes across so many competing keys:
 
 - **Lost in the Middle:** Models follow a U-shaped recall curve—sharp on the very beginning (`system` rules) and the very end (latest user turn), weak on constraints buried in the messy middle.
-- **Long-context stuffing vs. RAG:** Stuffing `80K` of stable policy docs with [Prompt Caching](../tutorials/prompt-caching-economics.md) works nicely when every rule matters; for dynamic multi-thousand-document corpora, targeted [RAG](../tutorials/rag.md) beats drowning the attention budget in distractors.
+- **Long-context stuffing vs. RAG:** Stuffing `80K` of stable policy docs with [Prompt Caching](../tutorials/prompt-caching-economics.md) works nicely when every rule matters; for dynamic multi-thousand-document corpora, targeted **RAG** (*Retrieval-Augmented Generation*, [RAG tutorial](../tutorials/rag.md)) beats drowning the attention budget in distractors.
 
 ```mermaid
 graph LR
-    S[/System + Tools<br/>Always First/] --> H[/Retrieved Docs /<br/>Chat History/]
-    H --> U[/Latest User Query<br/>Always Last/]
-    U --> R(Reserve Budget:<br/>Reasoning + Output Tokens)
+    S[/"System + Tools<br/>Always First"/] --> H[/"Retrieved Docs /<br/>Chat History"/]
+    H --> U[/"Latest User Query<br/>Always Last"/]
+    U --> R("Reserve Budget:<br/>Reasoning + Output Tokens")
 ```
 
 ---
@@ -127,15 +135,15 @@ Sending a prompt and streaming a reply look identical from the outside, yet on t
 
 ```mermaid
 graph LR
-    P[/Prompt tokens<br/>e.g. 8,000/] --> PF(Prefill Phase<br/>parallel matrix multiplies<br/>COMPUTE-BOUND)
-    PF -->|writes K and V tensors| KV[(KV Cache<br/>VRAM)]
-    KV -->|reads all past K, V| DC(Decode Phase<br/>1 token per step<br/>MEMORY-BANDWIDTH-BOUND)
-    DC -->|append new k_t, v_t| KV
-    DC --> O[/Generated tokens<br/>TTFT then TPOT/]
+    P[/"Prompt tokens<br/>e.g. 8,000"/] --> PF("Prefill Phase<br/>parallel matrix multiplies<br/>COMPUTE-BOUND")
+    PF -->|"writes K and V tensors"| KV[("KV Cache<br/>VRAM")]
+    KV -->|"reads all past K, V"| DC("Decode Phase<br/>1 token per step<br/>MEMORY-BANDWIDTH-BOUND")
+    DC -->|"append new k_t, v_t"| KV
+    DC --> O[/"Generated tokens<br/>TTFT then TPOT"/]
 ```
 
-1. **Prefill (sets Time-to-First-Token, TTFT):** All input tokens run through the Transformer *in parallel* in one giant pass. Because GPUs love big dense matrix multiplies, prefill saturates compute (`FLOP/s` bound) and populates the initial **KV cache** for every layer.
-2. **Decode (sets Time-per-Output-Token, TPOT):** Generating token $t$ can only run *after* token $t-1$ is sampled. Each step processes just **1 query vector** against the entire stored history—moving gigabytes of model weights and KV vectors from GPU HBM into SRAM just to compute a tiny vector-matrix step. Decode is strictly **memory-bandwidth bound**.
+1. **Prefill (sets Time-to-First-Token, TTFT):** All input tokens run through the Transformer *in parallel* in one giant pass. Because GPUs excel at big dense matrix multiplies, prefill saturates raw compute (**FLOP/s**, *Floating-Point Operations per second*) and populates the initial **KV cache** for every layer.
+2. **Decode (sets Time-per-Output-Token, TPOT):** Generating token $t$ can only run *after* token $t-1$ is sampled. Each step processes just **1 query vector** against the entire stored history—moving gigabytes of model weights and KV vectors from the GPU's main **HBM** (*High-Bandwidth Memory*, i.e., VRAM) into ultra-fast on-chip **SRAM** (*Static RAM* right beside the compute cores) just to do a tiny calculation, making decode strictly **memory-bandwidth bound**.
 
 ---
 
@@ -162,7 +170,7 @@ where:
 - **$d_h$**: dimension per head (commonly `128`)
 - **$S$**: sequence length (prompt + generated tokens so far)
 - **$B$**: concurrent batch size
-- **$b$**: bytes per element (`2` for FP16/BF16, `1` for FP8, `0.5` for INT4)
+- **$b$**: bytes per stored number (`2` for 16-bit **FP16/BF16**, `1` for 8-bit **FP8**, `0.5` for 4-bit **INT4**)
 
 ```playground
 {"type": "kv-cache"}
@@ -193,7 +201,7 @@ $$10.0\text{ GiB} \times 16 = 160\text{ GiB of KV cache}.$$
 **160 GiB** — more than a 4-bit quantized 70B model's weights (~40 GiB) by `4×`!
 
 ### Takeaway
-Long-context concurrency is bottlenecked by KV cache size, not parameter count. That is why engines use **PagedAttention** (virtual memory paging with zero fragmentation), **GQA**, and **FP8 KV quantization**.
+Long-context concurrency is bottlenecked by KV cache size, not parameter count. That is why engines use **PagedAttention** (virtual memory paging that cuts KV fragmentation), **GQA**, and **FP8 KV quantization** (storing cache numbers in 8 bits instead of 16).
 ````
 
 Notice also how this directly connects to [Prompt Caching and Token Economics](../tutorials/prompt-caching-economics.md): **provider prompt caching literally saves prefill compute by reusing the stored KV cache blocks of your exact unchanged prefix across requests.**
@@ -223,7 +231,7 @@ A standard sampler transforms logits cleanly before drawing a random choice:
 ```
 
 ```callout tip
-**Production rule:** Adjust **either** `temperature` OR `top_p` — almost never both aggressively at once. For extraction, routing, code diffs, and evals use `temperature=0` (or `0.1`). Even at `temperature=0`, floating-point batch scheduling and MoE routing on cloud APIs can leave minor non-determinism across runs, so pass `seed` when debugging if supported, and validate outputs in code.
+**Production rule:** Adjust **either** `temperature` OR `top_p` — almost never both aggressively at once. For extraction, routing, code diffs, and evals use `temperature=0` (or `0.1`). Even at `temperature=0`, floating-point batch scheduling and **MoE** (*Mixture-of-Experts*, where only a subset of specialist sub-networks run per token) routing on cloud APIs can leave minor non-determinism across runs, so pass `seed` when debugging if supported, and validate outputs in code.
 ```
 
 ### Minimal NumPy sampler (temperature + top-k + top-p)
@@ -272,6 +280,14 @@ Trace the order: `temperature` flattens the logits **before** `softmax` computes
 Dividing by `T = 1.6` shrinks the logit gap from `0.8` to `0.5`, spreading probability mass broadly across all five tokens. If the top token drops to `~0.29`, `top_p = 0.2` still **always keeps at least rank-1** (`keep[0] = True`), collapsing `top_p = 0.2` into effectively **greedy decoding (`T = 0`)**! If the top token had `0.18`, only 2 tokens survive, chosen almost uniformly among whatever crept upward from the flattened distribution. High `T` + tiny `top_p` fight each other unpredictably — instead keep `top_p = 1.0` and dial `temperature` smoothly to `0.5–0.8`.
 ````
 
+## Trade-offs: choosing context, cache precision, and sampling settings
+
+| Decision | Option A | Option B | When to choose which |
+|---|---|---|---|
+| **Knowledge delivery** | Long-context stuffing (`50K+` tokens) | Targeted **RAG** (`3K–10K` tokens) | Stuff stable small/medium rulebooks (with prompt caching); use RAG for large, fast-changing document corpora |
+| **KV cache precision** | **BF16** (`2` bytes/value) | **FP8** (`1` byte/value) | Use FP8 to double concurrency/context length on tight GPUs; keep BF16 only if evals show accuracy regression on long reasoning |
+| **Sampling control** | `temperature=0` | `temperature=0.6–0.8` (`top_p=1.0`) | Use `0` for code, JSON extraction, and evals; use `0.6–0.8` for brainstorming and varied prose |
+
 ## Common pitfalls
 
 | Symptom | Root cause | Fix |
@@ -279,7 +295,7 @@ Dividing by `T = 1.6` shrinks the logit gap from `0.8` to `0.5`, spreading proba
 | Prompt truncation hits `400` despite `word_count < limit` | Word count != token count (code/JSON/non-English inflates `2×–4×`) | Count exact tokens with `tiktoken` or provider token-count API |
 | Weird fragments right after completion boundary | Trailing space inside prompt (`"Summary: "`) | Trim trailing whitespace (`"Summary:"`) so model emits leading-space token |
 | First token takes 4s while later tokens stream fast | Prompt is large (compute-bound prefill phase) | Shorten prompt, move shared prefix first for KV cache hit |
-| Self-hosted GPU runs OOM at 16 concurrent users | KV cache grows as `S × B` | Enable FP8 KV cache, cap `max_model_len`, use PagedAttention/vLLM |
+| Self-hosted GPU runs **OOM** (Out Of Memory crash) at 16 concurrent users | KV cache grows as `S × B` | Enable FP8 KV cache, cap `max_model_len`, use PagedAttention / **vLLM** (high-throughput serving engine) |
 | `temperature=0` results still wobble slightly | Hardware FP accumulation + sparse MoE dynamic batching | Keep strict schema parsing & tolerance in eval assertions |
 | Sampling parameter ignored/400 error on API | Reasoning models often disable `temperature` / `top_p` | Check model docs; control `reasoning.effort` instead |
 

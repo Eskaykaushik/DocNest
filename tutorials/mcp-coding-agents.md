@@ -1,11 +1,11 @@
 # MCP for Coding Agents
 
-A coding agent can read your repository and run your tests. It cannot see the Jira ticket, the Sentry error, the Figma frame, or the production table — so you paste them into chat, one screenshot and stack trace at a time. That works until it doesn't: the pasted context goes stale, the formatting breaks, and the agent still cannot act on the system it is reading about.
+A coding agent can read your repository and run your tests. It cannot see the Jira issue tracker ticket, the Sentry error monitoring dashboard, the Figma design frame, or the production database table — so you paste them into chat, one screenshot and **stack trace** (the error call path showing where code crashed) at a time. That works until it doesn't: the pasted context goes stale, the formatting breaks, and the agent still cannot act on the system it is reading about.
 
 MCP is the standard that replaces the pasting.
 
 ```callout
-**In one sentence:** the Model Context Protocol is an open standard that lets a coding agent connect to external tools and data through small servers, instead of every integration being a custom, one-off build.
+**In one sentence:** the Model Context Protocol (MCP) is an open standard that lets a coding agent connect to external tools and data through small servers, instead of every integration being a custom, one-off build.
 ```
 
 ## The problem it solves
@@ -28,15 +28,15 @@ A host creates one client per server. The protocol docs use VS Code as an exampl
 
 ```mermaid
 graph LR
-    H(Coding<br/>agent) --> C1(MCP<br/>client)
-    H --> C2(MCP<br/>client)
-    H --> C3(MCP<br/>client)
-    C1 --> F{{Filesystem<br/>server}}
-    C2 --> G{{GitHub<br/>server}}
-    C3 --> D{{Database<br/>server}}
+    H("Coding<br/>agent") --> C1("MCP<br/>client")
+    H --> C2("MCP<br/>client")
+    H --> C3("MCP<br/>client")
+    C1 --> F{{"Filesystem<br/>server"}}
+    C2 --> G{{"GitHub<br/>server"}}
+    C3 --> D{{"Database<br/>server"}}
 ```
 
-Servers can run locally or remotely. The distinction is the transport, not the protocol.
+Servers can run locally or remotely. The distinction is the **transport** (how messages travel), not the protocol itself: **stdio** (standard input/output — text streams between local processes on your machine) for local tools, and **HTTP** (Hypertext Transfer Protocol — standard web network requests) for remote cloud services.
 
 Explore how a single host connects across local `stdio` and remote `http` MCP servers—click any edge to inspect its transport, permission scope, and context token cost:
 
@@ -82,16 +82,22 @@ MCP defines three core server primitives:
 | **Resources** | Context data the application can read | File contents, a database schema |
 | **Prompts** | Reusable interaction templates | A system prompt or few-shot examples |
 
-A database server might expose all three: tools for querying, a resource containing the schema, and a prompt with examples for using the tools. The model discovers what is available (`tools/list`), then calls what it needs (`tools/call`).
+A database server might expose all three: tools for querying, a resource containing the schema, and a prompt with examples for using the tools. The model discovers what is available (`tools/list`) and calls what it needs (`tools/call`) using **JSON-RPC** (a lightweight structured request-and-response message format).
 
 This is the same tool-calling loop from the earlier [Function Calling](../tutorials/function-calling.md) tutorial. MCP standardises how the tools are discovered, described, and reached.
 
 ## Two transports
 
 - **Stdio** — the server runs as a local process and communicates over standard input/output. Good for filesystem access, local scripts, and tools that need direct system access.
-- **Streamable HTTP** — the server runs remotely and communicates over HTTP, with optional server-sent events for streaming. Good for cloud services and shared infrastructure.
+- **Streamable HTTP** — the server runs remotely and communicates over HTTP, with optional **Server-Sent Events (SSE)** (a streaming web mechanism where a server pushes live updates over one HTTP connection). Good for cloud services and shared infrastructure.
 
-Claude Code's docs note that its older SSE transport is deprecated in favour of HTTP. If a server only offers SSE, Claude Code can still connect, but new servers should use HTTP.
+Claude Code's docs note that its older standalone SSE transport is deprecated in favour of Streamable HTTP. If a server only offers SSE, Claude Code can still connect, but new servers should use Streamable HTTP.
+
+| Transport / Option | Best for | Trade-off |
+| --- | --- | --- |
+| **Local stdio** | Local files, private scripts, internal DB tunnels | Zero hosting overhead, but runs on your machine and must be installed per developer |
+| **Remote Streamable HTTP** | Shared team SaaS (Sentry, Notion, GitHub) | Central updates and OAuth/auth, but adds network latency and requires trusting a remote endpoint |
+| **Skip MCP (built-in CLI/shell)** | Repos and standard CLI tools (`git`, `gh`, `pytest`) | Zero extra tool definitions in context; always prefer built-in tools when no copy-paste gap exists |
 
 ## Wiring one into a coding agent
 
@@ -101,7 +107,7 @@ Claude Code exposes MCP through a small set of commands. A remote HTTP server:
 claude mcp add --transport http notion https://mcp.notion.com/mcp
 ```
 
-A local stdio server, with an API key and the `--` separator between Claude's flags and the server command:
+A local stdio server, using **`npx`** (a Node.js runner that executes a package without installing it globally), an API key, and the `--` separator between Claude's flags and the server command:
 
 ```bash
 claude mcp add --env AIRTABLE_API_KEY=YOUR_KEY --transport stdio airtable \
@@ -149,11 +155,11 @@ If nothing fits, build a small server. The protocol docs have server guides and 
 
 An MCP server is code with access to something you care about, invoked by a model that can be influenced by content it reads. Treat it accordingly.
 
-Claude Code's documentation warns directly: verify that you trust each server before connecting it, because "servers that fetch external content can expose you to prompt injection risk."
+Claude Code's documentation warns directly: verify that you trust each server before connecting it, because "servers that fetch external content can expose you to **prompt injection** risk" (an attack where untrusted text fetched by a tool contains hidden instructions that hijack what the agent does next).
 
 Practical rules:
 
-- **Least privilege.** Give a database server a read-only role unless writes are the point.
+- **Least privilege.** Grant only the minimum permissions needed—for example, give a database server a read-only role unless writes are the point.
 - **Separate credentials.** Do not hand a server your personal admin token when a scoped token will do.
 - **Review project servers.** A `.mcp.json` in a repository is executable configuration; approve it only after reading it.
 - **Watch the output.** Claude Code warns when MCP tool output exceeds 10,000 tokens and caps it at 25,000 by default. Large outputs are context spent, and a malicious or noisy server can flood the window.

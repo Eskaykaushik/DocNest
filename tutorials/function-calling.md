@@ -1,15 +1,22 @@
 # Function Calling with LLM APIs
 
-Function calling (also called tool calling) is the mechanism that lets an LLM *request* a call to a function you provide, with structured arguments, instead of just returning text. It's the raw material underneath every agent — frameworks like LangChain (which you'll see in the Agents track) package `@tool` over this exact API. This tutorial builds the same loop from scratch against the OpenAI API so you can see precisely what's happening under the hood.
+**Function calling** (also called **tool calling**) is the mechanism that lets a **Large Language Model (LLM)** *request* a call to a function in your code—supplying **structured arguments** (cleanly formatted parameters)—instead of returning only plain text. It is the core building block underneath every **agent** (an AI program that repeatedly picks actions and inspects results in a loop); frameworks like **LangChain** package `@tool` decorators directly over this **API** (Application Programming Interface).
 
-If you understand this, the higher-level agent frameworks stop feeling like magic: they're just this loop, packaged.
+This tutorial builds that exact loop from scratch against the OpenAI API so you can see precisely what happens under the hood. Once you understand this loop, higher-level agent frameworks stop feeling like magic.
 
-## Prerequisites
+## Before you start: fundamentals & setup
+
+If you have not built with LLM APIs before, three building blocks make function calling click:
+
+- **Chat completion API call:** sending a list of conversation `messages` (tagged with roles like `"user"` and `"assistant"`) over the internet to a model endpoint such as `chat.completions.create` and receiving the model's reply.
+- **JSON (JavaScript Object Notation):** a lightweight text format for nested key-value data—like `{"city": "Mumbai", "unit": "celsius"}`—that Python can parse cleanly with `json.loads()`.
+- **JSON Schema:** a formal blueprint describing the exact field names, data types (`string`, `integer`), and allowed choices a JSON object must contain.
+
+To run the code, you will need:
 
 - Python 3.10+
-- `pip install openai`
-- An OpenAI (or compatible) API key — the code works with any provider exposing the same tool-calling API
-- Familiarity with a normal `chat.completions.create` call
+- `pip install openai pydantic`
+- An OpenAI (or compatible) API key — the same tool-calling pattern works across major providers
 
 ## Core concept: the request/response dance
 
@@ -24,12 +31,12 @@ That loop — call, check for tool request, execute, feed the result back, repea
 
 ```mermaid
 graph TD
-    U[/Messages/] --> M((Model))
-    M --> C(Check<br/>Response)
-    C -->|text| A[/Answer/]
-    C -->|tool_calls| T{{Tool}}
-    T --> R(Result)
-    R -.->|append| U
+    U[/"Messages"/] --> M(("Model"))
+    M --> C("Check<br/>Response")
+    C -->|"text"| A[/"Answer"/]
+    C -->|"tool_calls"| T{{"Tool"}}
+    T --> R("Result")
+    R -.->|"append"| U
 ```
 
 ## Step 1: Define a tool as a Python function
@@ -153,8 +160,8 @@ messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
 
 Three small upgrades turn fragile prototypes into dependable tool loops:
 
-- **Enable strict tool schemas (`strict: true`).** Just like [Structured Outputs](../tutorials/structured-outputs.md), strict mode constrains tool-argument generation to match your JSON Schema (with `additionalProperties: false` and all properties listed in `required`), eliminating `JSONDecodeError` crashes.
-- **Control invocation explicitly with `tool_choice`.** Use `"auto"` by default, `{"type": "function", "function": {"name": "search_docs"}}` when step 1 *must* hit a lookup tool before answering, or `"none"` to forbid further calls on the final synthesis turn—keeping definitions intact for [prompt caching](../tutorials/prompt-caching-economics.md)!
+- **Enable strict tool schemas (`strict: true`).** Just like [Structured Outputs](../tutorials/structured-outputs.md), strict mode forces the model's token generator to obey your JSON Schema (with `additionalProperties: false` to forbid extra keys and all properties listed in `required`). Pair it with **Pydantic** (a Python library that generates schemas from typed classes) to eliminate `JSONDecodeError` crashes.
+- **Control invocation explicitly with `tool_choice`.** Use `"auto"` by default, `{"type": "function", "function": {"name": "search_docs"}}` when step 1 *must* hit a lookup tool before answering, or `"none"` to forbid further calls on the final synthesis turn—keeping definitions intact for [prompt caching](../tutorials/prompt-caching-economics.md) (reusing saved computation for unchanged prompt prefixes)!
 - **Return errors to the model instead of throwing.** If arguments fail Pydantic validation, return `{"error": "Missing or invalid unit; expected celsius or fahrenheit"}` as the `tool` message so the model self-corrects on the next turn.
 
 ```python tabs
@@ -178,6 +185,14 @@ def safe_run_tool(raw_args: str) -> str:
         return json.dumps({"error": f"Invalid arguments: {exc}. Fix and retry."})
     return get_weather(parsed.city, parsed.unit)
 ```
+
+## When to use function calling (and trade-offs)
+
+Function calling connects an LLM to live data and real-world actions, but every tool definition you attach carries costs:
+
+- **Use function calling** when the model needs dynamic facts (database rows, weather, order status), exact deterministic math, or permissioned actions (`create_ticket`).
+- **Skip function calling** when a fixed pipeline suffices (for example, always running the same database lookup *before* calling the LLM once)—hardcoding deterministic steps saves an entire LLM round-trip of latency and input tokens.
+- **Trade-offs:** every tool schema consumes input tokens on every turn, and letting the model choose tools introduces non-deterministic routing errors unless descriptions and schemas are sharp.
 
 ## Common pitfalls
 

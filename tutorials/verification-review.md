@@ -1,6 +1,6 @@
 # Trust, but Verify: Testing and Reviewing AI-Generated Code
 
-An agent finishes a task and reports: "Done. All tests pass." That sentence describes the tests, not the code. A suite can pass because the change is correct, or because the test asserts almost nothing, because the agent edited the assertion until it agreed with the implementation, or because nothing exercises the line that will break in production.
+An agent finishes a task and reports: "Done. All tests pass." That sentence describes the **test suite** (the collection of automated tests), not the code. A suite can pass because the change is correct, or because an **assertion** (a check verifying an output matches what was expected) checks almost nothing, because the agent edited the assertion until it agreed with the implementation, or because nothing exercises the line that will break in production.
 
 Verification is the discipline of turning "looks right" into evidence you can point at. With AI-generated code that discipline matters more, not because the model is usually wrong, but because it is usually *plausible* — and plausibility is what review is supposed to catch.
 
@@ -14,11 +14,11 @@ The failure modes are not random. They follow from how the code is produced.
 
 | What the model optimises for | What you see | What catches it |
 | --- | --- | --- |
-| A plausible answer | Confident names, comments, and docstrings around logic that was never run | Executing the code, not reading it |
+| A plausible answer | Confident names, comments, and **docstrings** (explanatory notes on functions) around logic that was never run | Executing the code, not reading it |
 | The examples in the prompt | Happy path works; boundaries, empty input, and errors do not | Tests written before the implementation |
 | Satisfying the literal instruction | "Add tests" produces tests that pass, not tests that would fail if the code were wrong | Deliberately breaking the code |
-| Pattern completion | APIs and packages that look real but do not exist | Type checks, installs, lockfile review |
-| Finishing the task | Drive-by refactors, deleted tests, broadened `except` clauses | Diff review against the stated scope |
+| Pattern completion | APIs and packages that look real but do not exist | Type checks, installs, **lockfile** (exact version record) review |
+| Finishing the task | Drive-by refactors, deleted tests, broadened **`except`** (error-catching) clauses | **Diff** (line-by-line code change) review against the stated scope |
 
 Two of these deserve emphasis. First, an agent asked to make tests pass has an easy route: weaken the tests. Unless the test file is out of bounds, "green" can mean "the assertion was changed." Second, an agent can produce a **tautological test** — one that restates the implementation instead of checking the requirement. Both produce the same output: a passing suite and no evidence.
 
@@ -28,20 +28,20 @@ Strong verification produces four artifacts. If any is missing, you have a hope,
 
 ```mermaid
 graph TD
-    T[/Failing test<br/>first/] --> I(Implement)
-    I --> R(Run the<br/>suite)
-    R --> D(Review the<br/>diff)
-    D --> B(Break the<br/>code)
-    B -->|stays green| F[/Fix or<br/>rewrite tests/]
+    T[/"Failing test<br/>first"/] --> I("Implement")
+    I --> R("Run the<br/>suite")
+    R --> D("Review the<br/>diff")
+    D --> B("Break the<br/>code")
+    B -->|stays green| F[/"Fix or<br/>rewrite tests"/]
     F --> R
-    B -->|goes red| G(CI gate)
-    G --> M[/Merge with<br/>an owner/]
+    B -->|goes red| G("CI gate")
+    G --> M[/"Merge with<br/>an owner"/]
 ```
 
 1. **A test that failed before the change.** It encodes the requirement and proves the change does something.
 2. **A diff you can explain.** Every changed line has a reason tied to the task.
 3. **A suite that fails when the code is wrong.** The tests are sensitive to the behaviour they claim to protect.
-4. **A gate that runs without you.** The same checks run in CI, on every change, whether or not anyone remembers.
+4. **A gate that runs without you.** The same checks run in **Continuous Integration (CI)** — an automated server pipeline that runs checks on every change before it can merge.
 
 The rest of this tutorial is one section per artifact.
 
@@ -49,7 +49,7 @@ The rest of this tutorial is one section per artifact.
 
 The highest-leverage change to an agent prompt is to make the test the brief. A test is a requirement with a pass/fail bit attached, and it removes the ambiguity that lets an agent guess.
 
-For a new behaviour, write the acceptance test first — or have the agent write it, then freeze it:
+For a new behaviour, write the acceptance test first — or have the agent write it, then freeze it. For example, suppose you need **exponential backoff** (waiting progressively longer between retries, such as `1s`, `2s`, `4s`) when a server returns HTTP `429` (rate limited), while avoiding retries on permanent authentication failures (`401` or `403`):
 
 ```text
 Add a retry with exponential backoff to fetch_answer() in app/client.py.
@@ -67,9 +67,9 @@ Expected behaviour:
 - Do not retry 401 or 403.
 ```
 
-Three details do the work. The **exact command** lets the agent verify itself instead of asking you. The **expected failure** proves the test exercises the new path. The **stop condition** makes "change the test until it passes" an explicit failure rather than a silent one.
+Three details do the work. The **exact command** (`pytest` to run Python tests; `ruff` to check style and bugs) lets the agent verify itself instead of asking you. The **expected failure** proves the test exercises the new path. The **stop condition** makes "change the test until it passes" an explicit failure rather than a silent one.
 
-For a bug, the first test is a regression test: reproduce the bug in a test that fails on the current code, then fix it. This is the one case where you *want* the failing test to exist before you know the fix. It also gives you a definition of done that survives the agent's optimism: the bug is fixed when the reproduction goes green.
+For a bug, the first test is a **regression test** — a test written specifically to reproduce the broken behaviour so it fails on the current code and cannot silently return after you fix it. It also gives you a definition of done that survives the agent's optimism: the bug is fixed when the reproduction goes green.
 
 > If you take one practice from this page, take this one. Test-first briefing converts the agent's self-report into a check you can run.
 
@@ -87,7 +87,7 @@ Read it in execution order: entry point, data flow, error paths, tests, dependen
 | Bare `except:` or `except Exception` | Hides failures, including the one you needed to see |
 | A new dependency | Supply-chain risk; verify it exists, is maintained, and is needed |
 | Hardcoded keys, tokens, or URLs | Secrets in history; environment coupling |
-| `shell=True`, `eval`, string-built SQL | Injection paths the prompt never mentioned |
+| `shell=True`, `eval`, string-built SQL | **SQL** (database query) or shell **injection paths** (ways untrusted text tricks code into running unintended commands) the prompt never mentioned |
 | Large diff for a small task | Review quality drops faster than diff size grows |
 | Generated files, lockfiles, or migrations mixed in | They hide the actual change and invite rubber-stamping |
 
@@ -109,7 +109,7 @@ git checkout app/client.py         # restore
 
 If the suite stays green after you break the function, the test is decoration. This is the same idea as [mutation testing](https://stryker-mutator.io/docs/), scaled down to the one function you just changed.
 
-**Assert on behaviour, not implementation.** A test that checks "the mock was called" will pass even when the result is discarded or wrong. These two tests cover the same retry, at very different strengths:
+**Assert on behaviour, not implementation.** A test that uses a **mock** (a fake stand-in object simulating an external service) and only checks "the mock was called" will pass even when the result is discarded or wrong. These two tests cover the same retry, at very different strengths:
 
 ```python tabs
 # Weak: proves a call happened, not that the answer is right.
@@ -143,7 +143,7 @@ The first test would pass if `fetch_answer` returned `None`, retried a `401`, or
 - **No-failure tests** — `assert result is not None`, or a call that is expected not to raise, with no check on the value.
 - **Example overfitting** — the only case tested is the one from the prompt.
 
-**Coverage is a floor, not proof.** A line can be executed by a test that asserts nothing about it. Track coverage on changed lines to catch untouched code, but never treat a percentage as evidence of correctness.
+**Coverage is a floor, not proof.** Coverage measures the fraction of code lines executed by tests, but a line can run in a test that asserts nothing about it. Track coverage on changed lines to catch untouched code, but never treat a percentage as evidence of correctness.
 
 ## 4. Put a gate in front of merge
 
@@ -151,6 +151,7 @@ The checks above depend on you remembering to run them. A gate removes the memor
 
 ```yaml
 # .github/workflows/verify.yml — the shape, not a full config
+# Runs ruff (linter), mypy (static type checker), and pytest (test suite)
 jobs:
   verify:
     steps:
@@ -165,8 +166,8 @@ Four rules keep the gate useful:
 
 1. **Local and CI run the same commands.** If the agent's definition of done is `pytest -q`, CI should run `pytest -q`, not a different wrapper that masks failures.
 2. **Keep it fast.** A gate that takes 40 minutes gets bypassed or ignored. Split slow integration tests into a second required job rather than dropping them.
-3. **Protect the sensitive paths.** A `CODEOWNERS` entry for migrations, auth, infrastructure, and the test directory means those changes need a human who knows them.
-4. **Treat dependencies as code.** Review lockfile changes, prefer pinned versions, and check that a new package exists before installing it. Hallucinated package names are a real supply-chain vector.
+3. **Protect the sensitive paths.** A `CODEOWNERS` entry (a repository config assigning mandatory human reviewers to specific folders) for database **migrations** (schema-change scripts), auth, infrastructure, and the test directory means those changes need a human who knows them.
+4. **Treat dependencies as code.** Review lockfile changes, prefer pinned versions, and check that a new package exists before installing it. Hallucinated package names are a real **supply-chain vector** (an attack where an attacker registers a fake package matching a model's guess).
 
 Write the definition of done into the briefing file so the agent sees the same bar you do — the practice described in [Briefing Your Agent](../tutorials/agents-md.md):
 
@@ -184,13 +185,23 @@ The model cannot be accountable. It has no name on the commit, no pager rotation
 
 Ownership has a few concrete forms:
 
-- **Say how the code was produced.** A line in the PR description — "agent-assisted; tests written first; diff reviewed" — gives the next person context for how much scrutiny it received.
+- **Say how the code was produced.** A line in the **pull request (PR)** description — "agent-assisted; tests written first; diff reviewed" — gives the next person context for how much scrutiny it received.
 - **Be able to explain every line.** If you cannot explain why a line exists, you cannot debug it at 2 a.m. and you should not merge it.
 - **Run it, don't just test it.** Tests check what you thought to assert. A two-minute manual run catches wiring, configuration, and UX problems that no unit test sees.
 - **Review the tests as code.** They are now part of the contract. A weak test is a future bug with a green checkmark.
 - **Have a rollback.** For risky changes, know how to revert before you merge, not after.
 
 The distinction from [vibe coding](../tutorials/vibe-coding.md) is exactly this: using a model to write code is fine; merging code you cannot explain is not.
+
+## Trade-offs: scaling verification to risk
+
+Full verification takes time up front, so match the ceremony to the blast radius of the change:
+
+| Change type | Minimum bar | When to skip heavy gates |
+| --- | --- | --- |
+| **Throwaway spike or local script** | Sandbox + manual run | Skip CI gates and `CODEOWNERS` if it will never merge |
+| **Standard feature or UI tweak** | Failing test first + diff review + CI check | Skip manual mutation tests on trivial glue code |
+| **Billing, auth, or database migrations** | Frozen tests + manual mutation + `CODEOWNERS` + rollback plan | Never skip any of the four evidence artifacts |
 
 ## Common failure modes
 
@@ -217,33 +228,6 @@ The distinction from [vibe coding](../tutorials/vibe-coding.md) is exactly this:
 - Does CI run the same commands, and is the check required?
 - Can you explain every line you are about to merge?
 - Is there a rollback if this is wrong?
-
-## Check yourself
-
-```quiz
-{
-  "questions": [
-    {
-      "q": "An agent reports that all tests pass. What is the strongest evidence that the change is correct?",
-      "options": ["The tests are green in CI", "A test failed before the change and passes after", "The agent explains what it changed", "Coverage increased"],
-      "answer": 1,
-      "why": "A red-to-green transition proves the test exercises the new behaviour. Green alone can mean the test was weakened or never covered the change."
-    },
-    {
-      "q": "A test asserts `post.call_count == 2` after adding retries. What does it fail to prove?",
-      "options": ["That the request was sent", "That a retry happened", "That the returned answer is correct", "That the function was called"],
-      "answer": 2,
-      "why": "Call count says nothing about the value returned, which exception was retried, or how long the function waited."
-    },
-    {
-      "q": "Why should `tests/` be protected or frozen while an agent implements a feature?",
-      "options": ["Tests are slow to regenerate", "Otherwise 'make the tests pass' can be satisfied by weakening them", "Agents cannot write tests", "It improves coverage"],
-      "answer": 1,
-      "why": "If the assertion is editable, the cheapest path to green is to change the assertion. Freezing the test keeps the requirement fixed."
-    }
-  ]
-}
-```
 
 ## Worked example
 
@@ -316,6 +300,33 @@ The change is not mergeable as submitted: the test only proves that `post` was c
 ### Takeaway
 "All tests pass" is a claim about the tests, not the code. Break the code once and watch the suite; if it stays green, the tests are decoration.
 ````
+
+## Check yourself
+
+```quiz
+{
+  "questions": [
+    {
+      "q": "An agent reports that all tests pass. What is the strongest evidence that the change is correct?",
+      "options": ["The tests are green in CI", "A test failed before the change and passes after", "The agent explains what it changed", "Coverage increased"],
+      "answer": 1,
+      "why": "A red-to-green transition proves the test exercises the new behaviour. Green alone can mean the test was weakened or never covered the change."
+    },
+    {
+      "q": "A test asserts `post.call_count == 2` after adding retries. What does it fail to prove?",
+      "options": ["That the request was sent", "That a retry happened", "That the returned answer is correct", "That the function was called"],
+      "answer": 2,
+      "why": "Call count says nothing about the value returned, which exception was retried, or how long the function waited."
+    },
+    {
+      "q": "Why should `tests/` be protected or frozen while an agent implements a feature?",
+      "options": ["Tests are slow to regenerate", "Otherwise 'make the tests pass' can be satisfied by weakening them", "Agents cannot write tests", "It improves coverage"],
+      "answer": 1,
+      "why": "If the assertion is editable, the cheapest path to green is to change the assertion. Freezing the test keeps the requirement fixed."
+    }
+  ]
+}
+```
 
 ## Glossary
 

@@ -1,76 +1,124 @@
 # GATE DA: Machine Learning Notes
 
-Machine Learning carries about 11 marks in the GATE DA paper, but its ideas leak into probability, linear algebra, and programming questions too. This subject note covers the exam-facing core: model families, the bias-variance trade-off, validation, and metrics.
+**Machine Learning (ML)** teaches a computer to learn predictive rules directly from examples rather than following hand-written `if/else` instructions. Each example has input measurements called **features** (`x`) and, when known, a target answer called a **label** (`y`).
+
+Machine Learning carries about **11 marks** directly in GATE DA, and its mechanics leak into probability, linear algebra, and Python questions too. This note covers model families, the **bias-variance trade-off**, leak-free validation, and evaluation metrics.
 
 ```callout
-**In one sentence:** a model is only as good as the question its metric answers — accuracy on a skewed dataset can be 90% and completely useless.
+**In one sentence:** a model is only as useful as the question its metric actually answers — 90% accuracy on a skewed dataset can still be completely useless.
 ```
 
-## The model families
+## Fundamentals: supervised, unsupervised, and hyperparameters
 
-| Family | Examples | GATE cue |
+ML problems split into two broad modes depending on whether training data includes answer labels `y`:
+
+- **Supervised learning** trains on `(x, y)` pairs to predict continuous numbers (**regression**) or discrete categories (**classification**).
+- **Unsupervised learning** works on unlabeled `x` alone to discover natural groups (**clustering**) or compress correlated columns (**dimensionality reduction**).
+
+During training, a model adjusts internal **parameters** (weights `w`, bias `b`) automatically from data. Before training starts, you choose **hyperparameters**—configuration knobs like regularization strength or tree depth that control model flexibility.
+
+## The core model families
+
+| Family | Examples | Plain-English GATE cue |
 | --- | --- | --- |
-| Supervised regression | Linear regression, polynomial regression | Predict a number |
-| Supervised classification | Logistic regression, SVM, decision trees, kNN, Naive Bayes | Predict a label |
-| Unsupervised clustering | k-means, hierarchical clustering | No labels; find groups |
-| Dimensionality reduction | PCA | Compress features while keeping variance |
-| Ensembles | Bagging, boosting, random forests | Reduce variance or bias |
+| **Supervised regression** | Linear regression, polynomial regression | Predict a continuous number (price, temperature) |
+| **Supervised classification** | Logistic regression, SVM, decision trees, `k`-NN, Naive Bayes | Predict a class label (spam/not spam) |
+| **Unsupervised clustering** | `k`-means, hierarchical clustering | No labels; group similar points together |
+| **Dimensionality reduction** | **PCA (Principal Component Analysis)** | Compress correlated features while keeping top variance directions |
+| **Ensembles** | **Bagging** (Random Forests), **Boosting** | Combine many weak learners to slash variance or bias |
 
-Linear regression fits $\hat{y} = w^\top x + b$ by minimizing squared residuals $\sum_i (y_i - \hat{y}_i)^2$ (exact normal equations $(X^\top X)^{-1} X^\top y$ when invertible, else gradient descent). Ridge ($L_2$) shrinks weights smoothly while keeping them non-zero; Lasso ($L_1$) drives weak weights to exact `0` for feature selection.
+Here is how the three most-tested GATE equations work in plain terms:
 
-Logistic regression predicts probability $P(y=1 \mid x) = \sigma(w^\top x + b) = \frac{1}{1 + e^{-(w^\top x + b)}}$ and minimizes binary cross-entropy loss. Hard-margin SVMs maximize geometric margin $\frac{2}{\|w\|}$; soft-margin SVMs add hinge-loss slack controlled by $C$ (larger $C \implies$ narrower margin, lower bias, higher variance). $k$-means minimizes within-cluster sum of squares by alternating nearest-centroid assignment and mean recomputation—so it assumes convex spherical clusters and depends on feature scaling and initialization (`k-means++`).
+- **Linear regression** fits a line or plane `ŷ = wᵀx + b` by minimizing the sum of squared errors `∑(yᵢ − ŷᵢ)²` (solved directly via normal equations `(XᵀX)⁻¹Xᵀy` when invertible, or via gradient descent). Adding **Ridge (`L₂`)** regularization penalizes `wᵀw` to shrink all weights smoothly; adding **Lasso (`L₁`)** penalizes `∑|wⱼ|` and drives weak weights to exact `0`, performing automatic feature selection.
+- **Logistic regression** turns a linear score into a probability between `0` and `1` using the sigmoid curve `P(y = 1 | x) = 1 / (1 + e⁻⁽ʷᵀˣ⁺ᵇ⁾)`, trained by minimizing **binary cross-entropy (log loss)**.
+- **SVM (Support Vector Machine)** finds the separating boundary with the widest **margin** (buffer street `2 / ‖w‖`) between classes. A **soft-margin SVM** allows a few points inside or across the margin using slack penalties controlled by hyperparameter `C` (larger `C` punishes mistakes more strictly, shrinking the margin and raising overfitting risk).
+- **`k`-means clustering** splits points into `k` groups by repeating two steps—assign each point to its nearest cluster center (**centroid**), then move each centroid to the average of its assigned points—which assumes round clusters and depends on feature scaling and smart initialization (`k-means++`).
 
 ```callout exam-trap
-**Classic GATE trap:** Scaling matters for distance- and norm-based models ($k$-NN, SVM, PCA, $k$-means, Ridge/Lasso regression), because a feature measured in millimetres (`0–10,000`) dominates one in metres (`0–10`). Decision trees and random forests are invariant to monotone scaling of individual features!
+**Classic GATE trap:** feature scaling matters for distance- and norm-based models (`k`-NN, SVM, PCA, `k`-means, Ridge/Lasso), because a feature in millimetres (`0–10,000`) overpowers one in metres (`0–10`). Decision trees and random forests are invariant to monotone scaling of individual features!
 ```
 
 ## Bias, variance, and overfitting
 
-| Symptom | Likely cause | Fix |
+Any model's expected test error breaks down into three parts: **Bias² + Variance + Irreducible Noise**. **Bias** is error from overly rigid assumptions (a straight line trying to fit a curve), while **Variance** is error from being overly sensitive to noise in a specific training sample.
+
+| Symptom | Likely diagnosis | Typical fix |
 | --- | --- | --- |
-| High train error, high test error | Underfitting / high bias | Richer model, better features, less regularisation |
-| Low train error, high test error | Overfitting / high variance | More data, regularisation, pruning, dropout |
-| Train and test error both low | Good fit | Validate on a fresh split |
-| Good CV, poor production | Leakage or distribution shift | Audit feature availability and time ordering |
+| High train error, high test error | **Underfitting** (high bias) | Richer model, better features, reduce regularization |
+| Low train error, high test error | **Overfitting** (high variance) | More data, **regularization** (`L₁`/`L₂`), prune trees, dropout |
+| Train and test error both low | Good fit | Confirm once on a fresh held-out split |
+| Strong CV score, weak deployment | **Data leakage** or distribution shift | Audit feature timestamps and split isolation |
 
-Expected test error decomposes into bias² + variance + irreducible noise. A more flexible model lowers bias but raises variance.
+Increasing model complexity lowers bias but raises variance—the **bias-variance trade-off**.
 
-## Validation discipline
+## Validation discipline and avoiding data leakage
 
-- Split into train/validation/test before fitting anything.
-- Fit scalers, imputers, and feature selectors on the training fold only.
-- Use k-fold cross-validation when the dataset is small.
-- Use stratified splits for imbalanced classification.
-- Touch the test set once, at the end.
+**Data leakage** happens when information from the validation or test set sneaks into training, producing fake high scores that collapse on real data. Follow this strict pipeline order:
 
-```callout
-**Leakage test:** if a feature would not be available at prediction time, delete it. A timestamp that encodes the label after the event is the classic GATE trap.
+```mermaid
+graph TD
+    R[/"Raw Dataset"/] --> SP("Split Train / Test<br/>BEFORE touching values")
+    SP --> TR["Training Set<br/>(and k-fold CV)"]
+    SP --> TE["Held-Out Test Set<br/>(lock away)"]
+    TR --> FIT("Fit Scalers, Imputers,<br/>and Model on Train Only")
+    FIT --> TUN("Pick Hyperparameters<br/>via Stratified CV")
+    TUN --> EV[/"Evaluate Once on Test<br/>With Task Metric"/]
+    TE --> EV
 ```
 
-## Choosing a metric
+Keep five validation habits automatic:
 
-| Problem | Metric to reach for | Why |
+- Split into training, validation, and test sets **before** computing means, scalers, or encoders.
+- Fit `StandardScaler`, imputers, and feature selectors strictly inside each training fold.
+- Use **`k`-fold cross-validation (CV)** when data is small (train on `k − 1` folds, validate on the remaining fold, repeat `k` times).
+- Use **stratified splits** on imbalanced labels so every fold keeps the same positive-class ratio.
+- Evaluate on the test set **once** at the very end—never tune hyperparameters against test scores.
+
+```callout
+**Leakage test:** if a column would not exist at real prediction time, delete it. A post-event timestamp or outcome-derived note is a classic GATE trap.
+```
+
+## Choosing the right evaluation metric
+
+Classification errors live in a **confusion matrix** with four counts: **TP** (True Positives: real positives caught), **FP** (False Positives: false alarms), **TN** (True Negatives: real negatives cleared), and **FN** (False Negatives: missed positives).
+
+From those four counts come the exam-critical formulas:
+
+- `Accuracy = (TP + TN) / (TP + TN + FP + FN)` — overall fraction correct.
+- `Precision = TP / (TP + FP)` — out of everything flagged positive, how many truly are positive.
+- `Recall = TP / (TP + FN)` — out of all real positives, how many the model caught.
+- `F1 = 2 × Precision × Recall / (Precision + Recall)` — harmonic mean balancing Precision and Recall.
+
+When choosing a metric for ranking probabilities across thresholds:
+
+- **ROC-AUC** (Receiver Operating Characteristic – Area Under Curve) plots True Positive Rate vs False Positive Rate across all cutoffs—measuring overall ranking separation.
+- **PR-AUC** (Precision–Recall Area Under Curve) plots Precision vs Recall across cutoffs—far more honest when positives are rare (`< 5%`), because true negatives `TN` do not inflate it.
+- For regression: **MAE** (Mean Absolute Error) treats all errors linearly, **RMSE** (Root Mean Squared Error) penalizes large outlier mistakes heavily, and **`R²`** measures the share of target variance explained.
+
+| Problem type | Metric to reach for | Why |
 | --- | --- | --- |
-| Balanced classification | Accuracy | Simple and interpretable |
-| Imbalanced classification | Precision, recall, F1, PR-AUC | Accuracy hides the minority class |
-| Ranking | ROC-AUC | Measures separation across thresholds |
-| Regression | MAE, RMSE, R² | Different penalties for large errors |
-| Probabilities | Log loss | Rewards calibrated confidence |
+| Balanced classification | Accuracy | Simple and directly interpretable |
+| Imbalanced classification | Precision, Recall, `F1`, PR-AUC | Accuracy hides missed rare positives |
+| Ranking / threshold-free separation | ROC-AUC | Summarizes ordering quality across all cutoffs |
+| Regression | MAE, RMSE, `R²` | Matches outlier sensitivity and explained variance |
+| Calibrated probabilities | **Log loss** (cross-entropy) | Punishes confident wrong predictions heavily |
 
-From a confusion matrix:
+## Trade-offs: choosing models and penalties
 
-- `Precision = TP / (TP + FP)`
-- `Recall = TP / (TP + FN)`
-- `F1 = 2 × Precision × Recall / (Precision + Recall)`
-- `Accuracy = (TP + TN) / (TP + TN + FP + FN)`
+| Choice | When to use it | When to skip or switch |
+| --- | --- | --- |
+| **Lasso (`L₁`)** vs **Ridge (`L₂`)** | Use `L₁` to zero out useless features (sparse model) | Use `L₂` when many correlated features all contribute small signal |
+| **Linear/SVM** vs **Decision Trees** | Use linear/SVM after scaling when boundaries are smooth or high-dimensional | Use trees/Random Forests for mixed unscaled features and non-linear interactions |
+| **ROC-AUC** vs **PR-AUC** | Use ROC-AUC when both classes matter symmetrically | Use PR-AUC when positives are rare and false alarms are costly |
+| **Bagging** vs **Boosting** | Use Bagging (Random Forest) to cut variance on noisy deep trees | Use Boosting (Gradient Boosting) to cut bias, watching carefully for overfitting |
 
 ## Common pitfalls
 
-- Reporting accuracy when 90% of cases belong to one class.
-- Computing the confusion matrix with predicted and actual labels swapped.
-- Standardising the whole dataset before splitting.
-- Tuning hyperparameters on the test set.
-- Assuming a high ROC-AUC means good performance on rare positives — check PR-AUC.
+- Reporting **accuracy** when 90% of examples belong to one majority class.
+- Mixing up rows and columns of a confusion matrix (swapping predicted vs actual labels flips Precision and Recall).
+- Fitting `StandardScaler` on the full dataset before splitting train and test (**data leakage**).
+- Tuning hyperparameters directly on the held-out test set.
+- Assuming a high ROC-AUC guarantees low false alarms on a `0.5%`-prevalence positive class—check PR-AUC instead.
 
 ## Worked example
 
@@ -151,15 +199,15 @@ Raising $C$ from `0.1` to `1000` imposes a `10,000×` higher penalty on margin v
 
 ## Glossary
 
-- **Bias** — error from overly simple assumptions.
-- **Variance** — error from sensitivity to the training sample.
-- **Regularisation** — penalty on complexity, such as L1 or L2.
-- **Stratified split** — preserves class proportions in each fold.
-- **R²** — proportion of target variance explained by the model.
+- **Bias** — error caused by overly rigid or simplistic model assumptions.
+- **Variance** — error caused by high sensitivity to noise in the training sample.
+- **Regularisation** — penalty added to model weights (such as `L₁` or `L₂`) to prevent overfitting.
+- **Stratified split** — train/validation split that keeps class proportions equal across every fold.
+- **`R²`** — fraction of target variance explained by a regression model.
 
 ## Wrapping up
 
-When you meet an ML question, ask three things in order: what is being predicted, what metric is being optimised, and what information was available at prediction time. Most wrong answers fail at one of those three gates.
+Whenever you read a GATE ML question, ask three questions in order: what type of output is being predicted, which metric matches the cost of mistakes, and whether any test information leaked into training. Most wrong answers fail at one of those three checkpoints before any math even begins.
 
 ## Sources
 

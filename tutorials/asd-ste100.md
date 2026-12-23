@@ -1,12 +1,19 @@
 # ASD-STE100: Simplified Technical English for Unambiguous AI & Engineering Docs
 
-Natural English is full of traps: one word wears three parts of speech (*run*, *check*, *light*), four nouns pile up without a preposition, and a single passive sentence hides who is responsible for acting. Humans guess from context — sometimes wrongly — and LLMs trained on messy prose mirror that ambiguity straight into tool calls, RAG answers, and generated code.
+Natural English is full of traps: one word wears three parts of speech (*run*, *check*, *light*), four nouns pile up without a preposition, and a single passive sentence hides who is responsible for acting. Humans guess from context — sometimes wrongly — and **LLMs (Large Language Models)** trained on messy prose mirror that ambiguity straight into tool calls, **RAG** (*Retrieval-Augmented Generation*, fetching external documents to ground AI answers) responses, and generated code.
 
-**ASD-STE100 (Simplified Technical English)** is an international controlled-natural-language standard created to eliminate lexical and structural ambiguity in safety-critical engineering documentation. Its rules happen to double as one of the sharpest disciplines available for authoring **system prompts, agent specs (`AGENTS.md`), SOPs, and RAG knowledge bases**.
+**ASD-STE100 (Simplified Technical English)** is an international controlled-natural-language standard created to eliminate lexical and structural ambiguity in safety-critical engineering documentation. Its rules happen to double as one of the sharpest disciplines available for authoring **system prompts, agent specs (`AGENTS.md`), SOPs (Standard Operating Procedures), and RAG knowledge bases**.
 
 ```callout
 **In one sentence:** ASD-STE100 shrinks English down to a strict ~900-word single-meaning core dictionary plus clear grammar limits — **one word = one meaning, active voice, max 3-noun clusters, max 20 words per step** — so neither human technicians nor AI models have to guess.
 ```
+
+## Before we start
+
+You don't need linguistics or aerospace experience to apply ASD-STE100. Three plain writing concepts cover everything below:
+- **Controlled natural language:** a subset of English with a restricted vocabulary and strict sentence rules so every instruction has only one possible reading.
+- **Parts of speech:** whether a word acts as a **noun** (a thing, like *a check*), a **verb** (an action, like *to check*), or an **adjective** (a modifier).
+- **Active vs. passive voice:** active voice names the actor directly (*"Flush the cache"*), while passive voice hides who acts (*"The cache should be flushed"*).
 
 ## Origins and structure of ASD-STE100
 
@@ -21,14 +28,14 @@ The specification is split into two tightly coupled parts:
 
 ```mermaid
 graph LR
-    A[Raw Technical Prose] --> B[Part 1: Writing Rules]
-    A --> C[Part 2: Dictionary]
-    B --> D{Constraints Check}
+    A["Raw Technical Prose"] --> B["Part 1: Writing Rules"]
+    A --> C["Part 2: Dictionary"]
+    B --> D{"Constraints Check"}
     C --> D
-    D -->|"Words <= 20 / 25"| E[Unambiguous STE Text]
+    D -->|"Words <= 20 / 25"| E["Unambiguous STE Text"]
     D -->|"1 Meaning / Active Voice"| E
-    E --> F["Human Technicians<br/>& Translation"]
-    E --> G["Prompts, Specs &<br/>RAG Pipelines"]
+    E --> F["Human Technicians<br/>&amp; Translation"]
+    E --> G["Prompts, Specs &amp;<br/>RAG Pipelines"]
 ```
 
 ## Part 2: Controlled vocabulary ("one word, one meaning")
@@ -38,8 +45,8 @@ Standard English celebrates variety: *start*, *begin*, *commence*, *initiate*, *
 ASD-STE100 enforces three lexical rules:
 
 1. **No unapproved synonyms:** Only approved dictionary words are allowed for general concepts. Use **`start`**, not *commence*, *initiate*, or *begin*; use **`use`**, not *utilize*; use **`follow`**, not *adhere to*.
-2. **One part of speech per word:** If a word is approved as a **noun** (*a crack*, *a test* vs. *to test*), do not invent verb or adjective uses outside the dictionary entry. For example, **`test`** is approved as a verb (and technical process) where specified, whereas **`close`** means *shut* (not *near*), eliminating homograph confusion.
-3. **Company Technical Nouns (TN) and Technical Verbs (TV):** Because ~900 base words cannot name every valve, API endpoint, or server role, authors may introduce domain **Technical Nouns** (`O-ring`, `token bucket`, `Kubernetes pod`) and approved **Technical Verbs** — provided each term belongs to an allowed category and is used consistently across every file.
+2. **One part of speech per word:** If a word is approved as a **noun** (*a crack*, *a test* vs. *to test*), do not invent verb or adjective uses outside the dictionary entry. For example, **`test`** is approved as a verb (and technical process) where specified, whereas **`close`** means *shut* (not *near*), eliminating **homograph** confusion (words spelled identically with unrelated meanings).
+3. **Company Technical Nouns (TN) and Technical Verbs (TV):** Because ~900 base words cannot name every valve, **API** (Application Programming Interface) endpoint, or server role, authors may introduce domain **Technical Nouns** (`O-ring`, `token bucket`, `Kubernetes pod`, a deployable container unit) and approved **Technical Verbs** — provided each term belongs to an allowed category and is used consistently across every file.
 
 ## Part 1: Core writing rules and hard limits
 
@@ -78,13 +85,13 @@ Passive voice is restricted strictly to descriptive prose — and even then, onl
 
 ### 4. Restrict `-ing` words, keep articles, cut nominalizations
 
-- **No progressive/continuous verb tenses:** Avoid *"is processing"*, *"was starting"*, *"will be validating"*. Use simple present, simple past, or simple future (*"processes"*, *"started"*, *"will validate"*). Uncontrolled `-ing` participles frequently create dangling modifiers.
+- **No progressive/continuous verb tenses:** Avoid *"is processing"*, *"was starting"*, *"will be validating"*. Use simple present, simple past, or simple future (*"processes"*, *"started"*, *"will validate"*). Uncontrolled `-ing` participles frequently create **dangling modifiers** (descriptive phrases that don't clearly attach to the right subject).
 - **Never omit articles (`a`, `an`, `the`):** Shorthand notes (*"Open valve and press switch"*) cause machine-translation and LLM parsing errors. Keep articles in full sentences.
 - **Avoid nominalizations:** Turning crisp verbs into heavy nouns adds filler without clarity. Write **`inspect`** instead of *"perform an inspection of"*, and **`configure`** instead of *"carry out configuration for"*.
 
 ### 5. Safety notices: `WARNING`, `CAUTION`, `NOTE`
 
-ASD-STE100 separates operational risk levels cleanly — a pattern directly applicable to guardrails in agent runbooks and CI docs:
+ASD-STE100 separates operational risk levels cleanly — a pattern directly applicable to guardrails in agent runbooks and **CI** (Continuous Integration — automated checks on every code change) docs:
 
 | Block | Scope | Required grammar |
 | --- | --- | --- |
@@ -99,17 +106,17 @@ Here is how ASD-STE100 turns typical internal documentation into crystal-clear i
 | Before (typical docs) | After (ASD-STE100) | Rules applied |
 | --- | --- | --- |
 | *"Before initiating a primary database cluster failover validation test, ensure all active customer traffic sessions have been drained to secondary regions and verify no ongoing schema migration operations are running."* (31 words, passive, 5-noun cluster, synonym bloat) | *"Before you test primary failover: 1. Drain all active customer traffic to the secondary region. 2. Verify that no schema migration runs now."* (Split steps: 11 words + 7 words + 5 words) | Condition first; **start/begin/initiate → test**; vertical steps; active voice; simple tense; <= 20 words per procedural sentence |
-| *"NOTE: Make sure you verify the SHA-256 checksum prior to deploying the artifact."* | *"NOTE: The deployment pipeline checks the SHA-256 checksum automatically."* *(or move `"Verify the SHA-256 checksum before you deploy the artifact."` into a numbered step)* | **`NOTE` supplies facts, never commands**; active simple tense |
+| *"NOTE: Make sure you verify the SHA-256 checksum prior to deploying the artifact."* | *"NOTE: The deployment pipeline checks the SHA-256 checksum (file integrity fingerprint) automatically."* *(or move `"Verify the SHA-256 checksum before you deploy the artifact."` into a numbered step)* | **`NOTE` supplies facts, never commands**; active simple tense |
 
 ## Why ASD-STE100 matters for AI systems
 
-1. **Higher-precision RAG & Hybrid Search:** When an enterprise replaces five synonyms (*"terminate"*, *"kill"*, *"shut down"*, *"decommission"*, *"halt"*) with one approved verb (*"stop"*), BM25 keyword overlap and embedding alignment stop fragmenting across documents.
+1. **Higher-precision RAG & Hybrid Search:** When an enterprise replaces five synonyms (*"terminate"*, *"kill"*, *"shut down"*, *"decommission"*, *"halt"*) with one approved verb (*"stop"*), **BM25** (exact keyword-overlap search) and **embedding alignment** (semantic vector matching) stop fragmenting across documents.
 2. **Tighter System Prompts & `AGENTS.md` Files:** Coding agents routinely misinterpret long, negative, multi-clause sentences (*"Try not to refactor files unless it's necessary for..."*). Writing rules in STE style (**one instruction per line, active voice, under 20 words, precondition first**) leaves far less room for model drift.
-3. **Predictable Ontology & Entity Extraction:** Pairing ASD-STE100 (**human prose discipline**) with **Ontology-Driven Architecture** (machine schema discipline) eliminates duplicate terms before unstructured docs even reach an extraction prompt.
+3. **Predictable Ontology & Entity Extraction:** Pairing ASD-STE100 (**human prose discipline**) with **Ontology-Driven Architecture** (a formal machine-readable schema of entity types and relationships) eliminates duplicate terms before unstructured docs even reach an extraction prompt.
 
 ## Automating checks: a lightweight STE-style linter in Python
 
-Enterprise tools like HyperSTE or Acrolinx enforce the full ASD-STE100 Issue 9 dictionary and parse trees. You can already catch high-value violations — overly long procedural lines, banned passive auxiliaries, `-ing` continuous verbs, and common synonym bloat — in a small CI check for specs and `README`/runbook PRs:
+Enterprise tools like HyperSTE or Acrolinx enforce the full ASD-STE100 Issue 9 dictionary and parse trees. You can already catch high-value violations — overly long procedural lines, banned passive auxiliaries, `-ing` continuous verbs, and common synonym bloat — in a small CI check for specs and `README`/runbook **PRs** (Pull Requests — proposed changes submitted for review):
 
 ```python
 import re
@@ -186,10 +193,25 @@ Check noun cluster length, `NOTE` grammar rules, and progressive `-ing` tenses.
 3. **Progressive tense (`is processing`):** ASD-STE100 prohibits continuous tenses. Rewrite in simple present: *"The worker node processes the queued inference batch."*
 ````
 
-## When NOT to apply ASD-STE100 strictly
+## Trade-offs: when to use vs. skip ASD-STE100
 
-- **Marketing, essays, and tutorials:** Narrative tone benefits from varied vocabulary and longer rhythms; forcing strict 900-word STE onto human-facing blog posts sounds robotic.
-- **Creative prompts:** When you intentionally want an LLM to brainstorm diverse style or tone, strict lexical constraints defeat exploration. Use ASD-STE100 specifically for **procedures, safety rules, operational specs, tool contracts, and RAG source manuals**.
+| Context | Apply STE strictly? | Why |
+|---|---|---|
+| **Procedures, safety rules, runbooks, `AGENTS.md`** | **Yes** | Eliminates skipped conditions, ambiguous pronouns, and agent misreads |
+| **RAG knowledge bases & tool contracts** | **Yes** | One term per concept keeps keyword and embedding retrieval consistent |
+| **Tutorials, blog posts, marketing copy** | **No** (borrow clarity only) | Narrative writing needs varied rhythm and tone; strict 900-word STE sounds robotic |
+| **Creative or brainstorming prompts** | **No** | Strict lexical limits restrict style exploration |
+
+## Common pitfalls
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Readers or agents skip a prerequisite | Condition buried at the end of a long sentence | Put the condition first (*"Before you X, do Y."*) and split steps at ≤ 20 words |
+| Action hidden inside a `NOTE` block | Using `NOTE:` as a mini-instruction | Keep `NOTE` strictly factual; move commands into numbered steps or `CAUTION` |
+| Retrieval misses docs for the same concept | Synonym drift (*stop*, *halt*, *terminate*, *kill*) | Pick one approved term across every file and enforce it in CI |
+| Long unparseable compound names | Stacking 4+ consecutive nouns | Cap clusters at 3 nouns; break chains with prepositions (`of`, `for`) or approved hyphens |
+| Telegraphic, robotic commands fail translation | Dropped articles (`a`, `an`, `the`) or continuous `-ing` verbs | Keep full articles and simple present/imperative verbs (*"processes"*, not *"is processing"*) |
+| Over-restricting product/domain names | Trying to rewrite domain terms with base words | Register stable **Technical Nouns** (`Kubernetes pod`, `KV cache`) and keep them consistent |
 
 ## Check yourself
 

@@ -1,18 +1,20 @@
 # Python Data Essentials
 
-Before you can do machine learning, you need to move data around in Python efficiently. This tutorial covers the three libraries that show up in nearly every ML project — **NumPy** for fast numerical computation, **pandas** for tabular data, and **matplotlib** for seeing what your data looks like. It's the practical foundation the Machine Learning tutorial builds on.
+Before you can do **machine learning (ML)** — teaching computers to discover patterns from data instead of hand-coding rules — you need to move data around in Python efficiently. This tutorial covers the three libraries that show up in nearly every ML project: **NumPy** for fast numerical computation, **pandas** for **tabular data** (spreadsheet-style rows and columns), and **matplotlib** for plotting what your data looks like. It is the practical foundation the Machine Learning Fundamentals tutorial builds on.
 
-If you've done the "Python Fundamentals for Building with LLMs" tutorial, you already know the language. This is the data-science layer on top of it.
+If you've finished [Python Fundamentals for Building with LLMs](../tutorials/python.md), you already know the core language. This is the data-science layer on top of it.
 
-## Prerequisites
+## Before we start
 
-- Python 3.10+
+You only need basic Python comfort — creating a list (`[1, 2, 3]`), writing a `for` loop, and looking up values in a dictionary (`{"city": "Delhi"}`). No statistics or linear algebra background is required here.
+
+To run the examples on your machine, install the three libraries with Python's package manager:
+- Python 3.10 or newer
 - `pip install numpy pandas matplotlib`
-- Comfort with basic Python (lists, loops, functions, dicts)
 
 ## Why NumPy arrays instead of lists?
 
-Python lists are flexible but slow — every element is an object with overhead, and a `for` loop over a million numbers is painfully slow. NumPy arrays store data in a contiguous block of memory and operate on the *whole array at once* (this is called **vectorization**). The same math runs dozens of times faster, and it reads far more cleanly.
+Python lists are flexible but slow: every element is a separate Python object with memory overhead, so a `for` loop over a million numbers crawls. **NumPy** arrays (`ndarray`, short for *N-dimensional array*) store numbers side-by-side in a **contiguous block of memory** (one unbroken strip of RAM with no gaps) and operate on the *whole array at once* — a technique called **vectorization**. The same math runs dozens of times faster and reads far more cleanly.
 
 ```python
 import numpy as np
@@ -32,17 +34,17 @@ That `prices * 0.9` line is the whole philosophy: describe what you want, not ho
 matrix = np.array([[1, 2], [3, 4]])
 print(matrix.shape)            # (2, 2)  — rows, columns
 print(matrix[0, 1])            # 2       — row 0, column 1
-print(matrix.T)                # transpose — rows become columns
+print(matrix.T)                # transpose — flips rows into columns
 
 # A 3x4 array of zeros — handy for preallocating results
 zeros = np.zeros((3, 4))
 ```
 
-Most ML code is really just shaping numbers into the right `ndarray` shapes, so getting comfortable reading `.shape`, slicing `arr[2:5]`, and doing element-wise math (`*`, `+`, `-`, `/`) pays off immediately.
+Most ML code is really just shaping numbers into the right `ndarray` dimensions, so getting comfortable reading `.shape`, slicing `arr[2:5]`, and doing element-wise math (`*`, `+`, `-`, `/`) pays off immediately.
 
 ## pandas: tables with labeled columns
 
-pandas adds labels on top of NumPy: columns with names, rows with indexes, and a `DataFrame` that behaves like a spreadsheet you can query from Python.
+**pandas** adds human-readable labels on top of NumPy: named columns, numbered row **indexes**, and a `DataFrame` (a 2D table object) that behaves like a spreadsheet you can query from Python.
 
 ```python
 import pandas as pd
@@ -68,14 +70,14 @@ Real data is never clean. The most common chores: dropping missing rows (`df.dro
 
 ## Reading a real CSV
 
-ML datasets almost always arrive as CSV. The pattern you'll use every single time:
+ML datasets almost always arrive as **CSV** (Comma-Separated Values — a plain-text file where each line is a row and commas separate columns). Here is the inspection pattern you'll use every single time:
 
 ```python
 df = pd.read_csv("housing.csv")
-print(df.head())          # first 5 rows — sanity check
-print(df.shape)           # how many rows and columns
-print(df.dtypes)          # is each column numeric or text?
-print(df["price"].isna().sum())  # how many missing prices?
+print(df.head())                 # first 5 rows — sanity check
+print(df.shape)                  # how many rows and columns
+print(df.dtypes)                 # is each column numeric or text?
+print(df["price"].isna().sum())  # how many missing values (NaN = Not a Number)?
 ```
 
 `df.head()` is the single most-used function in data work. Load something, look at it, ask three questions — how many rows, what types, what's missing — and you already know most of what you need before any ML starts.
@@ -100,11 +102,21 @@ plt.ylabel("count")
 plt.show()
 ```
 
-The habit that separates good ML work from bad: **plot your data before training anything.** A scatter plot will show you the relationship you're about to ask a model to learn, and it will reveal problems (outliers, weird gaps, missing regions) that no metric will warn you about. Plotting first is not a nice-to-have — it's debugging.
+The habit that separates good ML work from bad: **plot your data before training anything.** A scatter plot shows you the relationship you're about to ask a model to learn, and it reveals problems — such as **outliers** (extreme values far outside the normal range), weird gaps, or missing regions — that no summary number will warn you about. Plotting first is not a nice-to-have; it is debugging.
 
 ## The mental model: everything is a two-dimensional table
 
-Here's the big picture that ties the three libraries together. Machine learning sees the world as one table: **rows are samples, columns are features, and one column is the answer you want to predict** (the label). NumPy stores that table as numbers, pandas labels its columns, and matplotlib shows you what's in it.
+Here's the big picture that ties the three libraries together. Machine learning sees the world as one table: **rows are examples (samples), input columns are features (`X`), and one column is the answer you want to predict — the label (`y`)**.
+
+```mermaid
+graph LR
+    CSV[/"Raw CSV File"/] --> PD("pandas DataFrame<br/>clean, filter, drop NaN")
+    PD --> PLT("matplotlib<br/>plot &amp; spot outliers")
+    PD --> X["Features X<br/>NumPy array (rows x cols)"]
+    PD --> Y["Label y<br/>Target column"]
+    X --> ML(("ML Model"))
+    Y --> ML
+```
 
 ```python
 X = df[["bedrooms", "sqft"]]   # features — the input table
@@ -112,6 +124,14 @@ y = df["price"]                # label — the thing to predict
 ```
 
 Everything after this tutorial — training a model, evaluating it, building a neural network — is manipulating `X` and `y` shaped exactly like this.
+
+## Trade-offs: list vs. NumPy vs. pandas
+
+| Tool | Best for | Trade-off / when to skip |
+|---|---|---|
+| **Python `list`** | Collecting mixed items, building small message histories | Too slow and memory-heavy for math on thousands of numbers |
+| **NumPy `ndarray`** | Fast vectorized math, matrices, model inputs (`X`, `y`) | No column names; every element must share the same numeric type |
+| **pandas `DataFrame`** | Loading CSVs, cleaning missing data, filtering mixed text + numbers | Extra overhead if you only need raw matrix multiplication |
 
 ## Common pitfalls
 

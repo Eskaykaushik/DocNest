@@ -1,6 +1,6 @@
 # Context Engineering for Coding Agents
 
-A coding agent begins every session like an engineer arriving for a shift with no memory of the last one. It can read the repository, run commands, and search — but only within the context window you and the harness assemble. Everything it knows at the moment it writes code is in that window.
+A coding agent begins every session like an engineer arriving for a shift with no memory of the last one. It can read the repository, run commands, and search — but only within the **context window** (the finite block of text the model can read and write in a single turn) that you and the **harness** (the outer app running the agent loop) assemble. Everything it knows at the moment it writes code is in that window.
 
 Context engineering is the practice of deciding what goes in.
 
@@ -10,7 +10,7 @@ Context engineering is the practice of deciding what goes in.
 
 ## Prompt engineering was the warm-up
 
-Anthropic frames context engineering as the natural successor to prompt engineering. Prompt engineering is about writing and organising instructions. Context engineering is about "curating and maintaining the optimal set of tokens (information) during LLM inference, including all the other information that may land there outside of the prompts" — system instructions, tools, MCP servers, retrieved data, and the entire message history.
+Anthropic frames context engineering as the natural successor to prompt engineering. Prompt engineering is about writing and organising instructions. Context engineering is about "curating and maintaining the optimal set of **tokens** (the small chunks of text, roughly three-quarters of a word each, that language models process) during **LLM inference** (each time the large language model reads input and generates a response), including all the other information that may land there outside of the prompts" — system instructions, tools, **MCP servers** (Model Context Protocol servers that connect the model to external tools and data), retrieved data, and the entire message history.
 
 For a one-shot classification task, the prompt is most of the job. For an agent working across dozens of turns, the prompt is a small part of a moving state.
 
@@ -19,7 +19,7 @@ For a one-shot classification task, the prompt is most of the job. For an agent 
 Two findings drive the practice:
 
 1. **Context rot & Lost in the Middle.** As the number of tokens in the window grows, recall accuracy degrades smoothly—not just when hitting `100%`. Even worse, studies show recall follows a **U-shaped curve**: models pay sharpest attention to tokens at the *very beginning* (`system` + early framing) and *very end* (most recent turns), while quietly missing constraints buried in the messy middle.
-2. **Quadratic attention & total window accounting.** Remember the context window limit covers **Input + Hidden Reasoning + Generated Output** combined (not just your prompt!). And because attention compares every token pair ($O(n^2)$), bloated prompts increase prefill latency, KV cache VRAM, and token bills simultaneously.
+2. **Quadratic attention & total window accounting.** The context window limit covers **Input + Hidden Reasoning + Generated Output** combined (not just your prompt). Because the model's attention mechanism compares every token pair ($O(n^2)$), bloated prompts simultaneously increase **prefill latency** (the wait while the model reads your input before the first word appears), **KV (key-value) cache** consumption in GPU **VRAM** (video RAM on the graphics card where active conversation state lives), and token bills.
 
 ```python
 # Pre-flight token budget check before firing an agent step
@@ -48,7 +48,7 @@ HumanLayer's breakdown of context consumers in a coding session is concrete:
 - test and build logs
 - huge JSON blobs from tools
 
-None of these are the task. They are the cost of doing the task. A session that spends 80% of its window on `grep` output and a stack trace has 20% left for the actual change.
+None of these are the task. They are the cost of doing the task. A session that spends 80% of its window on **`grep`** (command-line text search) output and a **stack trace** (the error call path showing where code failed) has 20% left for the actual change.
 
 ## The smart zone and the dumb zone
 
@@ -71,7 +71,7 @@ This is why the previous tutorial's advice matters: a 400-line `AGENTS.md` is co
 
 ### 2. Retrieve just in time
 
-Anthropic describes a shift from pre-loading everything to maintaining lightweight identifiers — file paths, queries, links — and loading them at runtime with tools. Claude Code uses a hybrid: `CLAUDE.md` is dropped in up front, while `glob` and `grep` let the agent navigate the codebase on demand, avoiding stale indexes.
+Anthropic describes a shift from pre-loading everything to maintaining lightweight identifiers — file paths, queries, links — and loading them at runtime with tools. Claude Code uses a hybrid: `CLAUDE.md` is dropped in up front, while **`glob`** (finding file paths by name pattern) and `grep` let the agent navigate the codebase on demand, avoiding stale indexes.
 
 For a coding session, that means:
 
@@ -93,14 +93,14 @@ Two ways to keep working memory small:
 
 **Structured notes.** The agent writes progress to a file outside the window and reads it back later. Anthropic compares it to a to-do list or a `NOTES.md`; in long-running harnesses it becomes a progress log that survives session boundaries.
 
-**Subagents.** A subagent explores with its own clean window — tens of thousands of tokens if needed — and returns a condensed summary, often 1,000–2,000 tokens. The parent keeps the plan; the child keeps the mess. HumanLayer is blunt that subagents are "about context control," not role-play.
+**Subagents.** A **subagent** (a separate helper agent spawned with its own clean context window) explores with tens of thousands of tokens if needed and returns a condensed summary, often 1,000–2,000 tokens. The parent keeps the plan; the child keeps the mess. HumanLayer is blunt that subagents are "about context control," not role-play.
 
 ```mermaid
 graph TD
-    T[/Task/] --> W(Work<br/>in context)
-    W --> C(Compact<br/>history)
-    C --> N[(Progress<br/>notes)]
-    N --> R(Resume<br/>clean)
+    T[/"Task"/] --> W("Work<br/>in context")
+    W --> C("Compact<br/>history")
+    C --> N[("Progress<br/>notes")]
+    N --> R("Resume<br/>clean")
     R -.->|next session| W
 ```
 
@@ -113,7 +113,7 @@ Their fix has two parts:
 1. **An initializer agent** sets up the environment: an `init.sh` script, a `claude-progress.txt` log, a feature list where every feature starts as failing, and an initial git commit.
 2. **A coding agent** in every later session reads the progress file and git log, runs the app, verifies basic functionality, then implements exactly one feature and leaves a clean commit plus a progress update.
 
-The feature list is JSON rather than Markdown because the model was less likely to rewrite it. Sessions start by getting their bearings — `pwd`, progress file, feature list, `git log`, `init.sh` — before touching code.
+The feature list uses **JSON** (JavaScript Object Notation — a strict structured data format) rather than Markdown because the model was less likely to rewrite it. Sessions start by getting their bearings — `pwd` (print working directory), progress file, feature list, `git log`, `init.sh` — before touching code.
 
 This is context engineering at the workflow level: the artifact, not the conversation, carries state.
 
@@ -127,7 +127,30 @@ HumanLayer's workflow applies the same logic to a single feature:
 
 Their argument for reviewing at the research and plan stages is leverage: "A bad line of code is a bad line of code. But a bad line of a plan could lead to hundreds of bad lines of code. And a bad line of research … could land you with thousands."
 
-That is also why they call context engineering a craft rather than a prompt trick. In their account, the workflow made hard brownfield work possible, but only with deep human engagement and review at the cheap, high-leverage points.
+That is also why they call context engineering a craft rather than a prompt trick. In their account, the workflow made hard **brownfield** work (modifying existing, messy production codebases) possible, but only with deep human engagement and review at the cheap, high-leverage points.
+
+## Trade-offs: when to compact, restart, or split
+
+Each context lever trades freshness against continuity and overhead:
+
+| Move | Best used when | Trade-off |
+| --- | --- | --- |
+| **Keep one session** | Small, single-file task under ~40% window | Fast and zero setup, but decays rapidly if exploration bloats |
+| **Compact deliberately** | Mid-feature at a clean boundary (40–60% full) | Preserves flow, though summaries can still drop subtle details |
+| **Restart fresh with notes** | Session entered the dumb zone or stalled on a bug | Loses conversational momentum, but restores full recall accuracy |
+| **Spawn a subagent** | Broad search or log triage across many files | Adds latency and token spend, but shields the parent window |
+
+For trivial one-shot edits (renaming a variable, fixing a typo), skip heavy progress files and subagents—the coordination overhead costs more than the edit.
+
+## Common failure modes
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| Agent ignores a constraint stated 30 turns ago | Lost-in-the-middle recall drop as context grew | Restate key constraints in the brief or restart clean |
+| Context fills up before the first edit | Pasted whole files, `grep` dumps, or huge MCP tool blobs | Pass file paths and line ranges; retrieve just in time |
+| Agent forgets decisions after compaction | Compaction dropped rationale or unresolved edge cases | Write decisions to a plan or `NOTES.md` file before compacting |
+| Subagent floods the parent window anyway | Subagent returned raw logs instead of a bounded summary | Require a short structured summary with file paths only |
+| Slow responses and spiking token bills | Unbounded history growing KV cache and prefill work | Cap session scope to one task and prune stale tool output |
 
 ## What good looks like
 
@@ -148,7 +171,7 @@ Böckeler adds a caution worth keeping: context configuration is not enforcement
 title: Rescuing a session drowning in 92K tokens of logs
 
 ### Problem
-An engineer is chasing an intermittent total rounding bug in `test/checkout.test.js` inside a session that already burned `92K` tokens on `grep` output and CI logs, causing the agent to miss assertions in the middle.
+An engineer is chasing an intermittent total rounding bug in `test/checkout.test.js` inside a session that already burned `92K` tokens on `grep` output and **CI** (Continuous Integration — automated test server) logs, causing the agent to miss assertions in the middle.
 
 ### Given
 Before packet: 3 entire source files (`src/cart.ts`, `src/checkout.ts`, `test/checkout.test.js`) + `380`-line CI log (~`46K` tokens pasted again into prompt).

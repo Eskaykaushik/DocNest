@@ -1,18 +1,26 @@
 # Hybrid Search and Reranking
 
-A user asks: "What happens when the API returns 429 and retries are exhausted?" The answer is in your docs. The embedding search finds a lovely passage about graceful degradation and nothing about status code 429. A keyword search finds the exact error code in a troubleshooting table buried on page four. Neither result set alone would have answered the question.
+A user asks: "What happens when the API returns 429 and retries are exhausted?" The answer is in your docs. An **embedding search** (matching text by overall meaning using lists of numbers called vectors) finds a lovely passage about graceful degradation and nothing about status code 429. A **keyword search** finds the exact error code in a troubleshooting table buried on page four. Neither result set alone would have answered the question.
 
-This is the ordinary failure of a single retrieval method. Lexical search is precise but literal. Dense search is flexible but fuzzy. Hybrid search runs both, fuses the rankings, and then a reranker reads the shortlist properly before you hand anything to the model.
+This is the ordinary failure of relying on a single retrieval method. **Lexical search** (matching exact words or characters) is precise but literal. **Dense search** (matching semantic meaning via embeddings) is flexible but fuzzy. **Hybrid search** runs both, merges (**fuses**) their ranked lists, and then sends a short list of candidates to a **reranker**—a slower, deeper model that reads the query and each passage together before handing anything to your LLM.
 
 ```callout
 **In one sentence:** retrieve broadly with lexical and dense search, fuse by rank rather than score, and spend a reranker only on the top few dozen candidates — recall first, precision second.
 ```
 
+## Fundamentals: two ways to match text
+
+Before combining search methods, understand what each one actually measures over your **corpus** (your full collection of searchable document chunks):
+
+- **Lexical search (BM25):** scores documents by exact word overlap. **BM25 (Best Matching 25)** is the classic search-engine formula used in Lucene and Elasticsearch that weights rare words higher than common ones.
+- **Dense retrieval (embeddings):** turns both the user's question and every document chunk into **embeddings** (vectors of numbers representing meaning) and finds the closest vectors in space.
+- **Recall vs. precision:** **recall** asks *"did we find all the relevant chunks?"*, while **precision** asks *"are the top chunks we kept actually relevant?"* Hybrid search maximizes recall first, and the reranker cleans up precision afterward.
+
 ## Why one retriever is never enough
 
 | Query type | Lexical (BM25) | Dense (embeddings) |
 | --- | --- | --- |
-| Exact code, SKU, error string, person's name | Strong | Often misses rare tokens entirely |
+| Exact code, **SKU** (product ID), error string, person's name | Strong | Often misses rare tokens entirely |
 | Paraphrase — "retry limit" vs. "retries are exhausted" | Weak | Strong |
 | Acronyms with no expansion | Depends on the corpus | Depends on training data |
 | Out-of-domain jargon | Strong if the term appears | Can drift to a plausible neighbour |
@@ -22,13 +30,13 @@ The two failure sets barely overlap. That is the whole argument for running both
 
 ```mermaid
 graph TD
-    Q[/User<br/>query/] --> B(BM25<br/>lexical search)
-    Q --> E(Embed<br/>query)
-    B --> F(Fuse<br/>RRF)
-    E --> V[(Vector<br/>index)]
+    Q[/"User<br/>query"/] --> B("BM25<br/>lexical search")
+    Q --> E("Embed<br/>query")
+    B --> F("Fuse<br/>RRF")
+    E --> V[("Vector<br/>index")]
     V --> F
-    F --> R((Rerank<br/>model))
-    R --> C[/Top<br/>chunks/]
+    F --> R(("Rerank<br/>model"))
+    R --> C[/"Top<br/>chunks"/]
 ```
 
 ## Layer 1: lexical search
@@ -45,20 +53,20 @@ BM25 is cheap, exact, and excellent at identifiers. It is the first thing to try
 
 ## Layer 2: dense retrieval
 
-Dense retrieval embeds the query and the chunks into the same vector space, then finds nearest neighbours — usually with an approximate nearest-neighbour index such as HNSW.
+Dense retrieval converts the query and the document chunks into vectors inside the same embedding space, then finds nearest neighbours — usually with an **Approximate Nearest-Neighbour (ANN)** index, a fast data structure that trades a tiny bit of accuracy to avoid scanning every vector. The most common ANN index is **HNSW (Hierarchical Navigable Small World)**, a multi-layer graph that hops rapidly toward nearby vectors.
 
 Two practical notes:
 
-- **ANN is approximate.** `ef`/`num_candidates` style knobs trade latency for recall. A retrieval evaluation will tell you whether you are losing the right chunk inside the index before the reranker ever sees it.
+- **ANN is approximate.** Search-budget knobs like `ef` or `num_candidates` control how many graph paths the index explores, trading query latency for recall. A retrieval evaluation will tell you whether you are losing the right chunk inside the index before the reranker ever sees it.
 - **The embedding model is a ceiling.** If the model has no notion that "retries are exhausted" relates to "retry limit", no amount of index tuning will recover the passage. Chunking quality matters too; see the [RAG pipeline tutorial](../tutorials/rag.md).
 
 Dense retrieval wins on paraphrase and conceptual similarity. It loses on exact tokens, especially rare ones the embedding model had no reason to encode.
 
 ## Layer 3: fusion with reciprocal rank fusion
 
-Do not try to compare a BM25 score of `11.4` with a cosine similarity of `0.82`. The scales are unrelated, and a weighted sum becomes a weighting problem you now have to own.
+Do not try to compare a BM25 score of `11.4` with a **cosine similarity** (a `-1` to `1` measure of how closely two vectors point in the same direction) of `0.82`. The scales are unrelated, and a weighted sum becomes a fragile weighting problem you now have to maintain.
 
-Reciprocal rank fusion (RRF) ignores scores and uses positions:
+**Reciprocal Rank Fusion (RRF)** ignores raw scores completely and merges lists using only rank positions:
 
 ```text
 rrf_score(d) = Σ_over_lists  1 / (k + rank_in_list(d))
@@ -90,9 +98,9 @@ Fetch a wider window from each retriever than you plan to keep. Fusing the top 5
 
 ## Layer 4: reranking
 
-A reranker — usually a cross-encoder — takes a query and one candidate at a time and scores the pair jointly. Instead of comparing two independently computed vectors, it lets attention look at the query tokens while reading the passage. Nogueira and Cho's 2019 BERT reranking work was a historical demonstration of how large this gain can be: they reported a 27% relative improvement in MRR@10 over the then-previous state of the art on MS MARCO passage retrieval. Treat that as evidence for the technique, not a promise for your corpus.
+A reranker — usually a **cross-encoder** — takes a query and one candidate passage at a time and scores the pair jointly. Unlike an embedding model (which converts query and passage into separate vectors independently), a cross-encoder feeds both together so every token of the query can inspect every token of the passage through attention. Nogueira and Cho's 2019 BERT reranking work showed how large this gain can be on the **MS MARCO** web-search benchmark: they reported a `27%` relative improvement in **MRR@10** (Mean Reciprocal Rank in the top 10—how close to rank #1 the first correct passage lands). Treat that as evidence for the technique, not a promise for your corpus.
 
-The cost is linear in the number of candidates. Rerank 20–200 fused chunks, not 20,000.
+The cost is linear in the number of candidates because every query–passage pair requires a model pass. Rerank `20–200` fused chunks, not `20,000`.
 
 ```python
 import cohere
@@ -114,7 +122,7 @@ top_chunks = [candidates[hit.index] for hit in results.results]
 
 Cohere's response returns the original document `index` and a relevance score. The `index` is what you use to map back to your chunk; the score is useful for thresholds and debugging, not as a universal probability.
 
-If you already have a suitable local model, a Hugging Face cross-encoder works the same way. The architectural point is unchanged: a slow, accurate model on a short list.
+If you already have a suitable local model, an open-source cross-encoder from **Hugging Face** (the main repository for open ML models) works the same way. The architectural point is unchanged: spend a slower, accurate model only on a short candidate list.
 
 ## When to add each layer
 
@@ -130,7 +138,7 @@ Adding layers is not free. Each one adds latency, a failure mode, and something 
 
 ## Evaluate each layer separately
 
-A single end-to-end score will not tell you where the failure is.
+A single end-to-end score will not tell you where the failure is. Measure each stage using standard ranking metrics—**recall@k** (did the right chunk appear in the top `k`?), **MRR@k** (how high was the first match?), **nDCG@k** (Normalized Discounted Cumulative Gain, rewarding putting the best matches at the very top), **precision@5** (what share of the top 5 are relevant?), and **p95 latency** (the response time 95% of queries finish within):
 
 | Question | Metric to track |
 | --- | --- |
@@ -190,15 +198,32 @@ The [RAG evaluation tutorial](../tutorials/evaluating-rag.md) covers the dataset
 
 ## Worked example
 
-A developer searches the docs for "ERR_429 retry limit exhausted"; the only correct passage sits at BM25 rank 12 and dense rank 3, outside both top-5 lists.
+````worked
+title: Recovering a buried error-code passage by widening candidate windows
 
-**Input:** query `ERR_429 retry limit exhausted`, `k=60`, fused window 50, reranker top 5; retriever window 5 before and 20 after.
-**Output:** before — the passage is absent from the final 5; after — it enters the fused top 8 and lands at final position 2.
+### Problem
+A developer searches the docs for `"ERR_429 retry limit exhausted"`. The only correct passage sits at BM25 rank `12` and dense rank `3`—outside a narrow top-5 BM25 window. Compare fetching a window of `5` vs. `20` per retriever before RRF fusion (`k = 60`) and reranking the top `50` down to `5`.
 
-- Condition: BM25 rank 12 > window 5 → outcome: the lexical list drops the passage.
-- Condition: dense rank 3 ≤ window 20 → outcome: fusion scores it 1/72 + 1/63 = 0.0298.
-- Condition: fused rank 8 ≤ 50 → outcome: the cross-encoder sees it.
-- Condition: pair score 0.91 vs the leader's 0.94 → outcome: final position 2.
+### Given
+Correct chunk ranks: BM25 = `12`, Dense = `3`; `k = 60`; fused shortlist = `50`; final `top_n = 5`; cross-encoder pair score for the chunk = `0.91` (top leader = `0.94`).
+
+### Find
+Whether widening each retriever's candidate window from `5` to `20` rescues the passage into the final top 5.
+
+### Step: Narrow window (`limit = 5` per retriever)
+BM25 rank `12 > 5`, so the lexical list drops the chunk completely; dense includes it at rank `3` (`1/63 = 0.0159`), which falls out of the top candidates when chunks appearing in *both* top-5 lists score `~0.032`.
+
+### Step: Wide window (`limit = 20` per retriever)
+Both retrievers keep the chunk (`12 <= 20` and `3 <= 20`). RRF computes:
+$$\frac{1}{60 + 12} + \frac{1}{60 + 3} = \frac{1}{72} + \frac{1}{63} \approx 0.0298.$$
+That lands at fused rank `8` (inside the top `50` sent to the cross-encoder).
+
+### Answer
+With `window = 5`, the passage is absent from the final 5; with `window = 20`, it enters the fused shortlist at rank `8` and the cross-encoder promotes it (`0.91`) to **final position 2**.
+
+### Takeaway
+Always pull a wider candidate window from each retriever (`20–50`) than your final context size (`5`) so RRF can reward items that rank moderately in both lists.
+````
 
 ## Glossary
 

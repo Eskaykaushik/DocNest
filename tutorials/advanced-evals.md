@@ -1,19 +1,25 @@
 # Advanced Evals: Error Analysis, Pairwise Judging & Production Loops
 
-Once you have a golden dataset, an LLM judge, and a CI script, two subtler problems show up: your eval says Model B beat Model A by `+3%` on `40` cases (was that real or luck?), and your offline `92%` pass rate feels disconnected from the bizarre failures real users report on Slack. Closing that gap requires **trace-first error analysis**, **de-biased pairwise judging**, **statistical rigor**, and **live production feedback loops**.
+Once you have a **golden dataset** (curated test inputs and expected outputs), an **LLM judge** (a second Large Language Model grading outputs), and a **CI (Continuous Integration)** script running tests automatically, two subtler problems appear. First, your eval says Model B beat Model A by `+3%` on `40` cases—was that real progress or statistical luck? Second, your `92%` offline pass rate feels disconnected from the weird failures real users report.
+
+Closing that gap takes four practices: **trace-first error analysis** (reading step-by-step agent logs before inventing scores), **de-biased pairwise judging** (comparing two answers side by side while neutralizing ordering bias), **statistical rigor** (**confidence intervals** and multi-run reliability metrics **`pass@k` vs. `pass^k`**), and **live production feedback loops**.
 
 ```callout
 **In one sentence:** inspect real failure traces to discover what to measure before writing metrics, swap A/B positions when comparing models, check confidence intervals on `pass@k` and `pass^k`, and continuously convert production misses into permanent eval cases.
 ```
 
+## Start here: why simple pass rates aren't enough
+
+Even when you set `temperature=0` (minimizing model randomness), multi-step agents calling external APIs or search tools are **stochastic**—meaning their behavior still varies slightly from run to run. On small test sets, a 3% score swing can easily come from random luck rather than a better prompt, and a single pass/fail rate hides *which* failure mode hurts real users most.
+
 ## Step 0: Error analysis before metrics
 
-Most teams invent eval rubrics inside a conference room (*"Let's score helpfulness, empathy, and conciseness 1–5"*), then find those scores stay flat even while users hate the bot. Practitioners fix this by running **open coding on real traces first**:
+Most teams invent eval **rubrics** (written scoring guides) inside a conference room (*"Let's score helpfulness, empathy, and conciseness 1–5"*), then find those scores stay flat even while users dislike the bot. Practitioners fix this by running **open coding** (reading raw logs and writing plain-English bug notes without pre-made categories) on real **traces** (full step-by-step records of what the agent saw, called, and answered):
 
 1. Pull `50–100` recent failures (or random real traces) into a spreadsheet.
 2. Read every trace end-to-end and write **one blunt plain-English note** on what actually broke (*"searched archive docs instead of 2026 policy"*, *"invented missing refund code"*, *"returned markdown inside JSON"*).
-3. Bucket notes into **5–7 discrete failure modes** (your axial taxonomy) and sort by frequency.
-4. Build deterministic checks or targeted binary judges strictly for the top 3 failure modes—not generic fluff scores!
+3. Bucket those notes into **5–7 discrete failure modes** (an **axial taxonomy**—a clean, structured list of bug categories) and sort by frequency.
+4. Build deterministic code checks or targeted binary (yes/no) judges strictly for the top 3 failure modes—not generic fluff scores!
 
 ```mermaid
 graph LR
@@ -28,16 +34,18 @@ graph LR
 
 ## Pairwise A/B judging & neutralizing position bias
 
-Asking a judge *"Score this answer 1 to 5"* is noisy across models and versions. When deciding **"Did prompt v2 beat v1?"** or **"Is Qwen-32B better than GPT-4o-mini on our tickets?"**, **pairwise comparison** is far sharper—*provided* you guard against **position bias** and **verbosity bias**.
+Asking a judge *"Score this answer 1 to 5"* is noisy across models and versions. When deciding **"Did prompt v2 beat v1?"** or **"Is Qwen-32B better than GPT-4o-mini on our tickets?"**, **pairwise comparison** (showing Answer A and Answer B side by side and picking the better one) is far sharper—*provided* you guard against **position bias** (favoring whichever answer appears first) and **verbosity bias** (favoring longer answers even when quality is worse).
 
 Research (such as Zheng et al., *MT-Bench*) shows LLM judges disproportionately favor **Option A** (first position) or **the longer reply**, even when content quality is equal or worse.
 
-### Position-swap protocol
+### Position-swap protocol & Cohen's kappa ($\kappa$)
 
 Run every `(A, B)` pair **twice**: once as `(first=A, second=B)` and once swapped as `(first=B, second=A)`:
 
 - **Consistent win:** A wins both passes → declare `A` winner.
-- **Inconsistent / flip:** Option 1 wins both times regardless of content → record strictly as a **`TIE`** (noise/toss-up), never a fake win!
+- **Inconsistent / flip:** Option 1 wins both times regardless of content → record strictly as a **`TIE`** (toss-up), never a fake win!
+
+When calibrating a binary judge against human labels, also avoid raw `% agreement` alone on lopsided datasets. Use **Cohen's kappa ($\kappa$)**—a statistic from `-1` to `1` that measures how much two raters agree *beyond what random chance or always-guessing-PASS would score*:
 
 ```python tabs
 # Position-debiased pairwise judge with clean tie resolution
@@ -71,21 +79,28 @@ def cohens_kappa(human: list[int], judge: list[int]) -> float:
 
 ## Stochastic agents: `pass@k` vs. `pass^k`, and sample power
 
-Even at `temperature=0`, multi-step agents calling external search tools or LLMs are noisy. Measuring 1 trial per question hides how flaky your agent actually is. Run each task $k$ times (say $k = 5$) and track **two completely different metrics**:
+Even at `temperature=0`, multi-step agents calling external search tools or LLMs are **stochastic** (they exhibit random run-to-run variation). Measuring 1 trial per question hides how flaky your agent actually is. Run each task $k$ times (say $k = 5$) and track **two completely different metrics**:
 
 - **`pass@k` (Capability / Coding benchmarks):** Probability that *at least 1 out of $k$ attempts succeeds*. Great when a human or automated test suite picks the winning solution (e.g., generating a unit-tested PR). Formula (if per-trial pass rate is $p$): $1 - (1 - p)^k$.
 - **`pass^k` (Production reliability):** Probability that **all $k$ independent runs succeed** ($p^k$). Critical for customer-facing agents where users only give you one shot! If single-run reliability is `80%`, `pass^3` drops to $0.8^3 = \mathbf{51.2\%}$—nearly half of multi-run workflows break!
 
+| Metric | Meaning | Best use case | Trade-off |
+|---|---|---|---|
+| **Single-answer rubric** | Grades one response `1–5` or `PASS/FAIL` | Ongoing CI regression tracking | More variance across prompt/model versions |
+| **Position-swapped pairwise** | Picks winner between `A` and `B` across 2 orders | Choosing between two prompts or models | `2×` judge calls per pair; no standalone score |
+| **`pass@k`** | At least `1` of `k` tries succeeds | Code generation or retries with an automated verifier | Hides severe flakiness in single-shot UX |
+| **`pass^k`** | All `k` independent tries succeed | Customer-facing workflows with no second chance | Expensive (`k×` agent runs per test case) |
+
 ### Don't celebrate `+3%` on `30` eval cases
 
-Use the interactive power calculator below to see why small golden sets (`N = 30–50`) easily produce `±10%` confidence swings by pure chance:
+A **confidence interval** is the error margin around your measured score caused by testing a finite sample instead of infinite users. Use the interactive power calculator below to see why small golden sets (`N = 30–50`) easily produce `±10%` swings by pure chance:
 
 ```playground
 {"type": "eval-power"}
 ```
 
 ```callout tip
-**Paired tests beat unpaired:** When comparing Candidate vs. Baseline on the *same* fixed questions, track how many individual cases **flipped** (`A failed / B passed` vs. `A passed / B failed`) rather than comparing overall averages alone. McNemar's test on disagreements gives far tighter statistical power with fewer samples!
+**Paired tests beat unpaired:** When comparing Candidate vs. Baseline on the *same* fixed questions, track how many individual cases **flipped** (`A failed / B passed` vs. `A passed / B failed`) rather than comparing overall averages alone. **McNemar's test** (a statistical test focused strictly on those flipped cases) gives far tighter statistical power with fewer samples!
 ```
 
 ---
@@ -95,7 +110,9 @@ Use the interactive power calculator below to see why small golden sets (`N = 30
 Single-turn `(question, answer)` evals miss the most common chatbot failure: **how the agent reacts when a confused user clarifies on turn 3**.
 
 1. **User-Simulator Evals:** Pair a persona prompt (*"You are an impatient customer whose order arrived damaged; refuse store credit on turn 1, accept only after seeing policy clarification on turn 2"*) with an `8`-turn max cap, then grade the complete transcript against a checklist (`refund_offered_cleanly`, `tone_calm`, `did_not_leak_internal_notes`).
-2. **Production Trace-to-Golden Flywheel:** Hook silent implicit signals—user clicking **Regenerate**, abandoning mid-flow, human agent escalating, or a guardrail block firing ([LLM Observability](../tutorials/llm-observability.md))—directly into a weekly `triage_queue` that exports anonymized failures straight into your golden dataset.
+2. **Production Trace-to-Golden Flywheel:** Hook silent implicit signals—user clicking **Regenerate**, abandoning mid-flow, human agent escalating, or a **guardrail** (a real-time safety filter) block firing ([LLM Observability](../tutorials/llm-observability.md))—directly into a weekly **triage queue** (a prioritized review list) that exports anonymized failures straight into your golden dataset.
+
+## Worked example
 
 ````worked
 title: Detecting an illusory "95% judge agreement" trap
@@ -143,7 +160,7 @@ Check the 95% confidence interval width for `N = 50`, AND think about paired per
 | Symptom | Root cause | Fix |
 |---|---|---|
 | Judge says Candidate A beats B `65%` of the time even when identical | Candidate A always placed in slot 1 (position bias) | Swap `(A, B)` and `(B, A)`; mark flips strictly as `TIE` |
-| Raw calibration says `94%`, yet broken answers sneak through | Class imbalance hid a rubber-stamp `PASS` judge | Check **Cohen's $\kappa$** + failure-class TPR/TNR |
+| Raw calibration says `94%`, yet broken answers sneak through | Class imbalance hid a rubber-stamp `PASS` judge | Check **Cohen's $\kappa$** + failure-class **TPR/TNR** (True Positive / True Negative Rate) |
 | Metrics improve offline while support complaints stay flat | Rubric invented top-down instead of reading real traces | Do open-coding error analysis on `50–100` live traces first |
 | Team celebrates `+3%` swings on `40` test cases every Friday | Mistaking binomial sampling noise for model lift | Size golden slices properly; inspect paired case flips |
 | Agent passes single-shot evals but fails users half the time | Evaluating `pass@1` on fragile multi-turn flows | Measure **`pass^k`** consistency and simulated multi-turn runs |

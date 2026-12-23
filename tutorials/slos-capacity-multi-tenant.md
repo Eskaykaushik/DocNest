@@ -1,6 +1,6 @@
 # SLOs, Capacity Planning & Multi-Tenant Reliability
 
-"The app feels slow" and "we should probably add another GPU" are not engineering plans. Running AI systems reliably for paying organizations requires turning vague reliability goals into measurable **SLIs and SLOs**, sizing compute and quotas via **capacity planning**, isolating tenants so one noisy customer never starves or leaks into another, and designing for **high availability across regions**.
+`"The app feels slow"` and `"we should probably add another GPU"` are not engineering plans. Running AI systems reliably for paying customers requires turning vague reliability goals into measurable **SLIs (Service Level Indicators)** and **SLOs (Service Level Objectives)**, sizing servers via **capacity planning**, isolating **tenants** (separate customer organizations sharing your platform), and designing for **HA (High Availability)**—keeping the service online even when machines or data centers fail.
 
 This tutorial wraps up the systems-engineering track by connecting [Designing an AI System](../tutorials/system-design-method.md) and [LLM Observability](../tutorials/llm-observability.md) to production reliability operations.
 
@@ -8,83 +8,91 @@ This tutorial wraps up the systems-engineering track by connecting [Designing an
 **In one sentence:** define SLIs/SLOs around user-perceived latency and quality, size concurrency from peak traffic with Little's Law, isolate every tenant's data and quota in code, and design multi-provider or multi-region fallbacks before an outage forces one.
 ```
 
+## Fundamentals: why AI reliability differs from standard web apps
+
+Traditional web endpoints execute a quick **DB (Database)** query and return in `30–50ms`. AI endpoints stream tokens over `2–10` seconds, consume shared third-party **TPM (Tokens Per Minute)** quotas, and can return an HTTP `200 OK` ("success") containing malformed **JSON (JavaScript Object Notation)** or an empty answer.
+
+Because requests stay open `100×` longer and touch multiple customer organizations on shared **GPUs (Graphics Processing Units)** and vendor accounts, reliability depends on four pillars: clear targets, concurrency math, strict tenant boundaries, and regional failover.
+
 ## SLI, SLO, and SLA: measuring what users feel
 
-Separate the three terms cleanly:
+Separate the three reliability acronyms cleanly:
 
-- **SLI (Service Level Indicator):** The actual metric you measure (e.g., `% of chat requests with TTFT < 1.0s`, `% of non-5xx responses`).
-- **SLO (Service Level Objective):** Your internal target over a rolling window (e.g., `99.9%` availability and `p95 TTFT < 1.2s` over 28 days).
-- **SLA (Service Level Agreement):** The contractual promise with external customers (often looser than your SLO, e.g., `99.5%`, with financial credits if breached).
+- **SLI (Service Level Indicator):** The exact metric you measure (for example, `% of chat requests with TTFT < 1.0s` or `% of non-5xx responses`, where **`5xx`** means HTTP server errors).
+- **SLO (Service Level Objective):** Your internal engineering target over a rolling window (such as `99.9%` availability and **`p95`** [95th percentile—faster than the slowest 5%] `TTFT < 1.2s` over 28 days).
+- **SLA (Service Level Agreement):** The legal contract promised to paying customers (usually looser than your SLO, e.g., `99.5%`, with service credits if breached).
 
-The gap between `100%` and your SLO is your **error budget** (`0.1%` downtime over 30 days ≈ `43 minutes`). When error budget is healthy, ship prompt and model changes fast; when error budget burns out, freeze risky rollouts and fix reliability.
+The gap between `100%` and your SLO is your **error budget** (`0.1%` downtime over 30 days ≈ `43 minutes`). When your error budget is healthy, ship prompt and model changes fast; when the budget runs low, freeze risky launches and fix reliability.
 
-For AI apps, **availability alone lies**—a `200 OK` that takes `18s` or outputs empty JSON is still broken:
+For AI products, **HTTP availability alone lies**—a `200 OK` taking `18` seconds or returning broken JSON is still a broken user experience:
 
 | Dimension | Good AI SLI | Typical interactive SLO |
 | --- | --- | --- |
-| **Responsiveness** | `TTFT` (Time to First Token) | `p95 < 1.2s`, `p99 < 2.5s` |
-| **Completion speed** | `TPOT` / stream stall rate | `p95 < 50ms/token` |
+| **Responsiveness** | **TTFT (Time to First Token)** | `p95 < 1.2s`, **`p99`** (99th percentile) `< 2.5s` |
+| **Generation speed** | **TPOT (Time Per Output Token)** / stream stall rate | `p95 < 50ms/token` |
 | **Availability** | Non-5xx / non-timeout completions | `99.9%` over 28 days |
 | **Format integrity** | Schema-valid tool/JSON rate | `>= 99.5%` after repair |
 
 ## Capacity planning: from DAU to concurrency and GPUs
 
-Capacity planning turns product forecasts into **peak RPS**, **concurrent in-flight requests**, **TPM**, and **hardware/DB headroom**.
+Capacity planning translates product forecasts—like **DAU (Daily Active Users)**—into peak **RPS (Requests Per Second)**, **concurrent in-flight requests**, **TPM**, and database/GPU headroom.
 
-Use **Little's Law** to connect request rate and latency to concurrency:
+Use **Little's Law**, a foundational queuing rule proving that average concurrency equals arrival rate times average wait duration:
 
 $$L = \lambda \times W$$
 
 - $\lambda$ = arrival rate (requests per second)
 - $W$ = average request duration (seconds)
-- $L$ = average concurrent in-flight requests (connections, workers, and active GPU KV slots)
+- $L$ = average concurrent in-flight requests (open sockets, worker slots, and active GPU **KV [Key-Value] cache** slots)
 
-Notice why AI capacity planning surprises web engineers: if average request duration rises from `50ms` (a DB lookup) to `4s` (an LLM stream), **concurrency $L$ jumps `80×` at the exact same RPS**. Always size for **peak hour (`3×–5×` daily average)** plus **N+1 / multi-AZ redundancy** so losing one node or zone does not breach your SLO.
+Notice why AI capacity surprises web engineers: if average request duration rises from `50ms` (a SQL lookup) to `4s` (an LLM stream), **concurrency $L$ jumps `80×` at the exact same RPS**.
+
+Always size for **peak traffic (`3×–5×` daily average)** plus **N+1 redundancy** (provisioning at least one extra machine beyond peak need `N` so losing a single node causes zero downtime) across multiple **AZs (Availability Zones—isolated physical data centers within one cloud region)**.
 
 ## Multi-tenancy: isolating data, compute, and spend
 
-In a B2B AI product, multiple customers share your gateway, caches, vector stores, and model quotas. Multi-tenancy fails in three places:
+In a B2B AI product, multiple organizations share your gateway, caches, and search indexes. Multi-tenancy fails in three places:
 
-1. **Data & retrieval leakage:** Tenant A's RAG chunks or agent memories surface in Tenant B's prompt. Never trust prompt instructions for isolation—enforce `tenant_id` in **database row-level security (RLS)**, **vector store pre-filters/namespaces**, and **cache keys** (`sha256(tenant_id + prompt)`).
-2. **Noisy-neighbor quota exhaustion:** Tenant A launches a 500-concurrency script and hits your global OpenAI/Anthropic TPM limit, causing `429` errors for Tenant B. Enforce **per-tenant rate limits and concurrency caps** at the AI gateway.
-3. **Cost attribution blindness:** Tag every trace and token-usage record with `tenant_id` so you spot unprofitable heavy-context tenants early.
+1. **Data and retrieval leakage:** Tenant A's **RAG (Retrieval-Augmented Generation)** snippets or agent memories leak into Tenant B's prompt. Never rely on prompt wording for isolation—enforce `tenant_id` in **RLS (Row-Level Security—database rules filtering rows per tenant)**, vector store namespaces/pre-filters, and cache keys hashed with **`sha256`** (`sha256(tenant_id + prompt)`).
+2. **Noisy-neighbor quota exhaustion:** Tenant A launches a 500-concurrency script and drains your shared OpenAI/Anthropic TPM quota, causing HTTP `429` (*Too Many Requests*) failures for Tenant B. Enforce **per-tenant rate limits and concurrency caps** at the AI gateway.
+3. **Cost attribution blindness:** Tag every trace and token bill with `tenant_id` so you spot unprofitable heavy-context tenants early.
 
 ## High availability, multi-region, and disaster recovery
 
 ```mermaid
 graph TD
-    U[/Global<br/>users/] --> DNS(GeoDNS /<br/>global LB)
-    DNS -->|primary| R1(Region A:<br/>app + DB primary)
-    DNS -->|failover| R2(Region B:<br/>app + replica)
-    R1 -->|cross-region| M1((LLM Provider<br/>or Endpoint A))
-    R1 -.->|fallback| M2((Region B /<br/>Provider B))
-    R1 -->|async backup| S3[(Multi-region<br/>object store)]
+    U[/"Global<br/>users"/] --> DNS("GeoDNS /<br/>global LB")
+    DNS -->|"primary"| R1("Region A:<br/>app + DB primary")
+    DNS -->|"failover"| R2("Region B:<br/>app + replica")
+    R1 -->|"cross-region"| M1(("LLM Provider<br/>or Endpoint A"))
+    R1 -.->|"fallback"| M2(("Region B /<br/>Provider B"))
+    R1 -->|"async backup"| S3[("Multi-region<br/>object store")]
 ```
 
-- **High availability (HA):** Eliminate single points of failure inside a region by running `>= 2` stateless app replicas across multiple availability zones (AZs), a multi-AZ database primary + standby, and `>= 2` GPU replicas for self-hosted models.
-- **Multi-region architecture:** Run active-active stateless gateways/apps across regions for lower RTT, or active-passive failover for regional outages. For LLM inference, **multi-region / multi-provider routing** (e.g., US-East primary failing over to US-West or a secondary model vendor) is often the cheapest, highest-impact HA win because provider regions suffer outages far more often than your own web servers.
-- **Disaster recovery (DR):** Define two targets up front:
-  - **RPO (Recovery Point Objective):** How much data you can afford to lose (e.g., `5 minutes` via continuous WAL archiving + cross-region S3 replication).
-  - **RTO (Recovery Time Objective):** How fast you must restore service (e.g., `15 minutes` via automated DB promotion and infrastructure-as-code). Test restores quarterly—untested backups are wishful thinking.
+- **High availability (HA):** Remove single points of failure inside a region using **GeoDNS** (DNS routing users to the nearest healthy region) + a global **LB (Load Balancer)**, `>= 2` stateless app pods across AZs, a multi-AZ database primary + standby, and `>= 2` GPU replicas for self-hosted models.
+- **Multi-region trade-offs (active-active vs. active-passive):** **Active-active** serves traffic from multiple regions simultaneously to lower **RTT (Round-Trip Time—network travel delay)**, while **active-passive** keeps a standby region ready for failover at lower database complexity. For LLM apps, **multi-region / multi-provider model routing** (failing over from US-East to US-West or a secondary model vendor) offers the highest **ROI (Return on Investment)** because model endpoints suffer outages far more often than stateless web servers.
+- **Disaster recovery (DR):** Define two clear recovery targets before an outage:
+  - **RPO (Recovery Point Objective):** Maximum acceptable data loss (e.g., `5 minutes` via continuous **WAL [Write-Ahead Log—the database's sequential change log]** archiving to cross-region **S3** object storage).
+  - **RTO (Recovery Time Objective):** Maximum time allowed to restore service (e.g., `15 minutes` via automated DB promotion and **IaC [Infrastructure-as-Code]** scripts). Practice real restore drills quarterly—untested backups often fail during emergencies.
 
 ## Common failure modes
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Average CPU is 20%, yet workers hit OOM/socket limits | Little's Law ignored: 5s LLM latency × RPS created huge concurrency $L$ | Size worker pools, timeouts, and KV cache using $L = \lambda \times W$ |
-| One big customer triggers `429`s for every other tenant | Global provider quota shared with no per-tenant limits | Enforce per-tenant RPM/TPM and concurrency limits in the AI gateway |
+| Average CPU is 20%, yet workers hit **OOM (Out of Memory)** / socket limits | Little's Law ignored: 5s LLM latency × RPS created massive concurrency $L$ | Size worker pools, timeouts, and KV cache using $L = \lambda \times W$ |
+| One big customer triggers `429`s for every other tenant | Global provider quota shared with no per-tenant limits | Enforce per-tenant RPM/TPM and concurrency caps in the AI gateway |
 | Tenant sees another customer's prompt cache or memory | `tenant_id` omitted from cache keys or vector namespaces | Prefix every cache key, vector namespace, and SQL query with `tenant_id` |
-| Single LLM region outage takes whole product offline | Hardcoded single provider/region endpoint | Add multi-region / multi-provider circuit-breaker fallback |
-| Backups exist, but outage takes 6 hours to recover | Never practiced failover (`RTO` unverified) | Run periodic restore & failover drills against staging |
+| Single LLM region outage takes the whole product offline | Hardcoded single provider/region endpoint | Add multi-region / multi-provider circuit-breaker fallback |
+| Backups exist, yet outage takes 6 hours to recover | Failover never practiced (`RTO` unverified) | Run periodic restore and failover drills against staging |
 
 ## A checklist
 
-- Are SLIs/SLOs defined for **TTFT, error rate, and schema validity** (not just HTTP 200s)?
+- Are SLIs and SLOs defined for **TTFT, TPOT, error rate, and schema validity** (not just HTTP 200s)?
 - Have you computed peak concurrent in-flight requests using $L = \lambda \times W$?
-- Are `tenant_id` boundaries enforced in DB queries, vector namespaces, and cache keys?
-- Do per-tenant rate limits prevent noisy neighbors from draining shared LLM quotas?
+- Are `tenant_id` boundaries enforced in DB queries (RLS), vector namespaces, and cache keys?
+- Do per-tenant rate limits stop noisy neighbors from exhausting shared LLM quotas?
 - Can your AI gateway fail over across regions or model providers automatically?
-- Are RPO/RTO targets written down and backups tested via real restore drills?
+- Are RPO and RTO targets written down and verified by real restore drills?
 
 ## Worked example
 
@@ -147,15 +155,16 @@ Because LLM requests last seconds rather than milliseconds, Little's Law ($L = \
 ## Glossary
 
 - **SLI / SLO / SLA** — measured indicator, internal reliability target (with error budget), and external customer contract.
-- **Error budget** — allowable unreliability (`100% − SLO`) used to balance feature velocity against stability work.
-- **Little's Law ($L = \lambda \times W$)** — fundamental queuing law linking arrival rate and latency to average concurrency.
-- **Multi-tenancy** — serving multiple isolated customers on shared infrastructure via strict data, quota, and cost boundaries.
+- **TTFT / TPOT** — Time to First Token and Time Per Output Token, measuring streaming responsiveness.
+- **Error budget** — allowable unreliability (`100% − SLO`) balancing release speed against stability work.
+- **Little's Law ($L = \lambda \times W$)** — queuing law linking arrival rate and duration to average concurrency.
+- **Multi-tenancy** — serving multiple isolated customer organizations on shared infrastructure via strict data, quota, and cost boundaries.
 - **RPO / RTO** — maximum tolerable data-loss window and maximum tolerable recovery time after a disaster.
-- **N+1 redundancy** — provisioning one extra replica beyond peak capacity so a single node failure causes zero degradation.
+- **N+1 redundancy** — provisioning one extra replica beyond peak capacity `N` so a single failure causes zero degradation.
 
 ## Wrapping up
 
-Reliability is arithmetic plus isolation: measure SLIs that reflect real user experience (TTFT, validity, error rate), size concurrency with Little's Law for peak hours plus `N+1` headroom, enforce tenancy in every store and cache key, and keep multi-provider/multi-region fallbacks ready. Revisit [Designing an AI System](../tutorials/system-design-method.md) and [LLM Observability](../tutorials/llm-observability.md) to connect these metrics back into your design docs and traces.
+Reliability is arithmetic plus isolation: measure SLIs that reflect real user experience (TTFT, TPOT, validity, error rate), size concurrency with Little's Law for peak hours plus `N+1` headroom, enforce tenancy in every store and cache key, and keep multi-provider or multi-region fallbacks ready. Revisit [Designing an AI System](../tutorials/system-design-method.md) and [LLM Observability](../tutorials/llm-observability.md) to connect these metrics back into your design docs and traces.
 
 ## Sources
 

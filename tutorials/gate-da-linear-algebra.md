@@ -1,67 +1,100 @@
 # GATE DA: Linear Algebra Notes
 
-Linear Algebra contributes about 10 marks directly and shows up again inside machine learning, PCA, and regression. This subject note covers the exam-facing core: matrices, systems of equations, vector spaces, and eigenpairs. Optimization moves to its own [Calculus & Optimization](../tutorials/gate-da-calculus-optimization.md) note.
+In machine learning and data science, a dataset is a table of numbers, each row is a point in space, and models transform those numbers using **Linear Algebra**. Linear Algebra contributes roughly **10 marks** directly in GATE DA and reappears inside linear regression and **PCA (Principal Component Analysis)**—a technique that compresses many correlated features into a few informative directions.
+
+This note builds from vectors and matrices up to solvability, vector spaces, and **eigenpairs** (special directions and scaling factors of a matrix). Calculus and gradient-based methods live in the [Calculus & Optimization](../tutorials/gate-da-calculus-optimization.md) note.
 
 ```callout
-**In one sentence:** a matrix is a linear map, an eigenvector is a direction the map does not turn, and rank tells you how much of that map is actually independent.
+**In one sentence:** a matrix is a linear map, an eigenvector is a direction the map does not turn, and rank tells you how many genuinely independent dimensions that map preserves.
 ```
 
-## Matrices you can trust
+## Fundamentals: vectors, matrices, and linear maps
 
-For a matrix `A` of shape `m × n`:
+A **scalar** is a single number (such as `3.5`). A **vector** is an ordered list of numbers—such as a feature vector `x` with `d` measurements for one house—that represents a point or arrow in `d`-dimensional space.
 
-| Idea | Test or meaning | GATE use |
+A **matrix** `A` of shape `m × n` is a rectangular grid with `m` rows and `n` columns. Multiplying a vector `x` by `A` (`Ax`) applies a **linear map**: it stretches, rotates, reflects, or flattens space while keeping straight lines straight and the origin fixed.
+
+## Matrices and solving `Ax = b`
+
+Before solving a linear system `Ax = b`, inspect these core matrix summaries:
+
+| Concept | Plain-English meaning | GATE use |
 | --- | --- | --- |
-| Rank | Number of independent rows/columns | Solvability of `Ax = b` |
-| Determinant | Scaling factor; zero means singular | Invertibility test for square matrices |
-| Inverse `A⁻¹` | Exists only when `det(A) ≠ 0` | Solving `x = A⁻¹b` |
-| Trace | Sum of diagonal entries | Equals sum of eigenvalues |
-| Transpose `Aᵀ` | Rows become columns | Needed for `xᵀx` and covariance forms |
-| Positive definite | `xᵀAx > 0` for all non-zero `x` | Convex quadratic, valid covariance |
+| **Transpose (`Aᵀ`)** | Flip rows into columns | Computing dot products `xᵀx` and symmetric forms |
+| **Rank** | Count of truly independent rows (or columns) | Checking whether `Ax = b` has solutions |
+| **Determinant (`det(A)`)** | Volume scaling factor of a square matrix (`0` means flattened) | Testing whether a square matrix is invertible |
+| **Inverse (`A⁻¹`)** | The "undo" matrix (`A⁻¹A = I`), exists only when `det(A) ≠ 0` | Writing `x = A⁻¹b` for square invertible systems |
+| **Trace (`tr(A)`)** | Sum of the main diagonal entries of a square matrix | Shortcut for the sum of eigenvalues |
+| **Positive definite** | Symmetric matrix where `xᵀAx > 0` for every non-zero `x` | Guarantees a bowl-shaped convex quadratic or valid covariance |
 
-A system `Ax = b` has:
+To decide how many solutions a system `Ax = b` has (where `A` has `n` columns/unknowns and `[A|b]` is the **augmented matrix** formed by appending `b` as an extra column), follow this decision tree:
 
-- a unique solution when `rank(A) = rank([A|b]) = n`;
-- infinitely many when the ranks match but are less than `n`;
-- no solution when `rank(A) < rank([A|b])`.
+```mermaid
+graph TD
+    S["System Ax = b<br/>(n unknowns)"] --> C("Compare rank(A) and<br/>rank([A|b])")
+    C -->|"rank(A) < rank([A|b])"| N[/"No solution<br/>(inconsistent)"/]
+    C -->|"rank(A) == rank([A|b])"| E("Compare rank(A)<br/>with unknowns n")
+    E -->|"rank(A) == n"| U[/"Unique<br/>solution"/]
+    E -->|"rank(A) < n"| I[/"Infinitely many<br/>solutions"/]
+```
 
-Do not skip the augmented rank check. `rank(A) = n` alone does not make an inconsistent system consistent.
+Never skip the augmented check `rank([A|b])`. Knowing `rank(A)` alone cannot tell you whether `b` actually lies inside the reachable outputs of `A`.
 
-## Vector spaces and basis
+## Vector spaces, basis, and rank-nullity
 
-A vector space is a set closed under addition and scalar multiplication. A **basis** is a linearly independent set that spans the space, and its size is the **dimension**.
+A **vector space** is a collection of vectors closed under addition and scaling—meaning if you add two vectors in the space or stretch one by a scalar, you stay inside the space.
 
-| Idea | Quick test |
-| --- | --- |
-| Linear independence | No non-trivial combination of vectors gives zero |
-| Span | Every vector in the space is a combination of the set |
-| Basis | Independent and spanning |
-| Dimension | Number of vectors in any basis |
-| Null space | Solutions of `Ax = 0` |
-| Column space | All possible outputs `Ax` |
+| Concept | Plain-English meaning | Quick test |
+| --- | --- | --- |
+| **Linear independence** | No vector in the set can be built from the others | Only all-zero weights give `c₁v₁ + ... + cₖvₖ = 0` |
+| **Span** | Every point reachable by combining the given vectors | All weighted sums `c₁v₁ + ... + cₖvₖ` |
+| **Basis** | Minimal building-block set for a space | Both linearly independent **and** spans the space |
+| **Dimension** | Number of vectors in any basis of the space | Count of free directions |
+| **Column space** | All possible outputs `Ax` as `x` varies | Spanned by the columns of `A` |
+| **Null space** | All inputs `x` that `A` crushes to zero (`Ax = 0`) | Solutions to the homogeneous system `Ax = 0` |
 
-The rank-nullity theorem connects them: `rank(A) + nullity(A) = n` for an `m × n` matrix.
+The **rank-nullity theorem** links the outputs and the crushed inputs of any `m × n` matrix:
 
-## Eigenvectors in one pass
+`rank(A) + nullity(A) = n`
 
-Solve `det(A − λI) = 0` for `λ`, then solve `(A − λI)v = 0` for each `v`. Useful identities for NAT questions:
+Here **nullity** is the dimension of the null space, and `n` is the number of columns. This single identity solves a huge share of GATE **NAT** (Numerical Answer Type) matrix questions in seconds.
 
-- sum of eigenvalues = trace of `A`;
-- product of eigenvalues = determinant of `A`;
-- eigenvectors of a symmetric matrix with distinct eigenvalues are orthogonal;
-- a matrix is singular exactly when `0` is an eigenvalue.
+## Eigenvalues, eigenvectors, and PCA
+
+Most vectors change direction when multiplied by a square matrix `A`. An **eigenvector** `v` (non-zero) is a special direction that only gets stretched or flipped by a scalar factor `λ` called its **eigenvalue**:
+
+`Av = λv`
+
+Together, `(λ, v)` form an **eigenpair**. To compute them in one pass, solve the characteristic equation `det(A − λI) = 0` for `λ`, then solve `(A − λI)v = 0` for each `v`.
+
+Keep these four NAT identities ready:
+
+- Sum of eigenvalues equals `tr(A)` (the trace).
+- Product of eigenvalues equals `det(A)` (the determinant).
+- For a symmetric matrix (`A = Aᵀ`), eigenvectors from distinct eigenvalues are **orthogonal** (perpendicular, `v₁ᵀv₂ = 0`).
+- A square matrix is **singular** (non-invertible) if and only if `0` is one of its eigenvalues.
+
+Why does this matter in data science? In **PCA**, you compute the eigenvalues and eigenvectors of the feature covariance matrix: the eigenvector with the largest eigenvalue points along the direction where the data varies the most, letting you drop noisy low-variance directions.
 
 ```callout
-**ML shape check:** if `X` is `n × d` and `w` is `d × 1`, predictions are `Xw` with shape `n × 1`. If those shapes do not line up, the model is wrong before the maths starts.
+**ML shape check:** if dataset matrix `X` is `n × d` (`n` rows, `d` features) and weight vector `w` is `d × 1`, predictions `Xw` have shape `n × 1`. Whenever matrix shapes fail to match, the formulation is wrong before any algebra starts.
 ```
+
+## Trade-offs: when to use each tool
+
+| Task | Better choice | Avoid / watch out |
+| --- | --- | --- |
+| Solving `Ax = b` numerically | **Gaussian elimination / row reduction** (`O(n³)`, works for any shape) | Avoid inverting `A⁻¹` first—inverting does extra work and fails on non-square matrices |
+| Testing invertibility | Check `det(A) ≠ 0` or `rank(A) = n` on **square** matrices | Determinants do not exist for rectangular (`m ≠ n`) matrices |
+| Compressing correlated features | **PCA** (project onto top eigenvectors of covariance) | Keep raw features when interpretability of individual original columns matters more than compression |
 
 ## Common pitfalls
 
-- Assuming a non-zero determinant is enough for any matrix — determinants only exist for square matrices.
-- Confusing `v` and `λ` in `Av = λv`.
-- Using `rank(A) = n` alone to declare `Ax = b` consistent.
-- Forgetting that `xᵀx` is a scalar, while `xxᵀ` is a matrix.
-- Treating the null space as the set of inputs that make `Ax = b` false; it is specifically the set that makes `Ax = 0`.
+- Assuming a determinant test works for any matrix—determinants are defined **only** for square matrices.
+- Swapping `v` and `λ` when reading `Av = λv`.
+- Checking `rank(A) = n` alone without checking `rank([A|b])` when testing consistency.
+- Confusing `xᵀx` (a single scalar number, squared length) with `xxᵀ` (a `d × d` rank-1 matrix).
+- Thinking the null space is where `Ax = b` fails; the null space is specifically the solutions to `Ax = 0`.
 
 ## Worked example
 
@@ -128,15 +161,15 @@ For a symmetric covariance matrix the eigenvectors are the principal directions,
 
 ## Glossary
 
-- **Rank** — dimension of the column space.
-- **Singular matrix** — square matrix with determinant zero and no inverse.
-- **Eigenpair** — eigenvalue `λ` with its non-zero eigenvector `v`.
-- **Positive definite** — all eigenvalues positive for a symmetric matrix.
-- **Nullity** — dimension of the null space.
+- **Rank** — dimension of the column space (number of independent columns or rows).
+- **Singular matrix** — a square matrix with determinant `0` and no inverse.
+- **Eigenpair** — an eigenvalue `λ` paired with its non-zero eigenvector `v`.
+- **Positive definite** — symmetric matrix whose eigenvalues are all strictly positive.
+- **Nullity** — dimension of the null space (`Ax = 0`).
 
 ## Wrapping up
 
-Practise rank and eigenvalue questions until the identities are automatic, then move to gradients in the [Calculus & Optimization](../tutorials/gate-da-calculus-optimization.md) note. In DA, linear algebra is rarely tested as abstract theory; it is tested as a tool for deciding whether a solution exists and which direction carries the most information.
+Practise rank-nullity and eigenvalue questions until the trace and determinant identities feel automatic, then move on to slopes and optimization in the [Calculus & Optimization](../tutorials/gate-da-calculus-optimization.md) note. In GATE DA, linear algebra is tested less as abstract proofs and more as a practical check on whether a system solves cleanly and which directions carry the most signal.
 
 ## Sources
 

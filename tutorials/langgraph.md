@@ -1,18 +1,18 @@
 # Building Stateful Workflows with LangGraph
 
-LangChain agents (covered in the previous tutorial) are great for simple tool-calling loops: the model decides what to call, calls it, and answers. But real applications often need more control than that — branching logic, loops that revisit earlier steps, multiple cooperating agents, or a conversation that needs to pause and resume later. This is exactly what **LangGraph** is built for.
+LangChain agents (covered in the previous tutorial) are great for simple **tool-calling loops** — a pattern where a **large language model (LLM)** picks a Python function to call, your app runs it, and the result goes back to the model until it can answer. But real applications often need more control than a single loop — branching logic, retries that revisit earlier steps, multiple cooperating helpers, or a conversation that pauses for hours and resumes later. This is exactly what **LangGraph** is built for.
 
-LangGraph lets you describe your application as a **graph**: a set of nodes (steps) connected by edges (the paths execution can take between them), with a shared **state** object that flows through the whole thing. If that sounds abstract right now, it will click by the end of this tutorial — we build one from scratch.
+LangGraph lets you model your application as a **state graph**: a flowchart of **nodes** (individual Python steps) connected by **edges** (the paths execution can take between them), with a shared **state** record that flows through every step. You don't need prior LangChain experience to follow along — we build one from scratch.
 
-> This tutorial assumes you've either completed the LangChain tutorial or are already comfortable with the idea of an LLM calling tools. We build on those concepts rather than repeating them.
+## Setup and core foundations
 
-## Prerequisites
+Before writing code, ground three building blocks in plain English:
 
-- Python 3.10 or newer
-- An API key for your model provider
-- Familiarity with basic LangChain concepts (models, tools) or the previous tutorial in this series
+- **LLM (Large Language Model)** — an AI model that reads text and generates structured text or decisions.
+- **State graph** — a map of steps (**nodes**) and transitions (**edges**) sharing one data object (**state**) so every step reads and updates the same record.
+- **Checkpointer** — an optional built-in saver that snapshots the graph's state after each step so long workflows can pause (for example, waiting for human approval) and resume later without restarting.
 
-Install what you need:
+You will need **Python 3.10 or newer** and an **API key** (a secret password connecting your script to a model provider). Install what you need:
 
 ```bash
 pip install langgraph langchain-openai
@@ -22,7 +22,7 @@ pip install langgraph langchain-openai
 
 A standard LangChain agent loop looks like: *ask model → maybe call tool → ask model again → answer*. This works well when the path is simple and mostly linear.
 
-But consider a more realistic workflow: a customer support bot that needs to (1) classify the type of request, (2) route simple questions to a direct-answer step, but (3) route complex questions to a research step first, and (4) only after research, generate a final answer — and if research comes back empty, loop back and try a different search. 
+But consider a more realistic workflow: a customer support bot that needs to classify the request first, answer simple questions directly, and route complex questions through a research step. If research comes back empty, it needs to loop back and try a different search before writing the final reply.
 
 That's not a simple loop anymore — it's a **flowchart** with branches and possible cycles. Trying to force this into a single linear agent loop gets messy fast. LangGraph instead lets you draw this flowchart directly in code:
 
@@ -34,18 +34,18 @@ This mental model — nodes doing work, edges deciding what happens next, state 
 
 ```mermaid
 graph TD
-    Q[/Question/] --> C(Classify)
-    C -->|simple| A(Answer)
-    C -->|complex| R(Research)
-    R -->|empty| S(New<br/>Search)
+    Q[/"Question"/] --> C("Classify")
+    C -->|simple| A("Answer")
+    C -->|complex| R("Research")
+    R -->|empty| S("New<br/>Search")
     S --> R
     R -->|found| A
-    A --> O[/Response/]
+    A --> O[/"Response"/]
 ```
 
 ## Step 1: Define your state
 
-State is the data structure that every node can read from and write to. In LangGraph, you typically define it as a `TypedDict`:
+State is the data structure that every node can read from and write to. In LangGraph, you typically define it as a **`TypedDict`** (a Python dictionary blueprint where every allowed key and its data type are declared up front):
 
 ```python
 from typing import TypedDict
@@ -162,14 +162,16 @@ Here, `route_after_research` can send execution *back* to `research_then_answer`
 
 ## When to use LangGraph vs. a plain LangChain agent
 
-| Situation | Better fit |
-|---|---|
-| Single agent, calls a few tools, answers | Plain LangChain agent |
-| Multiple distinct steps with clear logic between them | LangGraph |
-| Need branching based on intermediate results | LangGraph |
-| Need retry loops or "try again" logic | LangGraph |
-| Multiple cooperating agents (e.g. a "researcher" and a "writer") | LangGraph |
-| You want to visualize or reason about the flow as a diagram | LangGraph |
+Explicit state graphs trade extra upfront boilerplate (declaring a `TypedDict` state schema and wiring edges) for predictable control flow, bounded retries, and optional **checkpointer** persistence when workflows need to pause and resume.
+
+| Situation | Better fit | Trade-off |
+|---|---|---|
+| Single agent, calls a few tools, answers | Plain LangChain agent | Fastest to prototype; less control over step order |
+| Multiple distinct steps with clear logic between them | LangGraph | More setup code; clear, testable step boundaries |
+| Need branching based on intermediate results | LangGraph | Explicit routing functions instead of prompt guessing |
+| Need retry loops or "try again" logic | LangGraph | Requires an explicit retry counter to stay bounded |
+| Pause for human approval or crash recovery | LangGraph + checkpointer | Requires external storage (e.g. Postgres/SQLite) |
+| Multiple cooperating agents (e.g. a "researcher" and a "writer") | LangGraph | Clear handoffs; avoids unstructured chat loops |
 
 ## Common pitfalls
 
@@ -218,7 +220,7 @@ The transition is visible node by node: each step reads the shared state and ret
       "q": "Your graph enters `route_after_research` → `'research_then_answer'` whenever `answer` stays blank, and the run hangs forever. What is missing?",
       "options": ["Using `tuple` instead of `TypedDict`", "An explicit retry counter in state and an exit branch to `END` after max attempts", "More LLM calls inside `compile()`", "Removing `set_entry_point`"],
       "answer": 1,
-      "why": "Cyclic edges need a bounded exit condition (such as `retries &gt;= 3 → END`) so a failing step cannot loop indefinitely."
+      "why": "Cyclic edges need a bounded exit condition (such as `retries >= 3 → END`) so a failing step cannot loop indefinitely."
     },
     {
       "q": "What does `graph.add_conditional_edges('classify', route_after_classify)` expect `route_after_classify(state)` to return?",
@@ -232,13 +234,15 @@ The transition is visible node by node: each step reads the shared state and ret
 
 ## Glossary (for quick reference)
 
+- **State graph** — a workflow modeled as nodes (steps) and edges (paths) sharing one state record.
 - **State** — the shared data structure (usually a `TypedDict`) that flows through every node in the graph.
 - **Node** — a function representing one step of work; reads state, returns the parts it changed.
 - **Edge** — a connection saying what runs after a given node.
 - **Conditional edge** — an edge whose destination is decided at runtime by a routing function, based on the current state.
+- **Checkpointer** — a persistence component that snapshots graph state after each step so workflows can pause and resume.
 - **Entry point** — the node where graph execution begins.
 - **`END`** — a built-in marker meaning "execution stops here."
 
 ## Wrapping up
 
-You've now built a graph with branching logic and understand how to add cycles for retry-style behavior — the two things a plain agent loop struggles to express cleanly. A good next step is to extend the `SupportState` with a `history: list[str]` field, and have each node append a short note to it, so you can print the full path the graph took after it finishes running.
+You've now built a graph with branching logic and understand how to add cycles for retry-style behavior — the two things a plain agent loop struggles to express cleanly. A good next step is to extend `SupportState` with a `history: list[str]` field so you can print the full path the graph took, and then explore [Agent Memory](../tutorials/agent-memory.md) to see how checkpointers and long-term stores keep state alive across turns and sessions.
