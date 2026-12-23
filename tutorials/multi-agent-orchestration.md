@@ -203,7 +203,7 @@ The verification bullet is the one a demo usually omits: bounded outputs make it
 
 ## Wrapping up
 
-Multi-agent orchestration is a context architecture, not a capability upgrade. Split when the work is parallel, read-heavy, and separable; keep it linear when decisions compound. Cap the fan-out, demand bounded outputs, give one agent the final say, and measure against a single-agent baseline before you pay 15× for the privilege.
+Multi-agent orchestration is a context architecture, not a capability upgrade. Split when the work is parallel, read-heavy, and separable; keep it linear when decisions compound. Cap the fan-out, demand bounded outputs, give one agent the final say, and measure against a single-agent baseline before you pay 15× for the privilege. When agents outgrow a single `asyncio` process—needing durable checkpoints, worker queues, idempotent tools, and dead-letter recovery—continue to [Distributed Agent Execution & Durable Workflows](../tutorials/distributed-agent-execution.md).
 
 ## Sources
 

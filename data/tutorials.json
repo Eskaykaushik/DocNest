@@ -313,6 +313,18 @@
     "file": "tutorials/multi-agent-orchestration.md"
   },
   {
+    "id": "distributed-agent-execution",
+    "title": "Distributed Agent Execution & Durable Workflows",
+    "description": "Move long-running agents off single-process loops onto worker queues, step checkpoints, idempotent tool calls, circuit breakers, and dead-letter recovery.",
+    "category": "Agents",
+    "subtopic": "Orchestration",
+    "difficulty": "Advanced",
+    "tags": ["Agents", "Orchestration", "Queues", "Idempotency", "Architecture"],
+    "featured": false,
+    "updated": "2026-12-23",
+    "file": "tutorials/distributed-agent-execution.md"
+  },
+  {
     "id": "agent-security",
     "title": "Agent Security",
     "description": "Prompt injection, the lethal trifecta, and the design patterns that bound what an agent can do once it has read untrusted content.",
@@ -409,6 +421,18 @@
     "file": "tutorials/serving-llm-apps.md"
   },
   {
+    "id": "gpu-serving-and-scaling",
+    "title": "GPU Serving, Scheduling & AI Workload Scaling",
+    "description": "Continuous batching, chunked prefill, prefill–decode disaggregation, KV-aware routing, tensor/pipeline parallelism, and KV-driven autoscaling.",
+    "category": "Evaluation & Production",
+    "subtopic": "Deployment",
+    "difficulty": "Advanced",
+    "tags": ["Inference", "vLLM", "GPU", "Scaling", "Production"],
+    "featured": false,
+    "updated": "2026-12-23",
+    "file": "tutorials/gpu-serving-and-scaling.md"
+  },
+  {
     "id": "llm-observability",
     "title": "LLM Observability",
     "description": "Traces, spans, GenAI semantic conventions, sampling, and redaction — how to debug a bad answer instead of guessing at the prompt.",
@@ -443,6 +467,54 @@
     "featured": false,
     "updated": "2026-12-12",
     "file": "tutorials/ontology-driven-architecture.md"
+  },
+  {
+    "id": "ai-gateways-load-balancing",
+    "title": "API Gateways, Load Balancing & Streaming Protocols",
+    "description": "Reverse proxies vs. AI gateways, L4/L7 and prefix-aware load balancing, horizontal scaling, and choosing between REST, gRPC, SSE, and WebSockets.",
+    "category": "AI System Design",
+    "subtopic": "Systems Foundations",
+    "difficulty": "Intermediate",
+    "tags": ["System Design", "Gateways", "Load Balancing", "Streaming", "Networking"],
+    "featured": false,
+    "updated": "2026-12-23",
+    "file": "tutorials/ai-gateways-load-balancing.md"
+  },
+  {
+    "id": "storage-consistency-ai-apps",
+    "title": "Storage, Replication & Consistency in AI Systems",
+    "description": "SQL vs. NoSQL vs. Object Storage, connection pooling for async workers, read replicas, sharding, CAP trade-offs, and fixing RAG ingestion lag.",
+    "category": "AI System Design",
+    "subtopic": "Systems Foundations",
+    "difficulty": "Intermediate",
+    "tags": ["System Design", "Databases", "Storage", "Consistency", "Sharding"],
+    "featured": false,
+    "updated": "2026-12-23",
+    "file": "tutorials/storage-consistency-ai-apps.md"
+  },
+  {
+    "id": "resilience-queues-backpressure",
+    "title": "Resilience, Rate Limiting, Queues & Backpressure",
+    "description": "Sync vs. async decoupling, work queues, Pub/Sub and event logs, backpressure, RPM/TPM rate limiting, jittered retries, circuit breakers, and DLQs.",
+    "category": "AI System Design",
+    "subtopic": "Systems Foundations",
+    "difficulty": "Intermediate",
+    "tags": ["System Design", "Resilience", "Queues", "Rate Limiting", "Backpressure"],
+    "featured": false,
+    "updated": "2026-12-23",
+    "file": "tutorials/resilience-queues-backpressure.md"
+  },
+  {
+    "id": "slos-capacity-multi-tenant",
+    "title": "SLOs, Capacity Planning & Multi-Tenant Reliability",
+    "description": "SLIs, SLOs, and error budgets for AI, Little's Law concurrency sizing, multi-tenant isolation, multi-region provider failover, and RPO/RTO recovery.",
+    "category": "AI System Design",
+    "subtopic": "Systems Foundations",
+    "difficulty": "Advanced",
+    "tags": ["System Design", "SLO", "Capacity Planning", "Multi-Tenancy", "Reliability"],
+    "featured": false,
+    "updated": "2026-12-23",
+    "file": "tutorials/slos-capacity-multi-tenant.md"
   },
   {
     "id": "design-support-agent",
@@ -481,6 +553,18 @@
     "file": "tutorials/design-coding-agent.md"
   },
   {
+    "id": "design-enterprise-rag",
+    "title": "Case Study: Multi-Tenant Enterprise RAG",
+    "description": "End-to-end architecture for 1,200 tenants and 15M chunks: AI gateway, SQ8 HNSW shards, transactional outbox, isolated queues, and Little's Law sizing.",
+    "category": "AI System Design",
+    "subtopic": "Case Studies",
+    "difficulty": "Advanced",
+    "tags": ["System Design", "RAG", "Multi-Tenancy", "Vector DB", "Architecture"],
+    "featured": false,
+    "updated": "2026-12-23",
+    "file": "tutorials/design-enterprise-rag.md"
+  },
+  {
     "id": "hybrid-search-reranking",
     "title": "Hybrid Search and Reranking",
     "description": "BM25 plus dense retrieval, reciprocal rank fusion, and a cross-encoder reranker — how to get the right chunk into the model's context.",
@@ -491,6 +575,18 @@
     "featured": false,
     "updated": "2026-11-23",
     "file": "tutorials/hybrid-search-reranking.md"
+  },
+  {
+    "id": "vector-databases-internals",
+    "title": "Vector Database Architecture & Retrieval Storage",
+    "description": "HNSW, IVF-PQ, and DiskANN indexes, scalar/binary quantization with rescoring, metadata pre-filtering vs. post-filtering, sharding, and pgvector trade-offs.",
+    "category": "LLM Engineering",
+    "subtopic": "Retrieval",
+    "difficulty": "Intermediate",
+    "tags": ["Vector DB", "RAG", "HNSW", "Indexing", "Storage"],
+    "featured": false,
+    "updated": "2026-12-23",
+    "file": "tutorials/vector-databases-internals.md"
   },
   {
     "id": "evaluating-rag",

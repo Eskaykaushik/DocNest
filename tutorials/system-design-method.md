@@ -294,7 +294,7 @@ Four questions picked the archetype, and the archetype picked the architecture â
 
 Design the workload, set four budgets, pick the simplest shape, and write the failure path before the prompt. The model will change every few months; the shape of the problem will not. Get the shape right and swapping models is an afternoon. Get it wrong and every model upgrade is a redesign.
 
-Next: apply this to an [interactive support assistant](../tutorials/design-support-agent.md), then to a [batch enrichment pipeline](../tutorials/design-batch-pipeline.md).
+Next: apply this to an [interactive support assistant](../tutorials/design-support-agent.md), a [batch enrichment pipeline](../tutorials/design-batch-pipeline.md), or a [multi-tenant enterprise RAG platform](../tutorials/design-enterprise-rag.md). For the underlying infrastructure layers, continue to [API Gateways, Load Balancing & Streaming Protocols](../tutorials/ai-gateways-load-balancing.md), [Storage, Replication & Consistency](../tutorials/storage-consistency-ai-apps.md), [Resilience, Rate Limiting, Queues & Backpressure](../tutorials/resilience-queues-backpressure.md), and [SLOs, Capacity Planning & Multi-Tenant Reliability](../tutorials/slos-capacity-multi-tenant.md).
 
 ## Sources
 
