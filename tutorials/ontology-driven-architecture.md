@@ -184,6 +184,36 @@ WHERE {
 }
 ```
 
+### Exploring the IT-Ops ontology as a live graph
+
+Click any node or edge below to inspect the instance facts alongside their closed-world `SHACL` rules (`minCount`, `severity`, `owner`):
+
+```kg
+{
+  "title": "IT-Ops Ontology & Instance Graph",
+  "height": 420,
+  "types": {
+    "Engineer": { "color": 3, "badge": "ENG" },
+    "Incident": { "color": 1, "badge": "INC" },
+    "Service": { "color": 4, "badge": "SVC" },
+    "Runbook": { "color": 5, "badge": "RUN" }
+  },
+  "nodes": [
+    { "id": "alice", "label": "Alice Chen", "type": "Engineer", "props": { "oncall": true, "role": "Staff SRE" } },
+    { "id": "inc404", "label": "Inc-404 Pool Exhaustion", "type": "Incident", "props": { "hasSeverity": "P1", "shacl": "minCount 1 owner" } },
+    { "id": "auth", "label": "Auth API", "type": "Service", "props": { "tier": "critical", "slo": "99.99%" } },
+    { "id": "session", "label": "Session Store", "type": "Service", "props": { "engine": "Redis" } },
+    { "id": "rb_pg", "label": "PgBouncer Runbook", "type": "Runbook", "props": { "action": "Drain & Pool Reset" } }
+  ],
+  "edges": [
+    { "from": "alice", "to": "inc404", "label": "INVESTIGATES", "props": { "shacl": "inversePath minCount 1" } },
+    { "from": "inc404", "to": "auth", "label": "IMPACTS", "props": { "domain": "Incident", "range": "Service" } },
+    { "from": "auth", "to": "session", "label": "DEPENDS_ON", "props": { "timeout_ms": 50 } },
+    { "from": "rb_pg", "to": "inc404", "label": "MITIGATES", "dashed": true, "props": { "requires_approval": true } }
+  ]
+}
+```
+
 ### Lightweight ODA in Python without a triplestore
 
 You do not need an enterprise RDF database on day one to adopt Ontology-Driven Architecture. Small and mid-sized AI teams get ~80% of the benefit by encoding the **same semantic contract** in Python using **Pydantic / JSON Schema + typed Graph edges + Action guards**:
@@ -347,7 +377,7 @@ Ontology-Driven Architecture is high leverage, but heavy Semantic Web tooling ad
 
 ## Wrapping up
 
-Models upgrade every few months, while domain meaning endures. Start with **competency questions** (Noy & McGuinness), separate **vocabulary** (`SKOS`), **domain inference** (`OWL 2` / classes & relations), and **closed-world enforcement** (`SHACL` / schema gates), and expose **typed Actions** over governed objects. When AI systems operate on an explicit ontology instead of guessing table joins and prompt prose, accuracy, safety, and auditability compound across every workflow you add.
+Models upgrade every few months, while domain meaning endures. Start with **competency questions** (Noy & McGuinness), separate **vocabulary** (`SKOS`), **domain inference** (`OWL 2` / classes & relations), and **closed-world enforcement** (`SHACL` / schema gates), and expose **typed Actions** over governed objects. When AI systems operate on an explicit ontology instead of guessing table joins and prompt prose, accuracy, safety, and auditability compound across every workflow you add. Next, see how to populate, resolve entities in, and query graphs at runtime in [Knowledge Graphs & GraphRAG](../tutorials/knowledge-graphs-and-graphrag.md).
 
 ## Sources
 

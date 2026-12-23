@@ -53,6 +53,35 @@ where `g(n)` is the cost already paid to reach `n`. A* is complete and optimal w
 
 A larger admissible heuristic is usually better because it explores fewer nodes. For route finding, straight-line distance is admissible; for the 8-puzzle, Manhattan distance and misplaced-tile count are standard choices.
 
+Click any city node below to inspect its heuristic $h(n)$ and step costs $g(n)$ along the search graph:
+
+```kg
+{
+  "title": "Route-Finding State Space & A* Heuristics",
+  "height": 400,
+  "types": {
+    "Start": { "color": 4, "badge": "S" },
+    "Frontier": { "color": 2, "badge": "N" },
+    "Goal": { "color": 3, "badge": "G" }
+  },
+  "nodes": [
+    { "id": "S", "label": "Start (S)", "type": "Start", "props": { "g": 0, "h": 8, "f": 8 } },
+    { "id": "A", "label": "City A", "type": "Frontier", "props": { "g": 4, "h": 7, "f": 11 } },
+    { "id": "B", "label": "City B", "type": "Frontier", "props": { "g": 2, "h": 6, "f": 8 } },
+    { "id": "C", "label": "City C", "type": "Frontier", "props": { "g": 5, "h": 3, "f": 8 } },
+    { "id": "G", "label": "Goal (G)", "type": "Goal", "props": { "h": 0, "optimal_cost": 7 } }
+  ],
+  "edges": [
+    { "from": "S", "to": "A", "label": "cost = 4", "props": { "step_cost": 4 } },
+    { "from": "S", "to": "B", "label": "cost = 2", "props": { "step_cost": 2 } },
+    { "from": "A", "to": "G", "label": "cost = 7", "dashed": true, "props": { "total_f": 11 } },
+    { "from": "B", "to": "C", "label": "cost = 3", "props": { "step_cost": 3 } },
+    { "from": "B", "to": "G", "label": "cost = 5", "props": { "total_f": 7, "optimal": true } },
+    { "from": "C", "to": "G", "label": "cost = 3", "dashed": true, "props": { "total_f": 8 } }
+  ]
+}
+```
+
 ## Adversarial search
 
 Minimax models two players who alternate turns. One maximises the score, the other minimises it. Alpha-beta pruning cuts branches that cannot affect the final decision, reducing the effective branching factor without changing the answer — provided the move ordering and cut conditions are implemented correctly.

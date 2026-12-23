@@ -38,6 +38,40 @@ graph LR
 
 Servers can run locally or remotely. The distinction is the transport, not the protocol.
 
+Explore how a single host connects across local `stdio` and remote `http` MCP servers—click any edge to inspect its transport, permission scope, and context token cost:
+
+```kg
+{
+  "title": "MCP Host, Servers & Tool Context Graph",
+  "height": 420,
+  "types": {
+    "Host": { "color": 4, "badge": "HST" },
+    "Server": { "color": 5, "badge": "MCP" },
+    "Resource": { "color": 3, "badge": "RES" },
+    "Guard": { "color": 1, "badge": "ACL" }
+  },
+  "nodes": [
+    { "id": "agent", "label": "Coding Agent Host", "type": "Host", "props": { "window": "128K", "warn_tokens": 10000 } },
+    { "id": "fs", "label": "Filesystem Server", "type": "Server", "props": { "transport": "stdio", "scope": "repo-only" } },
+    { "id": "gh", "label": "GitHub Server", "type": "Server", "props": { "transport": "http", "tools": 14 } },
+    { "id": "pg", "label": "Postgres Server", "type": "Server", "props": { "transport": "stdio", "role": "read-only" } },
+    { "id": "sentry", "label": "Sentry Server", "type": "Server", "props": { "transport": "http", "risk": "external text" } },
+    { "id": "db", "label": "Prod DB Schema", "type": "Resource", "props": { "type": "read-only resource" } },
+    { "id": "pr", "label": "Pull Requests & Issues", "type": "Resource", "props": { "approval": "required on write" } },
+    { "id": "gate", "label": "Workspace Approval", "type": "Guard", "props": { "config": ".mcp.json" } }
+  ],
+  "edges": [
+    { "from": "agent", "to": "fs", "label": "STDIO_CLIENT", "props": { "tokens": "~600" } },
+    { "from": "agent", "to": "gh", "label": "HTTP_CLIENT", "props": { "tokens": "~2,400" } },
+    { "from": "agent", "to": "pg", "label": "STDIO_CLIENT", "props": { "scope": "SELECT only" } },
+    { "from": "agent", "to": "sentry", "label": "HTTP_CLIENT", "dashed": true, "props": { "note": "untrusted error text" } },
+    { "from": "pg", "to": "db", "label": "EXPOSES", "props": { "primitive": "Resource + Tool" } },
+    { "from": "gh", "to": "pr", "label": "READS_WRITES", "props": { "primitive": "Tools" } },
+    { "from": "gate", "to": "agent", "label": "APPROVES", "dashed": true, "props": { "trigger": "first repo load" } }
+  ]
+}
+```
+
 ## What a server exposes
 
 MCP defines three core server primitives:

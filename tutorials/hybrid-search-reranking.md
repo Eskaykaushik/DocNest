@@ -213,7 +213,7 @@ A developer searches the docs for "ERR_429 retry limit exhausted"; the only corr
 
 ## Wrapping up
 
-Start by asking what your queries actually look like. Exact strings need lexical search; paraphrases need dense search; most real systems need both. Fuse by rank, rerank a short list, and log the candidates at every stage. The model at the end can only reason over what retrieval put in front of it.
+Start by asking what your queries actually look like. Exact strings need lexical search; paraphrases need dense search; most real systems need both. Fuse by rank, rerank a short list, and log the candidates at every stage. The model at the end can only reason over what retrieval put in front of it. When queries also require multi-hop entity connections or corpus-wide summaries, pair hybrid search with [Knowledge Graphs & GraphRAG](../tutorials/knowledge-graphs-and-graphrag.md).
 
 ## Sources
 

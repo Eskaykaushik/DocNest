@@ -75,6 +75,32 @@ ACID: **Atomicity**, **Consistency**, **Isolation**, **Durability**. Isolation l
 **Exam cue:** if the question mentions "historical", "analytical", or "multidimensional", it is pointing at warehousing, not OLTP design.
 ```
 
+Click the central **Fact_Sales** table or any dimension table below to inspect the foreign keys and OLAP star-schema grain:
+
+```kg
+{
+  "title": "OLAP Star Schema: Sales Data Warehouse",
+  "height": 400,
+  "types": {
+    "Fact": { "color": 1, "badge": "FCT" },
+    "Dimension": { "color": 4, "badge": "DIM" }
+  },
+  "nodes": [
+    { "id": "fact", "label": "Fact_Sales", "type": "Fact", "props": { "grain": "1 order line", "measures": "qty, revenue_usd" } },
+    { "id": "cust", "label": "Dim_Customer", "type": "Dimension", "props": { "pk": "customer_id", "attrs": "segment, city" } },
+    { "id": "prod", "label": "Dim_Product", "type": "Dimension", "props": { "pk": "product_id", "attrs": "category, brand" } },
+    { "id": "time", "label": "Dim_Time", "type": "Dimension", "props": { "pk": "date_id", "attrs": "quarter, year" } },
+    { "id": "store", "label": "Dim_Store", "type": "Dimension", "props": { "pk": "store_id", "attrs": "region, country" } }
+  ],
+  "edges": [
+    { "from": "fact", "to": "cust", "label": "FK customer_id", "props": { "cardinality": "N:1" } },
+    { "from": "fact", "to": "prod", "label": "FK product_id", "props": { "cardinality": "N:1" } },
+    { "from": "fact", "to": "time", "label": "FK date_id", "props": { "cardinality": "N:1" } },
+    { "from": "fact", "to": "store", "label": "FK store_id", "props": { "cardinality": "N:1" } }
+  ]
+}
+```
+
 ## Common pitfalls
 
 - Forgetting that SQL `NULL` is not equal to `NULL`; use `IS NULL`.

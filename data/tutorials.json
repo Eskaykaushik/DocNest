@@ -589,6 +589,18 @@
     "file": "tutorials/vector-databases-internals.md"
   },
   {
+    "id": "knowledge-graphs-and-graphrag",
+    "title": "Knowledge Graphs & GraphRAG: From Triples to Multi-Hop Retrieval",
+    "description": "RDF vs. Labeled Property Graphs (SPARQL & Cypher), LLM extraction with entity resolution and temporal edges, and Local vs. Global GraphRAG.",
+    "category": "LLM Engineering",
+    "subtopic": "Retrieval",
+    "difficulty": "Intermediate",
+    "tags": ["Knowledge Graphs", "GraphRAG", "RAG", "Cypher", "SPARQL", "Retrieval"],
+    "featured": false,
+    "updated": "2026-12-23",
+    "file": "tutorials/knowledge-graphs-and-graphrag.md"
+  },
+  {
     "id": "evaluating-rag",
     "title": "Evaluating RAG Systems",
     "description": "Measure retrieval and generation separately: context precision and recall, faithfulness, answer relevancy, and the unanswerable case.",

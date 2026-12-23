@@ -54,7 +54,36 @@ graph LR
     B --> O[/Context/]
 ```
 
-Every word does this simultaneously — that's why it's called **self-attention** (words attending to words in their own sentence). Because every word can attend to every other word in a single step, the "fading memory" problem of RNNs simply disappears, and the whole thing runs in parallel on a GPU.
+Every word does this simultaneously — that's why it's called **self-attention** (words attending to words in their own sentence). Click **`it`** or any word below to see how one attention head links distant tokens across the sentence:
+
+```kg
+{
+  "title": "Self-Attention Token Graph (Pronoun Head)",
+  "height": 410,
+  "types": {
+    "Pronoun": { "color": 1, "badge": "PRO" },
+    "Noun": { "color": 4, "badge": "NN" },
+    "Verb": { "color": 3, "badge": "VB" },
+    "Adj": { "color": 5, "badge": "ADJ" }
+  },
+  "nodes": [
+    { "id": "animal", "label": "animal (pos 1)", "type": "Noun", "props": { "role": "referent" } },
+    { "id": "cross", "label": "cross (pos 3)", "type": "Verb", "props": { "tense": "infinitive" } },
+    { "id": "street", "label": "street (pos 5)", "type": "Noun", "props": { "role": "object" } },
+    { "id": "it", "label": "it (pos 7)", "type": "Pronoun", "props": { "query": "who was tired?" } },
+    { "id": "tired", "label": "tired (pos 10)", "type": "Adj", "props": { "cue": "living subject" } }
+  ],
+  "edges": [
+    { "from": "it", "to": "animal", "label": "ATTN 0.89", "props": { "score": 0.89, "head": "coreference" } },
+    { "from": "it", "to": "street", "label": "ATTN 0.11", "dashed": true, "props": { "score": 0.11, "reason": "roads aren't tired" } },
+    { "from": "tired", "to": "it", "label": "ATTN 0.62", "props": { "score": 0.62 } },
+    { "from": "tired", "to": "animal", "label": "ATTN 0.31", "props": { "score": 0.31 } },
+    { "from": "cross", "to": "street", "label": "ATTN 0.74", "props": { "score": 0.74, "head": "verb-object" } }
+  ]
+}
+```
+
+Because every word can attend to every other word in a single step, the "fading memory" problem of RNNs simply disappears, and the whole thing runs in parallel on a GPU.
 
 ## Multi-head attention: several questions at once
 

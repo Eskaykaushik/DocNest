@@ -70,6 +70,38 @@ Mem0 is a useful reference for what the background path looks like. Its architec
 
 The part worth copying is **consolidation**. Appending every extracted fact produces a store that contradicts itself within a week. A memory write should be able to say: this replaces that, this is newer, this one is now false.
 
+Click **User u_4821** or any memory node below (or switch to **`2-hop`**) to inspect how semantic preferences, episodes, and superseded facts coexist in a memory graph:
+
+```kg
+{
+  "title": "Long-Term Agent Memory & Consolidation Graph",
+  "height": 420,
+  "types": {
+    "User": { "color": 4, "badge": "USR" },
+    "Semantic": { "color": 3, "badge": "SEM" },
+    "Episodic": { "color": 2, "badge": "EPI" },
+    "Procedural": { "color": 5, "badge": "PRO" },
+    "Superseded": { "color": 8, "badge": "OLD" }
+  },
+  "nodes": [
+    { "id": "user", "label": "User u_4821", "type": "User", "props": { "namespace": "org_acme/u_4821" } },
+    { "id": "py", "label": "Prefers Python 3.12", "type": "Semantic", "props": { "confidence": 0.96, "updated": "2026-11-10" } },
+    { "id": "tz_ist", "label": "Timezone: Asia/Kolkata", "type": "Semantic", "props": { "active": true } },
+    { "id": "tz_utc", "label": "Timezone: UTC (old)", "type": "Superseded", "props": { "valid_to": "2026-10-01" } },
+    { "id": "ep1", "label": "Fixed Redis OOM (Nov)", "type": "Episodic", "props": { "outcome": "resolved", "thread": "th_912" } },
+    { "id": "proc", "label": "Always run pytest first", "type": "Procedural", "props": { "verified_by_user": true } }
+  ],
+  "edges": [
+    { "from": "user", "to": "py", "label": "PREFERS", "props": { "source": "chat_extract" } },
+    { "from": "user", "to": "tz_ist", "label": "LOCATED_IN", "props": { "valid_from": "2026-10-01" } },
+    { "from": "user", "to": "tz_utc", "label": "LOCATED_IN", "dashed": true, "props": { "status": "superseded" } },
+    { "from": "tz_ist", "to": "tz_utc", "label": "REPLACES", "dashed": true, "props": { "action": "consolidation" } },
+    { "from": "user", "to": "ep1", "label": "EXPERIENCED", "props": { "latency_saved": "91%" } },
+    { "from": "ep1", "to": "proc", "label": "DISTILLED_INTO", "props": { "rule": "test-before-patch" } }
+  ]
+}
+```
+
 ## The read path is a context budget decision
 
 Retrieval is not "embed the query and take the top five." It is a budget allocation:
