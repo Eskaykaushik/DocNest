@@ -12,14 +12,14 @@ Fine-tuning is the most over-prescribed fix in AI engineering. Most teams think 
 
 ```mermaid
 graph TD
-    S[/What is failing?/] --> K{Missing or changing<br/>facts?}
-    K -->|yes| R(Use RAG / Tools<br/>facts update in seconds)
-    K -->|no| F{Style, format, or<br/>domain tone wrong?}
-    F -->|yes| P(Try Prompt +<br/>Few-Shot + Schema first)
-    P --> E{Still misses after<br/>solid golden evals?}
-    E -->|no| W[/Stop — ship prompt/]
-    E -->|yes| T{Latency / cost at<br/>high scale matters?}
-    T -->|yes| L(SFT / LoRA /<br/>Distill small model)
+    S[/"What is failing?"/] --> K{"Missing or changing<br/>facts?"}
+    K -->|yes| R("Use RAG or Tools<br/>facts update in seconds")
+    K -->|no| F{"Style, format, or<br/>domain tone wrong?"}
+    F -->|yes| P("Try Prompt +<br/>Few-Shot + Schema first")
+    P --> E{"Still misses after<br/>solid golden evals?"}
+    E -->|no| W[/"Stop — ship prompt"/]
+    E -->|yes| T{"Latency or cost at<br/>high scale matters?"}
+    T -->|yes| L("SFT, LoRA, or<br/>Distill small model")
     T -->|moderate| L
 ```
 
@@ -149,9 +149,9 @@ graph LR
     T --> G[Candidate answers<br/>+ reasoning traces]
     G --> V{Deterministic<br/>validator / test?}
     V -->|fail| D[Reject sample]
-    V -->|pass| DS[(Distillation<br/>Dataset)]
-    DS --> ST(Small Student<br/>SFT / LoRA)
-    ST --> Q(4-bit Quantize<br/>& Serve fast)
+    V -->|pass| DS[("Distillation<br/>Dataset")]
+    DS --> ST("Small Student<br/>SFT or LoRA")
+    ST --> Q("4-bit Quantize<br/>& Serve fast")
 ```
 
 Notice why **rejection sampling** is the secret ingredient: without filtering teacher errors via unit tests, schema validators, or cross-checking, your student dutifully learns the teacher's mistakes! This exact teacher-trace filtering technique is how small `7B–14B` reasoning models match frontier models from just a year earlier.

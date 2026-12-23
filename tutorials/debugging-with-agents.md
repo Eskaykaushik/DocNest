@@ -16,7 +16,7 @@ The loop is older than LLMs. The agent changes the speed, not the order.
 graph TD
     R[/Reproduce<br/>the bug/] --> M(Minimise<br/>the case)
     M --> H(Form a<br/>hypothesis)
-    H --> I(Instrument /<br/>inspect)
+    H --> I("Instrument &<br/>inspect")
     I --> F(Apply the<br/>smallest fix)
     F --> T(Run the<br/>tests)
     T -->|still fails| H

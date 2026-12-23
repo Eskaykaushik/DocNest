@@ -11,15 +11,15 @@ Architectural security ([Agent Security](../tutorials/agent-security.md)) limits
 A complete guardrail pipeline surrounds the model cleanly on both sides:
 
 ```mermaid
-graph LR
-    U[/User Request/] --> P(Fast Input Rails<br/>PII Scrub + Limits)
-    P --> IC(Async Input Rails<br/>Injection / Topic Classifier)
-    IC -->|blocked| FB[/Safe Refusal/]
-    P -->|sanitized text| M((Main LLM))
-    IC -->|pass| M
-    M --> OG(Output Rails<br/>Secrets + Canary + Policy)
-    OG -->|violation| R[Strip / Regenerate<br/>or Fallback]
-    OG -->|clean| C[/Stream to User/]
+graph TD
+    U[/"User Request"/] --> P("Fast Input Rails<br/>PII Scrub & Caps")
+    P --> IC("Async Classifiers<br/>Injection & Topic")
+    P -.->|"sanitized prompt"| M(("Main LLM"))
+    IC -->|"blocked"| FB[/"Safe Refusal"/]
+    IC -->|"pass"| M
+    M --> OG("Output Rails<br/>Secrets, Canary & Policy")
+    OG -->|"violation"| R["Strip, Regenerate,<br/>or Fallback"]
+    OG -->|"clean"| C[/"Stream to User"/]
 ```
 
 ### Input rails (before paying LLM prefill)

@@ -29,11 +29,11 @@ $$A_i = \frac{r_i - \text{mean}(\{r_1, \dots, r_G\})}{\text{std}(\{r_1, \dots, r
 
 ```mermaid
 graph LR
-    Q[/Verifiable Prompt q/] --> G(Sample Group of G<br/>Thinking Rollouts)
-    G --> R(Deterministic Verifier:<br/>Math Check / Unit Tests)
-    R --> A(Group-Relative Advantage<br/>No Critic Model Needed)
-    A -->|GRPO policy update| P((LLM Policy))
-    P -->|filter clean traces| D[(Distill into<br/>Qwen / Llama 7B–32B)]
+    Q[/"Verifiable Prompt q"/] --> G("Sample Group of G<br/>Thinking Rollouts")
+    G --> R("Deterministic Verifier:<br/>Math Check & Unit Tests")
+    R --> A("Group-Relative Advantage<br/>No Critic Model Needed")
+    A -->|"GRPO policy update"| P(("LLM Policy"))
+    P -->|"filter clean traces"| D[("Distill into<br/>Qwen or Llama 7B–32B")]
 ```
 
 ### 3. `DeepSeek-R1`: Fixing readability & distilling to small models

@@ -41,7 +41,7 @@ graph TD
     A -->|yes| G(3. Generate with<br/>Verbatim Quote IDs)
     G --> V{4. Verify:<br/>Deterministic + Claim NLI}
     V -->|supported| O[/Deliver Answer/]
-    V -->|unsupported claim| F[Strip / Regenerate<br/>or Escalate]
+    V -->|unsupported claim| F["Strip, Regenerate,<br/>or Escalate"]
 ```
 
 ### Defense 1: Grounded Inputs (RAG + Tool Calls)

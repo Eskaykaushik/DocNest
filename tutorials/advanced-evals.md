@@ -17,10 +17,10 @@ Most teams invent eval rubrics inside a conference room (*"Let's score helpfulne
 
 ```mermaid
 graph LR
-    T[(100 Real<br/>Prod Traces)] --> OC(Open Coding:<br/>read & annotate raw bugs)
-    OC --> TX(Failure Taxonomy:<br/>top 5 buckets)
-    TX --> EV(Custom Binary /<br/>Deterministic Graders)
-    EV --> FIX(Fix Prompts /<br/>Tools / Retrieval)
+    T[("100 Real<br/>Prod Traces")] --> OC("Open Coding:<br/>read & annotate raw bugs")
+    OC --> TX("Failure Taxonomy:<br/>top 5 buckets")
+    TX --> EV("Custom Binary &<br/>Deterministic Graders")
+    EV --> FIX("Fix Prompts,<br/>Tools & Retrieval")
     FIX -.->|measure lift| T
 ```
 

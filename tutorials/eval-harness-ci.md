@@ -30,7 +30,7 @@ A minimal but honest harness splits collection from grading and gating across th
 graph LR
     D[(Golden<br/>Dataset)] --> R(Runner<br/>pinned model, temp=0)
     R -->|raw traces + answers| RP(Reporter<br/>per-dimension scores)
-    B[(reports/latest.json<br/>Baseline)] --> G{Regression<br/>Gate}
+    B[("reports/latest.json<br/>Baseline")] --> G{"Regression<br/>Gate"}
     RP --> G
     G -->|pass| OK[/Merge Allowed/]
     G -->|regression| FAIL[/Exit 1 + Diff Report/]

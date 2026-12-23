@@ -1,24 +1,61 @@
 /* Diagram Kit — renders, themes, orients and traces every Mermaid block. */
 
 const SELECTOR = ".mermaid-diagram";
+let colorCtx = null;
+
+function cssColorToHex(value, fallback) {
+  if (!value) return fallback;
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value) || /^rgba?\(/i.test(value)) {
+    return value;
+  }
+  if (typeof CSS !== "undefined" && typeof CSS.supports === "function" && !CSS.supports("color", value)) {
+    return fallback;
+  }
+  try {
+    if (!colorCtx) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      colorCtx = canvas.getContext("2d", { willReadFrequently: true });
+    }
+    if (!colorCtx) return fallback;
+    colorCtx.clearRect(0, 0, 1, 1);
+    colorCtx.fillStyle = "#000000";
+    colorCtx.fillStyle = value;
+    colorCtx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = colorCtx.getImageData(0, 0, 1, 1).data;
+    if (a === 0 && !/transparent|\/\s*0\b/i.test(value)) return fallback;
+    if (a < 255) {
+      return `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
+    }
+    return `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+  } catch {
+    return fallback;
+  }
+}
+
 function token(name, fallback) {
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return value || fallback;
 }
 
+function colorToken(name, fallback) {
+  return cssColorToHex(token(name, fallback), fallback);
+}
+
 function chartPalette() {
-  return Array.from({ length: 8 }, (_, i) => token(`--chart-${i + 1}`, "#b4451f"));
+  return Array.from({ length: 8 }, (_, i) => colorToken(`--chart-${i + 1}`, "#b4451f"));
 }
 
 function themeVariables() {
-  const surface = token("--color-surface", "#14171f");
-  const surfaceHover = token("--color-surface-hover", "#1c202b");
-  const border = token("--color-border", "#252a36");
-  const text = token("--color-text", "#f1f3f5");
-  const accent = token("--color-accent", "#f07143");
-  const bg = token("--color-bg", "#0d0f13");
-  const clusterBg = token("--diagram-cluster-bg", surfaceHover);
-  const clusterBorder = token("--diagram-cluster-border", border);
+  const surface = colorToken("--color-surface", "#14171f");
+  const surfaceHover = colorToken("--color-surface-hover", "#1c202b");
+  const border = colorToken("--color-border", "#252a36");
+  const text = colorToken("--color-text", "#f1f3f5");
+  const accent = colorToken("--color-accent", "#f07143");
+  const bg = colorToken("--color-bg", "#0d0f13");
+  const clusterBg = colorToken("--diagram-cluster-bg", surfaceHover);
+  const clusterBorder = colorToken("--diagram-cluster-border", border);
   const chart = chartPalette();
 
   return {
@@ -281,13 +318,58 @@ function watchTheme() {
   }).observe(root, { attributes: true, attributeFilter: ["data-theme", "data-skin"] });
 }
 
-export function initDiagrams(container = document) {
+const MERMAID_FALLBACK_CDNS = [
+  "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js",
+  "https://unpkg.com/mermaid@11/dist/mermaid.min.js",
+];
+
+let mermaidLoadPromise = null;
+
+function loadExternalScript(src) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      script.remove();
+      reject(new Error(`Failed to load ${src}`));
+    };
+    document.head.appendChild(script);
+  });
+}
+
+async function ensureMermaid() {
+  if (typeof window.mermaid === "object") return true;
+  if (!mermaidLoadPromise) {
+    mermaidLoadPromise = (async () => {
+      for (const src of MERMAID_FALLBACK_CDNS) {
+        if (typeof window.mermaid === "object") return true;
+        try {
+          await loadExternalScript(src);
+          if (typeof window.mermaid === "object") return true;
+        } catch {
+          /* try next CDN */
+        }
+      }
+      return typeof window.mermaid === "object";
+    })();
+  }
+  return mermaidLoadPromise;
+}
+
+export async function initDiagrams(container = document) {
   const figures = Array.from(container.querySelectorAll(SELECTOR));
-  if (!figures.length || typeof window.mermaid !== "object") return Promise.resolve();
+  if (!figures.length) return;
 
   figures.forEach((figure) => {
-    if (!figure.dataset.mermaidSrc) figure.dataset.mermaidSrc = figure.textContent;
+    if (!figure.dataset.mermaidSrc) {
+      const fallback = figure.querySelector(".mermaid-fallback");
+      figure.dataset.mermaidSrc = fallback ? fallback.textContent : figure.textContent;
+    }
   });
+
+  if (!(await ensureMermaid())) return;
 
   watchTheme();
   return render(figures, container);

@@ -19,6 +19,28 @@
   justify-content: center;
 }
 
+.mermaid-diagram .mermaid-fallback {
+  margin: 0;
+  padding: var(--space-2) 0;
+  width: 100%;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--color-muted);
+  white-space: pre;
+}
+
+.mermaid-diagram .mermaid-fallback code {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+}
+
 .mermaid-diagram svg {
   max-width: 100%;
   height: auto;

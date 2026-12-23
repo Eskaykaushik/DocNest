@@ -92,10 +92,10 @@ graph TD
     O[(Domain Ontology<br/>Classes, Rules, SHACL)] --> E
     E --> V{Constraint Gate<br/>SHACL / Schema}
     V -->|Valid| KG[(Knowledge Graph &<br/>Semantic Layer)]
-    V -->|Violation| D[Quarantine / Review]
-    KG --> R[Hybrid GraphRAG &<br/>SPARQL Retrieval]
-    O --> T[Typed Tool Actions<br/>Pre-conditions & Policy]
-    R --> A((AI Agent / API))
+    V -->|Violation| D["Quarantine or Review"]
+    KG --> R["Hybrid GraphRAG &<br/>SPARQL Retrieval"]
+    O --> T["Typed Tool Actions<br/>Pre-conditions & Policy"]
+    R --> A(("AI Agent or API"))
     T --> A
 ```
 

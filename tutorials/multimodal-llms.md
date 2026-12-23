@@ -12,12 +12,12 @@ A multimodal language model (VLM) doesn't have eyes; it maps pixels into the exa
 
 ```mermaid
 graph LR
-    I[/Image<br/>1024×1024 px/] --> T(Slice into tiles<br/>+ 14×14 patches)
-    T --> VE(Vision Transformer<br/>Encoder)
-    VE --> PR(Projector /<br/>Pooling Layer)
-    PR -->|Visual tokens<br/>e.g. ~765 tokens| LLM((LLM Transformer<br/>Self-Attention))
-    TXT[/Text prompt<br/>tokens/] --> LLM
-    LLM --> O[/Structured JSON<br/>or Answer/]
+    I[/"Image<br/>1024×1024 px"/] --> T("Slice into tiles<br/>+ 14×14 patches")
+    T --> VE("Vision Transformer<br/>Encoder")
+    VE --> PR("Projector &<br/>Pooling Layer")
+    PR -->|"Visual tokens<br/>e.g. ~765 tokens"| LLM(("LLM Transformer<br/>Self-Attention"))
+    TXT[/"Text prompt<br/>tokens"/] --> LLM
+    LLM --> O[/"Structured JSON<br/>or Answer"/]
 ```
 
 Three practical consequences follow immediately from this pipeline:

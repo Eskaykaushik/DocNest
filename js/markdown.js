@@ -188,7 +188,8 @@ function getRenderer() {
       </div>\n`;
     }
     if (tokens[0] === "mermaid") {
-      return `<div class="mermaid-diagram">${escapeHtml(source)}</div>\n`;
+      const escaped = escapeHtml(source);
+      return `<div class="mermaid-diagram" data-mermaid-src="${escaped}"><pre class="mermaid-fallback"><code>${escaped}</code></pre></div>\n`;
     }
     if (tokens[0] === "quiz") {
       return `<div class="quiz" data-quiz="${encodeURIComponent(source.trim())}"></div>\n`;
