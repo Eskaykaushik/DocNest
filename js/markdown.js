@@ -191,6 +191,9 @@ function getRenderer() {
       const escaped = escapeHtml(source);
       return `<div class="mermaid-diagram" data-mermaid-src="${escaped}"><pre class="mermaid-fallback"><code>${escaped}</code></pre></div>\n`;
     }
+    if (tokens[0] === "kg") {
+      return `<div class="kg-diagram" data-kg-src="${encodeURIComponent(source.trim())}"><pre class="mermaid-fallback"><code>${escapeHtml(source)}</code></pre></div>\n`;
+    }
     if (tokens[0] === "quiz") {
       return `<div class="quiz" data-quiz="${encodeURIComponent(source.trim())}"></div>\n`;
     }

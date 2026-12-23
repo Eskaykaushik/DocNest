@@ -15,6 +15,7 @@ import {
 } from "./utils.js";
 import { renderMarkdown, initCopyButtons, initCodeTabs } from "./markdown.js";
 import { initDiagrams } from "./diagram.js";
+import { initKgDiagrams } from "./kg-diagram.js";
 import { initCodeFlows } from "./code-flow.js";
 import { attachCompletion as trackCompletion, recordQuizPerfect } from "./progress.js";
 import { initQuizzes } from "./quiz.js";
@@ -27,6 +28,7 @@ registerWidget({ name: "worked-examples", mount: ({ container }) => initWorkedEx
 registerWidget({ name: "challenges", mount: ({ container }) => initChallenges(container) });
 registerWidget({ name: "playgrounds", mount: ({ container }) => initPlaygrounds(container) });
 registerWidget({ name: "diagrams", mount: ({ container }) => initDiagrams(container) });
+registerWidget({ name: "kg-diagrams", mount: ({ container }) => initKgDiagrams(container) });
 registerWidget({ name: "code-tabs", mount: ({ container }) => initCodeTabs(container) });
 registerWidget({ name: "copy-buttons", mount: ({ container }) => initCopyButtons(container) });
 registerWidget({ name: "code-flows", mount: ({ container }) => initCodeFlows(container) });

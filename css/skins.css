@@ -194,7 +194,9 @@
 }
 
 [data-skin="doodle"] .mermaid-diagram g.node .label-container,
-[data-skin="doodle"] .mermaid-diagram path.flowchart-link {
+[data-skin="doodle"] .mermaid-diagram path.flowchart-link,
+[data-skin="doodle"] .kg-diagram circle.kg-node-circle,
+[data-skin="doodle"] .kg-diagram path.kg-edge-path {
   filter: url(#dn-wobble);
 }
 

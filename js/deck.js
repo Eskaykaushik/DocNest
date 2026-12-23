@@ -160,7 +160,7 @@ function collectSections(articleEl) {
       return;
     }
 
-    if (el.matches(".mermaid-diagram")) {
+    if (el.matches(".mermaid-diagram, .kg-diagram")) {
       ensure().diagrams.push(null);
       return;
     }
@@ -279,7 +279,7 @@ async function svgToPng(svg) {
 }
 
 async function captureDiagrams(articleEl) {
-  if (!articleEl.querySelector(".mermaid-diagram")) return [];
+  if (!articleEl.querySelector(".mermaid-diagram, .kg-diagram")) return [];
 
   const root = document.documentElement;
   const previous = root.dataset.theme;
@@ -293,7 +293,7 @@ async function captureDiagrams(articleEl) {
 
   const images = [];
   try {
-    for (const figure of articleEl.querySelectorAll(".mermaid-diagram")) {
+    for (const figure of articleEl.querySelectorAll(".mermaid-diagram, .kg-diagram")) {
       const svg = figure.querySelector("svg");
       if (!svg) {
         images.push(null);
