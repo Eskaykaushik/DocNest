@@ -6,9 +6,12 @@
 
 import { formatDate, escapeHtml, calculateReadingTime } from "./utils.js";
 import { ContentPageController, metaChip } from "./content-page.js";
+import { initDeckButton } from "./deck.js";
 import { initMath } from "./markdown.js";
 import { isRead } from "./progress.js";
 import { createSearch, toPaperIndex } from "./search.js";
+
+const deckButton = document.getElementById("deck-btn");
 
 const elements = {
   content: document.getElementById("markdown-content"),
@@ -110,9 +113,21 @@ const page = new ContentPageController({
     }
     return items;
   },
-  headerExtras: (paper) => {
+  headerExtras: (paper, markdownText) => {
     elements.authors.textContent = paper.authors.map((name) => escapeHtml(name)).join(", ");
     renderLinks(paper);
+    if (!deckButton || deckButton.dataset.bound === "true") return;
+    deckButton.dataset.bound = "true";
+    deckButton.hidden = false;
+
+    const wordCount = markdownText.trim().split(/\s+/).filter(Boolean).length;
+    initDeckButton({
+      button: deckButton,
+      entry: paper,
+      articleEl: elements.content,
+      url: new URL(`paper.html?id=${encodeURIComponent(paper.id)}`, window.location.href).href,
+      wordCount,
+    });
   },
   enhance: (contentEl) => initMath(contentEl),
   related: (index, paper) =>
