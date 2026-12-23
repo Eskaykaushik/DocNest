@@ -473,5 +473,86 @@
     "updated": "2026-12-10",
     "file": "papers/deepseek-r1.md",
     "description": "Pure outcome RL (GRPO) triggers emergent self-verification and reflection, and verified R1 traces distill cleanly into 7B–32B models."
+  },
+  {
+    "id": "distserve-prefill-decode",
+    "title": "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving",
+    "authors": [
+      "Yinmin Zhong",
+      "Shengyu Liu",
+      "Junda Chen",
+      "Jianbo Hu",
+      "Yibo Zhu",
+      "Xuanzhe Liu",
+      "Xin Jin",
+      "Hao Zhang"
+    ],
+    "year": 2024,
+    "venue": "OSDI",
+    "links": {
+      "arxiv": "https://arxiv.org/abs/2401.09670",
+      "code": "https://github.com/LLMServe/DistServe"
+    },
+    "tags": [
+      "Systems",
+      "Efficiency"
+    ],
+    "difficulty": "Intermediate",
+    "featured": true,
+    "updated": "2026-12-23",
+    "file": "papers/distserve-prefill-decode.md",
+    "description": "Separate compute-bound prefill and bandwidth-bound decode onto dedicated GPU pools connected via KV transfer, lifting SLO goodput 2x–4.5x."
+  },
+  {
+    "id": "sarathi-serve-chunked-prefill",
+    "title": "Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve",
+    "authors": [
+      "Amey Agrawal",
+      "Nitin Kedia",
+      "Ashish Panwar",
+      "Jayashree Mohan",
+      "Nipun Kwatra",
+      "Bhargav S. Gulavani",
+      "Alexey Tumanov",
+      "Ramachandran Ramjee"
+    ],
+    "year": 2024,
+    "venue": "OSDI",
+    "links": {
+      "arxiv": "https://arxiv.org/abs/2403.02310",
+      "code": "https://github.com/microsoft/sarathi-serve"
+    },
+    "tags": [
+      "Systems",
+      "Efficiency"
+    ],
+    "difficulty": "Intermediate",
+    "featured": false,
+    "updated": "2026-12-23",
+    "file": "papers/sarathi-serve-chunked-prefill.md",
+    "description": "Slice long prompt prefills into bounded chunks piggybacked onto active decode steps in hybrid batches, eliminating generation stalls."
+  },
+  {
+    "id": "hnsw-vector-search",
+    "title": "Efficient and Robust Approximate Nearest Neighbor Search Using Hierarchical Navigable Small World Graphs (HNSW)",
+    "authors": [
+      "Yury A. Malkov",
+      "Dmitry A. Yashunin"
+    ],
+    "year": 2020,
+    "venue": "IEEE TPAMI",
+    "links": {
+      "arxiv": "https://arxiv.org/abs/1603.09320",
+      "code": "https://github.com/nmslib/hnswlib"
+    },
+    "tags": [
+      "Retrieval",
+      "Systems"
+    ],
+    "difficulty": "Intermediate",
+    "featured": true,
+    "updated": "2026-12-23",
+    "file": "papers/hnsw-vector-search.md",
+    "description": "Stack sparse skip-list-style highway layers over a dense proximity graph for O(log N) approximate nearest-neighbor vector search at 95%+ recall."
   }
 ]
