@@ -66,18 +66,23 @@ js/app.js              Homepage controller (tracks, paper topics, continue)
 js/browse.js           Catalogue controller (filters, URL state, pagination)
 js/content-page.js     Shared reader pipeline: URL → index → Markdown → header, TOC, related, pagination, completion
 js/tutorial.js         Tutorial page wiring: metadata, breadcrumbs, sidebar, related
-js/deck.js             Tutorial → PPTX deck export (PptxGenJS CDN, lazy-loaded)
+js/deck.js             Tutorial & Paper → PPTX deck export (PptxGenJS CDN, lazy-loaded)
 js/papers.js           Papers hub controller
-js/paper.js            Paper page wiring: metadata, links, citation, math, related
+js/paper.js            Paper page wiring: metadata, links, citation, math, PPTX export, related
 js/annotate.js         Annotate controller: library, import, tools, pages, export, print
 js/draw.js             Canvas ink engine: pen/highlighter/eraser/shapes/text, gestures
 js/annotator-store.js  IndexedDB store (docs + files) and .docnest.json export/import
 js/pen.js              Global presentation pen overlay (all reader pages)
 js/sidebar.js          Shared category sidebar tree + mobile drawer
 js/search.js           Search command palette (tutorials) — "/" or Ctrl/⌘+K
-js/markdown.js         marked.js + highlight.js wrapper; code tabs, callouts, quiz/worked fences, math tokens + KaTeX hook
+js/markdown.js         marked.js + highlight.js wrapper; code tabs, callouts, quiz/worked/kg/challenge/playground fences, math tokens + KaTeX hook
 js/diagram.js          Diagram Kit: Mermaid render + theming + auto-orientation + click-to-trace
+js/kg-diagram.js       KG Diagram Kit: force-directed SVG Knowledge Graphs (```kg) with drag, type filter, 1/2-hop trace, and inspector
+js/code-flow.js        Inline code-to-Mermaid flow drawer inside code blocks
 js/worked-example.js   Worked Example Kit: parses ```worked fences into a written solution sheet
+js/challenge.js        Interactive coding/design challenge cards (```challenge fences)
+js/playground.js       Interactive parameter/prompt playgrounds (```playground fences)
+js/widget-kit.js       Declarative widget plugin registry with AbortSignal lifecycle
 js/quiz.js             Inline "check yourself" quizzes built from ```quiz fences
 js/chat.js             k-mentor chat widget + persona selector
 js/theme.js            Appearance boot: theme + skin attributes before first paint
@@ -120,11 +125,23 @@ Key shared modules:
   resolution, fetching, article rendering, TOC + active-section tracking,
   feedback, pagination and completion. Tutorials and papers are thin configs;
   a new content type (blog post, docs page, case study) is a new config.
-- `js/deck.js` turns a rendered tutorial into a `.pptx` deck. It reads the
-  article DOM (not raw Markdown), plans cover → agenda → section bullets →
-  code → diagrams → quiz → sources → closing, rasterises Mermaid SVGs to PNG
-  at 2×, and lazy-loads PptxGenJS from a CDN on first click. Decks always use
-  the warm-paper light palette; full section prose goes into speaker notes.
+- `js/deck.js` turns any rendered tutorial or paper (`tutorial.html` and
+  `paper.html`) into an editable 16:9 `.pptx` deck. It reads the article DOM,
+  plans cover → agenda → section bullet cards → native `addTable` tables →
+  worked-example slides → dark editor code slides → diagrams → 2×2 quiz cards →
+  sources → closing, cleans KaTeX `.katex-mathml` duplicates, splits
+  multi-line `foreignObject` labels, rasterises both `.mermaid-diagram` and
+  `.kg-diagram` SVGs to PNG at 2×, and lazy-loads PptxGenJS from a CDN on first
+  click. Decks always use the warm-paper light palette; full section prose and
+  quiz answers go into speaker notes.
+- `js/kg-diagram.js` renders ` ```kg ` JSON blocks into interactive
+  force-directed SVG Knowledge Graphs (with crossing-minimizing layout, node
+  dragging, entity-type filter chips, `1-hop` / `2-hop` neighborhood tracing,
+  property inspector bar, and theme/Doodle skin sync).
+- `js/widget-kit.js` provides `registerWidget` / `initWidgets` for mounting
+  `worked-examples`, `challenges`, `playgrounds`, `diagrams`, `kg-diagrams`,
+  `code-tabs`, `copy-buttons`, `code-flows`, and `quizzes` inside
+  `ContentPageController`.
 - `js/markdown.js` exposes `renderMarkdown`, `initCopyButtons`, `initCodeTabs`,
   and `initMath` (KaTeX auto-render, scoped to the article element).
 - `js/diagram.js` is the Diagram Kit. `initDiagrams(container)` renders
@@ -282,6 +299,20 @@ control, level ring and mobile menu as the reader pages.
 
 ## Content authoring conventions
 
+### DocNest – Tutorial Writing Guidelines
+
+Every tutorial in `tutorials/` must follow these seven rules:
+
+1. **Define every technical term before using it.** Spell out acronyms and explain jargon in plain English on first appearance.
+2. **Start with fundamentals; never assume prior knowledge.** Briefly ground foundational concepts (e.g., what an API, vector, cache, or queue is) before building on them—never hide behind "assumes you already know X."
+3. **Follow a logical flow: What → Why → How → Practical Application.** Introduce what the concept is and why it exists before explaining mechanics, code, and real-world usage.
+4. **Use simple language, short paragraphs, and clear explanations.** Keep paragraphs to 2–4 sentences; use comparison tables and concrete analogies.
+5. **Support concepts with diagrams and real-world examples.** Every tutorial should include at least one `mermaid` (using quoted labels `["..."]` / `("...")`) or `kg` diagram and realistic examples.
+6. **Explain trade-offs, use cases, and common mistakes.** Include when to use vs. skip an approach and a clear `## Common failure modes` / `## Common pitfalls` section.
+7. **Include meaningful knowledge checks and a summary.** Every tutorial includes a `## Worked example`, a ` ```quiz ` check, and a `## Wrapping up` summary.
+
+**Golden Rule:** Write to teach, not to impress. Keep technical depth high and learning difficulty low.
+
 ### Adding a tutorial
 
 1. Write `tutorials/<id>.md`.
@@ -363,7 +394,14 @@ and a short snippet or decision trace.
   perpendicular direction and keeps whichever stays legible, so chains and
   pipelines settle vertical while wide fan-outs settle horizontal. Force it
   with a comment on the first line: `%% direction: TD`, `LR`, or `keep`
-  (default is `auto`).
+  (default is `auto`). Wrap labels containing special characters (`/`, `:`, `-`,
+  parentheses) in double quotes (`["…"]`, `("…")`) for Mermaid v11 safety.
+
+- **Knowledge Graph diagrams (`kg`)** — use a fenced block tagged `kg` with JSON
+  (`{ "title", "height", "types", "nodes", "edges" }`) for non-hierarchical
+  entity networks, multi-hop topologies, blast-radius maps, and star schemas
+  (`js/kg-diagram.js` + `css/diagram.css`). Keep sequential pipelines in
+  `mermaid`; use `kg` when relationships form a network.
 
 - **Quizzes** — a fenced block tagged `quiz` holding JSON renders an interactive
   "check yourself" card; a first-try perfect score awards XP + the
@@ -394,7 +432,7 @@ and a short snippet or decision trace.
   paper reader).
 - Reader pages set `body.reader`: `.page-shell` narrows the tutorial tree to
   208px and `.tutorial-body` uses a 200px TOC rail, giving a ~640px article.
-  Mermaid flowcharts cap at `--diagram-max-width` (360px) and wrap long labels
+  Mermaid flowcharts cap at `--diagram-max-width` (560px) and wrap long labels
   onto two lines, so the shapes stay chunky without stretching the canvas.
 - Content `id`s are slugs; page lookups use `?id=` query params.
 
@@ -461,9 +499,24 @@ Planned / ideas:
 - [ ] Plugin hook system around the render pipeline
 - [ ] PWA manifest + service worker for offline reading
 - [ ] Multiple doc collections in one deployment
-- [x] Extended papers library: Transformer variations (BERT, GPT-3), alignment
-      (InstructGPT/RLHF), efficiency (LoRA), and reasoning (Self-Consistency,
-      Tree of Thoughts)
+- [x] Extended papers library (19 papers): Transformer variations (BERT, GPT-3),
+      alignment (InstructGPT/RLHF, DPO), efficiency (LoRA, QLoRA, FlashAttention),
+      reasoning (Self-Consistency, Tree of Thoughts, DeepSeek-R1), evaluation
+      (LLM-as-a-Judge), and systems (vLLM/PagedAttention, DistServe,
+      Sarathi-Serve, HNSW)
+- [x] Systems Engineering for AI & Knowledge Graphs (64 tutorials across 7 tracks):
+      GPU serving & scaling, vector DB internals, distributed agent execution,
+      gateways/load balancing, storage & consistency, resilience/queues/backpressure,
+      SLOs & multi-tenancy, Enterprise RAG case study, and Knowledge Graphs & GraphRAG
+- [x] Interactive KG Diagram Kit (` ```kg ` force-directed SVG renderer in
+      `js/kg-diagram.js` + `css/diagram.css`) across KG, Agent, Transformer, and
+      GATE tutorials
+- [x] Upgraded client-side PPTX renderer (`js/deck.js`): card layouts, native
+      PowerPoint tables, worked-example slides, 2×2 quiz cards, KaTeX math
+      cleanup, Mermaid + KG diagram rasterization, and export on `paper.html`
+- [x] DocNest Tutorial Writing Guidelines: standardized fundamentals-first
+      teaching flow, term definitions, diagrams, pitfalls, and quizzes across
+      tutorials
 
 ## Git workflow
 
