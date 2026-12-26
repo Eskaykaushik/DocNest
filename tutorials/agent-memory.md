@@ -251,6 +251,8 @@ Consolidation is an overwrite of the same key, not a second row that a later sea
 
 Memory is two systems with one name. Keep the thread state small and resumable; keep the long-term store scoped, consolidated, and budgeted. The model does not need to remember everything. It needs to retrieve the right three things, for the right user, at the right moment.
 
+Next: [Agent Topologies: Pipelines, Supervisors, Handoffs & Swarms](../tutorials/agent-topologies.md) — once an agent can retain state, choose the right communication shape before splitting work across multiple agents.
+
 ## Sources
 
 - LangChain, [Memory overview](https://docs.langchain.com/oss/python/langgraph/memory) — short-term vs long-term, semantic/episodic/procedural types, profiles vs collections, hot-path vs background writes, store API.

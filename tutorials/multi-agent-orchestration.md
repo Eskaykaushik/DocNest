@@ -53,6 +53,8 @@ The last row is the one people miss. A subagent that returns three pages of find
 
 ## Four patterns worth knowing
 
+For the full nine-topology spectrum—including hierarchical trees, peer-to-peer handoff swarms, shared blackboards, and a structural selection matrix—start with [Agent Topologies](../tutorials/agent-topologies.md). The four shapes below are the ones you will wire most often in production:
+
 | Pattern | Shape | Good for | Main risk |
 | --- | --- | --- | --- |
 | **Orchestrator-worker** | Lead plans, fans out, synthesises | Research, broad search, independent checks | Lead becomes the bottleneck |

@@ -301,6 +301,18 @@
     "file": "tutorials/agent-memory.md"
   },
   {
+    "id": "agent-topologies",
+    "title": "Agent Topologies: Pipelines, Supervisors, Handoffs & Swarms",
+    "description": "How to wire agents together: single loops, pipelines, routers, parallel fan-out, evaluator-optimizer, hub-and-spoke supervisors, hierarchies, peer handoffs, and blackboards.",
+    "category": "Agents",
+    "subtopic": "Orchestration",
+    "difficulty": "Intermediate",
+    "tags": ["Agents", "Topologies", "Orchestration", "Workflows", "Architecture"],
+    "featured": false,
+    "updated": "2026-12-26",
+    "file": "tutorials/agent-topologies.md"
+  },
+  {
     "id": "multi-agent-orchestration",
     "title": "Multi-Agent Orchestration",
     "description": "When splitting an agent across context windows actually helps, the orchestration patterns worth using, and why coordination is where they fail.",
