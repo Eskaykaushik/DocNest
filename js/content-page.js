@@ -23,6 +23,7 @@ import { initWorkedExamples } from "./worked-example.js";
 import { initChallenges } from "./challenge.js";
 import { initPlaygrounds } from "./playground.js";
 import { registerWidget, initWidgets } from "./widget-kit.js";
+import { initSelectionDefine } from "./selection-define.js";
 
 registerWidget({ name: "worked-examples", mount: ({ container }) => initWorkedExamples(container) });
 registerWidget({ name: "challenges", mount: ({ container }) => initChallenges(container) });
@@ -269,6 +270,10 @@ export class ContentPageController {
     initWidgets(this.contentEl, {
       entry,
       onPerfect: () => recordQuizPerfect(entry.id),
+    });
+    initSelectionDefine({
+      contentEl: this.contentEl,
+      getContext: () => ({ kind: this.options.kind, title: entry.title }),
     });
     this.options.enhance?.(this.contentEl, entry);
   }

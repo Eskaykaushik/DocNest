@@ -16,7 +16,7 @@ Two content libraries, same chrome:
   paper header, KaTeX math, citation). Papers are real papers written as
   tutorials: TL;DR, problem, key idea, math, code, takeaways, cite-this.
 
-Plus a full-site **k-mentor chat** widget (every page) and a **skin × theme
+Plus a full-site **Mr. Owl chat** widget (every page) and a **skin × theme
 appearance dropdown**.
 
 ## Commands
@@ -84,7 +84,8 @@ js/challenge.js        Interactive coding/design challenge cards (```challenge f
 js/playground.js       Interactive parameter/prompt playgrounds (```playground fences)
 js/widget-kit.js       Declarative widget plugin registry with AbortSignal lifecycle
 js/quiz.js             Inline "check yourself" quizzes built from ```quiz fences
-js/chat.js             k-mentor chat widget + persona selector
+js/chat.js             Mr. Owl chat widget + persona selector
+js/selection-define.js Inline selection Define/Explain pill + contextual popover
 js/theme.js            Appearance boot: theme + skin attributes before first paint
 js/appearance.js       Skin × theme dropdown, registry, persistence, change events
 js/nav.js              Mobile navigation menu: clones nav links + Nest entry below 560px, with a row that opens the tutorial sidebar drawer
@@ -473,7 +474,7 @@ Done:
       above
 - [x] "Nest grows as you learn": XP/levels/daily streak, badges, navbar level
       ring + Nest panel, read checkmarks, shared effects layer (`effects.js`),
-      inline quizzes, and k-mentor personas — `progress.js`/`badges.js`/
+      inline quizzes, and Mr. Owl personas — `progress.js`/`badges.js`/
       `quiz.js`/`effects.js`
 - [x] AI-Assisted Coding track: vibe coding vs. engineering, AGENTS.md, context
       engineering, spec-driven development, and MCP — five sourced tutorials

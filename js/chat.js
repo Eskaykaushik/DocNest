@@ -1434,13 +1434,18 @@ function isNearBottom() {
 /* API + send                                                             */
 /* --------------------------------------------------------------------- */
 
-async function askTeacher(message, signal, uiState = null) {
-  const response = await fetch(`${apiBase()}${ENDPOINT}`, {
+async function askTeacher(
+  message,
+  signal,
+  uiState = null,
+  { endpoint = ENDPOINT, historyPayload = history } = {}
+) {
+  const response = await fetch(`${apiBase()}${endpoint}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       message,
-      history,
+      history: historyPayload,
       ...(uiState ? { ui_state: uiState } : {}),
     }),
     signal,
@@ -1454,13 +1459,18 @@ async function askTeacher(message, signal, uiState = null) {
   return data.response;
 }
 
-async function openTeacherStream(message, signal, uiState = null) {
-  const response = await fetch(`${apiBase()}${ENDPOINT}?stream=1`, {
+async function openTeacherStream(
+  message,
+  signal,
+  uiState = null,
+  { endpoint = ENDPOINT, historyPayload = history } = {}
+) {
+  const response = await fetch(`${apiBase()}${endpoint}?stream=1`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       message,
-      history,
+      history: historyPayload,
       ...(uiState ? { ui_state: uiState } : {}),
     }),
     signal,
@@ -1526,9 +1536,90 @@ async function readEventStream(response, onDelta) {
   return fullText;
 }
 
-async function streamTeacher(message, signal, onDelta, uiState = null) {
-  const response = await openTeacherStream(message, signal, uiState);
+async function streamTeacher(
+  message,
+  signal,
+  onDelta,
+  uiState = null,
+  options = {}
+) {
+  const response = await openTeacherStream(message, signal, uiState, options);
   return readEventStream(response, onDelta);
+}
+
+export function warmTeacherApi() {
+  warmApi();
+}
+
+export async function streamQuickAnswer({
+  message,
+  uiState = null,
+  signal,
+  onDelta,
+  endpoint = "/api/teacher",
+  fallbackEndpoint = "/api/assistant",
+  stream = false,
+}) {
+  const runEndpoint = async (targetEndpoint, attemptSignal) => {
+    const options = { endpoint: targetEndpoint, historyPayload: [] };
+    if (stream && typeof onDelta === "function") {
+      try {
+        const streamed = await streamTeacher(message, attemptSignal, onDelta, uiState, options);
+        if (streamed && streamed.trim()) return streamed;
+      } catch (err) {
+        if (attemptSignal.aborted) throw err;
+      }
+    }
+    return askTeacher(message, attemptSignal, uiState, options);
+  };
+
+  const candidates =
+    fallbackEndpoint && fallbackEndpoint !== endpoint
+      ? [endpoint, fallbackEndpoint]
+      : [endpoint];
+
+  let lastError;
+  for (const targetEndpoint of candidates) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const controller = new AbortController();
+      const onAbort = () => controller.abort();
+      signal?.addEventListener("abort", onAbort, { once: true });
+      const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+      try {
+        if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+        return await runEndpoint(targetEndpoint, controller.signal);
+      } catch (error) {
+        lastError = error;
+        const retryable =
+          !signal?.aborted &&
+          attempt === 0 &&
+          (error.name === "AbortError" || /API error 5\d\d/.test(error.message));
+        if (!retryable) break;
+      } finally {
+        clearTimeout(timeout);
+        signal?.removeEventListener("abort", onAbort);
+      }
+    }
+    if (signal?.aborted) break;
+  }
+  throw lastError || new Error("Quick answer request failed");
+}
+
+export function openChatWithContext({ userLabel, userPrompt, seedAnswer = "" }) {
+  if (!el.launcher || !el.panel) return;
+  openChat();
+  if (!seedAnswer) {
+    sendMessage(userPrompt, { displayText: userLabel });
+    return;
+  }
+  el.body.querySelectorAll(".chat-chips").forEach((node) => node.remove());
+  addMessage(USER_NAME, userLabel, "user", { scroll: false });
+  pushHistory({ role: "user", content: userPrompt });
+  addMessage(TEACHER_NAME, seedAnswer, "bot", { scroll: true });
+  pushHistory({ role: "assistant", content: seedAnswer });
+  setOwlMood("happy", { holdMs: 1800, force: true });
+  focusChatInput({ triggerCurious: false });
 }
 
 async function sendMessage(
@@ -1570,8 +1661,9 @@ async function sendMessage(
   const contextLine = pageCtx?.title
     ? `[Context: user is reading the DocNest ${pageCtx.kind} "${pageCtx.title}"]`
     : "";
+  const identityLine = "Answer as Mr. Owl, DocNest's AI teacher.";
   const prefix = PERSONAS[persona].prefix;
-  const outgoing = [prefix, contextLine, message].filter(Boolean).join("\n\n");
+  const outgoing = [identityLine, prefix, contextLine, message].filter(Boolean).join("\n\n");
 
   requestCancelled = false;
   resetMarks();
